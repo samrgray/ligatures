@@ -323,10 +323,17 @@ dialog.columns-dlg { max-height: calc(100dvh - 48px); overflow-y: auto; }
 .hero { position: relative; isolation: isolate; }
 .hero.mapped { padding: 22px 0; }
 .hero-map {
-  position: absolute; inset: 0 -24px; z-index: -1; overflow: hidden; cursor: pointer;
+  position: absolute; inset: 0 -24px; z-index: -1; overflow: hidden;
   -webkit-mask-image: linear-gradient(transparent, #000 16%, #000 80%, transparent); mask-image: linear-gradient(transparent, #000 16%, #000 80%, transparent);
 }
 .hero-map-canvas { position: absolute; inset: 0; }
+/* Anywhere the map shows (clear of the photo, name and buttons) opens it. */
+.drawer.over-map, .drawer.over-map * { cursor: pointer; }
+.map-tip {
+  position: fixed; z-index: 1000; pointer-events: none; padding: 2px 7px; border-radius: 6px;
+  background: rgb(36 30 25 / 0.86); color: #fff; font-size: 11px; font-weight: 500; line-height: 16px; white-space: nowrap;
+}
+.map-tip[hidden] { display: none; }
 /* Shifted toward the background, more so behind the name. */
 .hero-map::after {
   content: ''; position: absolute; inset: 0;

@@ -2460,6 +2460,97 @@ async function drawHeroMap(d) {
   }
 }
 
+// ---- the header’s map: click anywhere it shows to open it (not on the photo, name, buttons
+// or the gaps between them), with a small “View map” tip following the pointer
+
+/** Where the map is showing, or null. */
+function heroMapRect() {
+  const host = $('#hero-map');
+  const panel = host?.closest('#detail');
+  if (!host || host.hidden || !panel?.classList.contains('open')) return null;
+  const m = host.getBoundingClientRect();
+  const body = panel.querySelector('.detail-body')?.getBoundingClientRect();
+  if (!body) return null;
+  // Under a see-through toolbar the map shows; under a frosted one (scrolled) it doesn’t.
+  const bar = panel.querySelector(':scope > .toolbar');
+  const top = panel.classList.contains('map-top') && !panel.classList.contains('scrolled') ? panel.getBoundingClientRect().top : Math.max(body.top, bar?.getBoundingClientRect().bottom ?? body.top);
+  const r = { left: Math.max(m.left, body.left), right: Math.min(m.right, body.right), top: Math.max(m.top, top), bottom: Math.min(m.bottom, body.bottom) };
+  return r.right > r.left && r.bottom > r.top ? r : null;
+}
+
+/** The parts of the header and toolbar that aren’t the map: photo, name, buttons, and around them. */
+function heroKeepOut() {
+  const pad = 6;
+  const grow = (r, l = r.left) => ({ left: l - pad, right: r.right + pad, top: r.top - pad, bottom: r.bottom + pad });
+  const contents = (el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const r = range.getBoundingClientRect();
+    return r.width && r.height ? r : null;
+  };
+  const out = [];
+  const hero = $('#hero-map')?.closest('.hero');
+  const avatar = hero?.querySelector('.avatar')?.getBoundingClientRect();
+  if (avatar) out.push(grow(avatar));
+  // Each line of the name and buttons, from the photo across to the end of what’s on it.
+  for (const el of hero?.querySelectorAll('.hero-line h1, .hero-line .subtitle, .pills, .place-slot') ?? []) {
+    const r = contents(el);
+    if (r) out.push(grow(r, el.matches('.place-slot') ? r.left : Math.min(r.left, avatar?.left ?? r.left)));
+  }
+  const seg = $('#detail .together-seg')?.getBoundingClientRect();
+  if (seg?.width) out.push(grow(seg));
+  // The toolbar: the close button, and the buttons on the right as one group.
+  const bar = $('#detail > .toolbar');
+  const close = bar?.querySelector('[data-action="close-detail"]')?.getBoundingClientRect();
+  if (close) out.push(grow(close));
+  const rest = [...(bar?.querySelectorAll('button:not([data-action="close-detail"])') ?? [])].map((b) => b.getBoundingClientRect()).filter((r) => r.width);
+  if (rest.length) {
+    out.push(grow({ left: Math.min(...rest.map((r) => r.left)), right: Math.max(...rest.map((r) => r.right)), top: Math.min(...rest.map((r) => r.top)), bottom: Math.max(...rest.map((r) => r.bottom)) }));
+  }
+  return out;
+}
+
+const within = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+
+/** Whether a point is on the map, clear of everything over it. */
+function overHeroMap(e) {
+  const map = heroMapRect();
+  if (!map || !within(map, e.clientX, e.clientY)) return false;
+  if (e.target.closest?.('button, a, select, input, textarea, label, [popover], dialog')) return false;
+  return !heroKeepOut().some((r) => within(r, e.clientX, e.clientY));
+}
+
+let mapTip = null;
+function showMapTip(e, on) {
+  const panel = $('#detail');
+  panel?.classList.toggle('over-map', on);
+  if (!on) {
+    if (mapTip) mapTip.hidden = true;
+    return;
+  }
+  if (!mapTip) {
+    mapTip = document.createElement('div');
+    mapTip.className = 'map-tip';
+    mapTip.textContent = 'View map';
+    mapTip.setAttribute('aria-hidden', 'true');
+    document.body.append(mapTip);
+  }
+  mapTip.hidden = false;
+  mapTip.style.left = `${e.clientX + 14}px`;
+  mapTip.style.top = `${e.clientY + 16}px`;
+}
+
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return;
+  const on = !document.querySelector(':popover-open') && !!e.target.closest?.('#detail') && overHeroMap(e);
+  if (on || mapTip?.hidden === false) showMapTip(e, on);
+});
+document.addEventListener('pointerleave', () => showMapTip(null, false));
+
+// A click that closes an open menu shouldn’t also open the map.
+let popoverWasOpen = false;
+document.addEventListener('pointerdown', () => (popoverWasOpen = !!document.querySelector(':popover-open')), true);
+
 /** The address a place is for, written out: from their card when it can be matched, else as looked up. */
 function placeAddress(place, card) {
   const n = Number(place.key.split('-').pop()) || 1;
@@ -4635,7 +4726,10 @@ document.addEventListener('click', async (e) => {
   if (pick && (copy || e.target.closest('a'))) setTimeout(() => pick.hidePopover(), copy ? 400 : 0);
   if (copy) return copyClick(copy);
   if (phoneClick(e)) return;
-  if (e.target.closest('#hero-map')) return openPlaceMap();
+  if (!popoverWasOpen && e.target.closest('#detail') && overHeroMap(e)) {
+    showMapTip(e, false);
+    return openPlaceMap();
+  }
   const lp = e.target.closest('[data-lp-group]');
   if (lp) return togglePickerList(lp.dataset.lpAccount, lp.dataset.lpGroup);
   const ns = e.target.closest('[data-name-sort]');
