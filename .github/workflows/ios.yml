@@ -49,10 +49,12 @@ jobs:
         run: |
           xcodebuild -version
           UDID=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys
+          import json,re,sys
           d=json.load(sys.stdin)['devices']
-          ios=[(k,v) for k,v in d.items() if 'iOS' in k]
-          ios.sort(key=lambda kv: [int(x) for x in kv[0].split('iOS-')[1].split('-')])
+          # Runtime keys look like …SimRuntime.iOS-27-2, sometimes with more after the version.
+          ver=lambda k: [int(x) for x in re.search(r'iOS-(\d+(?:-\d+)*)', k).group(1).split('-')]
+          ios=[(k,v) for k,v in d.items() if re.search(r'iOS-\d', k)]
+          ios.sort(key=lambda kv: ver(kv[0]))
           for k,v in reversed(ios):
               for dev in v:
                   if dev['name'].startswith('iPhone 16') and 'Plus' not in dev['name'] and 'Max' not in dev['name'] and 'e' != dev['name'][-1]:
