@@ -1197,6 +1197,8 @@ dialog.settings-dlg { width: min(760px, calc(100vw - 32px)); height: min(600px, 
 .settings-tab[aria-selected='true'] { background: var(--nav-selected); font-weight: 500; }
 .settings-main { display: flex; flex-direction: column; min-height: 0; }
 .settings-panel { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 24px 8px; display: flex; flex-direction: column; gap: 12px; }
+/* Its contents keep their height; the panel scrolls instead. */
+.settings-panel > * { flex-shrink: 0; }
 .settings-panel > h3 { margin: 0; font-size: 17px; }
 .settings-panel > p { margin: 0; color: var(--secondary); font-size: 13px; }
 .settings-main > .dlg-foot { padding: 12px 24px 18px; }
