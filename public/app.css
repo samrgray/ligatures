@@ -997,7 +997,9 @@ nav[aria-label="Lists"] .nav-row { padding-left: calc(var(--depth, 0) * 14px); }
 /* On the card: a small badge by Edit; its popover explains and offers Add to Google. */
 .draft-badge { margin: 0 2px 0 0; background: none; font: inherit; font-size: 11px; font-weight: 500; line-height: 18px; cursor: pointer; }
 .draft-badge:hover, .draft-badge[aria-expanded='true'] { background: color-mix(in srgb, var(--brand) 10%, var(--bg)); }
-.draft-pop { width: min(280px, calc(100vw - 16px)); padding: 12px; display: grid; gap: 10px; font-size: 13px; }
+.draft-pop { width: min(280px, calc(100vw - 16px)); padding: 12px; gap: 10px; font-size: 13px; }
+/* Only while open: a display of its own would override the browser hiding the closed popover. */
+.draft-pop:popover-open { display: grid; }
 .draft-pop p { margin: 0; color: var(--secondary); }
 .draft-pop p strong { color: var(--text); }
 .draft-pop-foot { display: flex; justify-content: flex-end; }
