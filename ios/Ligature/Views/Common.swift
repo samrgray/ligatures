@@ -257,3 +257,15 @@ struct HoldToDrag: UIGestureRecognizerRepresentable {
         }
     }
 }
+
+/// Message, Call and Copy: what tapping a phone number offers, wherever it’s shown.
+struct PhoneActions: View {
+    let number: String
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button { if let u = Links.sms(number) { openURL(u) } } label: { Label("Message", systemImage: "message") }
+        Button { if let u = Links.tel(number) { openURL(u) } } label: { Label("Call", systemImage: "phone") }
+        Button { copyToClipboard(number) } label: { Label("Copy", systemImage: "doc.on.doc") }
+    }
+}

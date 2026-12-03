@@ -1137,7 +1137,8 @@ function gridRow(c, j, members, cols) {
       let inner = href
         ? `<a href="${h(href)}"${/^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${h(v)}</a>`
         : h(v);
-      if (v && (col.id === 'email' || col.id === 'phone')) inner = `<span class="copyable">${inner}${copyBtn(v, col.id === 'email' ? 'email' : 'number')}</span>`;
+      if (v && col.id === 'phone') inner = phoneButton(v);
+      else if (v && col.id === 'email') inner = `<span class="copyable">${inner}${copyBtn(v, 'email')}</span>`;
       else if (v) inner = `<span class="clamp">${inner}</span>`;
       if (col.id === 'lists') {
         const badges = contactLists(c.accountId, c.groups).map((g) => listBadge(c.accountId, g)).join('');
@@ -2242,6 +2243,77 @@ function actionPill(scheme, label, items) {
       .join('')}</div>`;
 }
 
+// ---- phone numbers: a click offers Message, Call and Copy
+
+/** A phone number you can click for its menu. */
+const phoneButton = (v) => `<button type="button" class="phone-link" data-phone="${h(v)}" aria-haspopup="menu" title="Message, call or copy">${h(v)}</button>`;
+
+let phoneAnchor = null;
+let phoneWasOpen = false; // the menu was open when this click on its number began
+
+// Captured before the menu’s light dismiss closes it, so a second click on the number closes it.
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    phoneWasOpen = !!phoneAnchor && e.target.closest?.('[data-phone]') === phoneAnchor && !!$('#phone-menu')?.matches(':popover-open');
+  },
+  true,
+);
+
+function openPhoneMenu(btn) {
+  let m = $('#phone-menu');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'phone-menu';
+    m.className = 'menu phone-menu';
+    m.setAttribute('popover', '');
+    m.setAttribute('role', 'menu');
+    m.addEventListener('beforetoggle', (e) => phoneAnchor?.setAttribute('aria-expanded', String(e.newState === 'open')));
+    document.body.append(m);
+  }
+  if (phoneWasOpen && phoneAnchor === btn) {
+    phoneWasOpen = false;
+    if (m.matches(':popover-open')) m.hidePopover();
+    return;
+  }
+  phoneAnchor = btn;
+  const v = btn.dataset.phone;
+  m.setAttribute('aria-label', v);
+  m.innerHTML = `<div class="menu-h">${h(v)}</div>
+    <button type="button" role="menuitem" data-phone-go="${h(actionHref('sms', v))}">Message</button>
+    <button type="button" role="menuitem" data-phone-go="${h(actionHref('tel', v))}">Call</button>
+    <button type="button" role="menuitem" data-phone-copy="${h(v)}">Copy</button>`;
+  m.showPopover();
+  const r = btn.getBoundingClientRect();
+  const below = r.bottom + 4 + m.offsetHeight <= window.innerHeight - 8;
+  m.style.top = `${Math.round(below ? r.bottom + 4 : Math.max(8, r.top - 4 - m.offsetHeight))}px`;
+  m.style.left = `${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 8)))}px`;
+  m.querySelector('[role="menuitem"]')?.focus();
+}
+
+/** Clicks on a phone number or in its menu. Returns true if handled. */
+function phoneClick(e) {
+  const btn = e.target.closest('[data-phone]');
+  if (btn) {
+    openPhoneMenu(btn);
+    return true;
+  }
+  const go = e.target.closest('[data-phone-go]');
+  if (go) {
+    $('#phone-menu').hidePopover();
+    location.href = go.dataset.phoneGo;
+    return true;
+  }
+  const copy = e.target.closest('[data-phone-copy]');
+  if (copy) {
+    const v = copy.dataset.phoneCopy;
+    $('#phone-menu').hidePopover();
+    copyText(v).then((ok) => (ok ? copiedTip(phoneAnchor ?? copy, `Copied ${v}`) : toast('Couldn’t copy. Select the text and copy it.', 3000)));
+    return true;
+  }
+  return false;
+}
+
 /** Opens a popover menu under its button (popovers sit in the top layer, so they aren’t clipped). */
 function anchorMenu(m) {
   m.addEventListener('toggle', (e) => {
@@ -2260,7 +2332,7 @@ function propRows(card) {
   const rows = [];
   const link = (href, text) => `<a href="${h(href)}">${h(text)}</a>`;
   const copyable = (inner, value, what) => `<span class="copyable">${inner}${copyBtn(value, what)}</span>`;
-  for (const p of card.phones) rows.push([p.label || 'phone', copyable(link(`tel:${p.value.replace(/[^\d+]/g, '')}`, p.value), p.value, 'number')]);
+  for (const p of card.phones) rows.push([p.label || 'phone', phoneButton(p.value)]);
   for (const e of card.emails) rows.push([e.label || 'email', copyable(link(`mailto:${e.value}`, e.value), e.value, 'email')]);
   for (const u of card.urls) {
     const safe = /^https?:\/\//i.test(u.value) ? u.value : `https://${u.value}`;
@@ -4558,6 +4630,7 @@ document.addEventListener('click', async (e) => {
   const pick = e.target.closest('.pick-menu');
   if (pick && (copy || e.target.closest('a'))) setTimeout(() => pick.hidePopover(), copy ? 400 : 0);
   if (copy) return copyClick(copy);
+  if (phoneClick(e)) return;
   if (e.target.closest('#hero-map')) return openPlaceMap();
   const lp = e.target.closest('[data-lp-group]');
   if (lp) return togglePickerList(lp.dataset.lpAccount, lp.dataset.lpGroup);

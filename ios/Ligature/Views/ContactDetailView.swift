@@ -415,13 +415,12 @@ struct ContactDetailView: View {
         if !c.phones.isEmpty {
             CardSection {
                 ForEach(Array(c.phones.enumerated()), id: \.element.id) { i, p in
-                    ValueRow(label: p.label.isEmpty ? "phone" : p.label, value: p.value, url: Links.tel(p.value)) {
+                    ValueRow(label: p.label.isEmpty ? "phone" : p.label, value: p.value, url: Links.tel(p.value), tapMenu: true) {
                         Button { if let u = Links.sms(p.value) { openURL(u) } } label: { Image(systemName: "message.fill") }
                             .buttonStyle(RoundIconStyle())
                             .accessibilityLabel("Message \(p.value)")
                     } menu: {
-                        Button { if let u = Links.tel(p.value) { openURL(u) } } label: { Label("Call", systemImage: "phone") }
-                        Button { if let u = Links.sms(p.value) { openURL(u) } } label: { Label("Message", systemImage: "message") }
+                        PhoneActions(number: p.value)
                     }
                     .cardRow(first: i == 0)
                 }
@@ -667,13 +666,19 @@ struct ValueRow<Trailing: View, Extra: View>: View {
     let value: String
     let url: URL?
     var tinted = true
+    /// A tap opens the menu (a phone number’s Message, Call, Copy) instead of the link.
+    var tapMenu = false
     @ViewBuilder var trailing: () -> Trailing
     @ViewBuilder var menu: () -> Extra
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         HStack {
-            if let url {
+            if tapMenu {
+                Menu { menu() } label: { content }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+            } else if let url {
                 Button { openURL(url) } label: { content }
                     .buttonStyle(.plain)
             } else {
@@ -683,7 +688,7 @@ struct ValueRow<Trailing: View, Extra: View>: View {
         }
         .contextMenu {
             menu()
-            Button { copyToClipboard(value) } label: { Label("Copy", systemImage: "doc.on.doc") }
+            if !tapMenu { Button { copyToClipboard(value) } label: { Label("Copy", systemImage: "doc.on.doc") } }
         }
     }
 }

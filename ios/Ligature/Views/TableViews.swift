@@ -563,8 +563,18 @@ struct ContactsTable: View {
         case let .field(f):
             fieldCell(c, f, def)
         case .text:
-            Button { open(c.id) } label: { textCell(def.value(c), numeric: def.numeric) }
+            let v = def.value(c)
+            if def.id == "phone", !v.isEmpty {
+                // A tap offers Message, Call and Copy, as on the card and the web.
+                Menu { PhoneActions(number: v) } label: {
+                    textCell(v, numeric: true).foregroundStyle(Color.accentColor)
+                }
+                .menuStyle(.button)
                 .buttonStyle(.plain)
+            } else {
+                Button { open(c.id) } label: { textCell(v, numeric: def.numeric) }
+                    .buttonStyle(.plain)
+            }
         }
     }
 

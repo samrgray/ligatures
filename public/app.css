@@ -613,6 +613,14 @@ body.moving-col, body.moving-col * { cursor: grabbing !important; user-select: n
 /* Pick a number or address */
 button.pill { border: 0; font: inherit; font-weight: 500; gap: 4px; cursor: pointer; }
 button.pill svg { margin-top: 1px; }
+/* A phone number: looks like a link, opens Message / Call / Copy. */
+.phone-link {
+  min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer;
+  text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.phone-link:hover { text-decoration: underline; }
+.phone-link[aria-expanded='true'] { text-decoration: underline; }
+.phone-menu { min-width: 170px; }
 .pick-menu { min-width: 220px; max-width: min(360px, calc(100vw - 16px)); }
 .pick-row { display: flex; align-items: center; gap: 2px; border-radius: 5px; }
 .pick-row > a {
