@@ -646,6 +646,11 @@ function renderSidebar() {
         : ''
     }
 
+    <div class="sidebar-foot">
+      <button class="link" data-action="settings">Settings…</button>
+      ${themeButton()}
+    </div>
+
     ${
       DEMO
         ? `<div class="sync-line demo">
@@ -660,17 +665,14 @@ function renderSidebar() {
       <span class="dot" aria-hidden="true"></span>
       <span class="tip-wrap">
         <button type="button" class="tip-btn sync-when" aria-describedby="sync-tip">${S.syncing ? 'Syncing…' : `Synced ${ago(lastSync)}`}</button>
-        <span class="tip" role="tooltip" id="sync-tip">Synced with Google${lastSync ? ` ${h(syncStamp(lastSync))}` : ''}. Edits go to Google Contacts and reach your iPhone and Mac. Your own fields stay in Ligatures.</span>
+        <span class="tip" id="sync-tip">Synced with Google${lastSync ? ` ${h(syncStamp(lastSync))}` : ''}. Edits go to Google Contacts and reach your iPhone and Mac. Your own fields stay in Ligatures.${
+          S.syncing ? '' : '<button type="button" class="tip-link" data-action="sync">Sync Now</button>'
+        }</span>
       </span>
-      ${S.syncing ? '' : '<button class="link sync-now" data-action="sync">Sync Now</button>'}
     </div>`
     }
 
-    <div class="sidebar-foot">
-      <button class="link" data-action="settings">Settings…</button>
-      ${DEMO ? '' : '<button class="link" data-action="logout">Sign Out</button>'}
-      ${themeButton()}
-    </div>`;
+    ${DEMO ? '' : '<div class="sidebar-out"><button class="link" data-action="logout">Sign Out</button></div>'}`;
 }
 
 /** Accounts, your fields, font, shortcuts, backup and demo: everything that isn’t used day to day. */
