@@ -91,7 +91,8 @@ struct ContactsListView: View {
     /// How much of the list shows left of an open card: the photos, and the ticks while selecting.
     private var cardInset: CGFloat {
         if showMap { return 0 }
-        if showTable { return max(28, CGFloat(tablePhotoSize) * 0.85) + 20 + (selecting ? 38 : 0) + 4 }
+        // Exactly the photo column (and ticks), so none of the names show beside the card.
+        if showTable { return max(28, CGFloat(tablePhotoSize) * 0.85) + 20 + (selecting ? 38 : 0) }
         return 20 + CGFloat(photoSize) + 12 + (selecting ? 40 : 0)
     }
     @State private var showNew = false
