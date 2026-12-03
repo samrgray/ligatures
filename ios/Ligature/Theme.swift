@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import CoreText
 
-/// Ligature’s look: warm paper with a little grain, soft cards on top, glass where things float.
+/// Ligature’s look: near-white paper with a little grain (warm in dark mode), soft cards on top, glass where things float.
 /// The same palette as the web.
 enum Theme {
     private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -10,18 +10,18 @@ enum Theme {
     }
 
     /// The ground everything sits on.
-    static let paper = dynamic(0xF1ECE5, 0x161412)
+    static let paper = dynamic(0xF6F4F2, 0x161412)
     /// Cards and table cells.
-    static let card = dynamic(0xFFFDFA, 0x211F1C)
+    static let card = dynamic(0xFFFFFF, 0x211F1C)
     /// Behind the sections of a contact card.
-    static let cardGround = dynamic(0xF7F2EC, 0x1B1917)
-    static let line = dynamic(0xE6DFD5, 0x38332D)
+    static let cardGround = dynamic(0xFAFAFA, 0x1B1917)
+    static let line = dynamic(0xE5E5E5, 0x38332D)
     /// Table rows you’ve ticked: the card shifted toward the warm accent.
     static let selected = dynamic(0xFBEDE2, 0x2E2620)
     /// The warm accent: the app mark, drafts, small highlights.
     static let brand = dynamic(0xE2722F, 0xF08A4B)
-    static let ink = dynamic(0x2A2622, 0xF1ECE5)
-    static let shadow = Color(red: 60 / 255, green: 40 / 255, blue: 20 / 255)
+    static let ink = dynamic(0x404040, 0xF1ECE5)
+    static let shadow = Color(UIColor { t in t.userInterfaceStyle == .dark ? UIColor(red: 60 / 255, green: 40 / 255, blue: 20 / 255, alpha: 1) : .black })
 
     /// A tile of fine noise, made once.
     static let grain: Image = {
@@ -32,7 +32,7 @@ enum Theme {
             for y in 0..<size {
                 for x in 0..<size {
                     let v = CGFloat(UInt8.random(in: 0...255, using: &rng)) / 255
-                    ctx.cgContext.setFillColor(UIColor(red: 0.3, green: 0.22, blue: 0.15, alpha: v * 0.05).cgColor)
+                    ctx.cgContext.setFillColor(UIColor(white: 0.3, alpha: v * 0.05).cgColor)
                     ctx.cgContext.fill(CGRect(x: x, y: y, width: 1, height: 1))
                 }
             }

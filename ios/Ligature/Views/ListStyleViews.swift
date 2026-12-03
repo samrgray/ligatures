@@ -10,7 +10,7 @@ enum ListColor {
         "red": 0xD4493F, "orange": 0xE2722F, "yellow": 0xC99A12, "green": 0x3F9452, "teal": 0x23928F,
         "blue": 0x3A6BD0, "purple": 0x8657C4, "pink": 0xCF4F8A, "gray": 0x8A8178,
     ]
-    private static let neutral: UInt32 = 0x877D73 // the secondary text color
+    private static let neutral: UInt32 = 0x888888 // the secondary text color
 
     static func base(_ key: String?) -> Color {
         Color(UIColor(hex: key.flatMap { hex[$0] } ?? neutral))
@@ -24,15 +24,15 @@ enum ListColor {
         })
     }
 
-    // Over the card (0xFFFDFA light, 0x211F1C dark); text toward the ink.
-    static func fill(_ key: String?) -> Color { key == nil ? mix(key, 0xFFFDFA, 0.09, 0x211F1C, 0.12) : mix(key, 0xFFFDFA, 0.16, 0x211F1C, 0.26) }
-    static func edge(_ key: String?) -> Color { key == nil ? mix(key, 0xFFFDFA, 0.22, 0x211F1C, 0.26) : mix(key, 0xFFFDFA, 0.30, 0x211F1C, 0.40) }
-    static func ink(_ key: String?) -> Color { key == nil ? mix(key, 0x2A2622, 0.45, 0xF1ECE5, 0.45) : mix(key, 0x2A2622, 0.68, 0xF1ECE5, 0.62) }
+    // Over the card (0xFFFFFF light, 0x211F1C dark); text toward the ink.
+    static func fill(_ key: String?) -> Color { key == nil ? mix(key, 0xFFFFFF, 0.09, 0x211F1C, 0.12) : mix(key, 0xFFFFFF, 0.16, 0x211F1C, 0.26) }
+    static func edge(_ key: String?) -> Color { key == nil ? mix(key, 0xFFFFFF, 0.22, 0x211F1C, 0.26) : mix(key, 0xFFFFFF, 0.30, 0x211F1C, 0.40) }
+    static func ink(_ key: String?) -> Color { key == nil ? mix(key, 0x404040, 0.45, 0xF1ECE5, 0.45) : mix(key, 0x404040, 0.68, 0xF1ECE5, 0.62) }
 
     /// The selected tab: the color itself, a touch lighter in dark mode.
-    static func solid(_ key: String?) -> Color { mix(key, 0xFFFDFA, 1, 0xF1ECE5, 0.85) }
+    static func solid(_ key: String?) -> Color { mix(key, 0xFFFFFF, 1, 0xF1ECE5, 0.85) }
     /// Text on `solid`: light, except on yellow, where dark reads better.
-    static func onSolid(_ key: String?) -> Color { Color(UIColor(hex: key == "yellow" ? 0x2A2622 : 0xFFFDFA)) }
+    static func onSolid(_ key: String?) -> Color { Color(UIColor(hex: key == "yellow" ? 0x404040 : 0xFFFFFF)) }
 
     /// A dot in the color, for menus (which draw images but not shapes).
     static func dot(_ key: String) -> UIImage {
