@@ -244,6 +244,8 @@ struct ContactsTable: View {
             // No stretching past the edges, and one direction at a time.
             .background(ScrollTuner(bounces: false, directionalLock: true) { scrollBox.view = $0 })
         }
+        // The scroll bar runs just left of the A–Z tab, so it isn’t hidden under it.
+        .contentMargins(.trailing, sort.id == "name" && rows.count >= 12 ? 26 : 0, for: .scrollIndicators)
         .overlay(alignment: .trailing) {
             // A–Z down the side while sorted by name, as in Contacts.
             if sort.id == "name", rows.count >= 12 {

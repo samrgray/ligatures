@@ -561,6 +561,8 @@ struct ContactsListView: View {
                 }
             }
         }
+        // The scroll bar runs just left of the A–Z tab, so it isn’t hidden under it.
+        .contentMargins(.trailing, showIndex ? 26 : 0, for: .scrollIndicators)
         .overlay(alignment: .trailing) {
             if showIndex {
                 let letters = list.map { AlphaIndex.letter($0.lead.sortKey(byFirst: sortByFirst)) }
