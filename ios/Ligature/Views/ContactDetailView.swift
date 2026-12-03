@@ -11,6 +11,8 @@ struct ContactDetailView: View {
     var members: [ContactRow] = []
     var chosen: String? = nil
     var onChoose: ((String) -> Void)? = nil
+    /// In a card that runs to the top of the screen: the status bar’s height, kept clear above its contents.
+    var topInset: CGFloat = 0
     /// How far the card is pulled down past its top, and whether you’ve let go (to close it).
     var onPull: ((CGFloat, Bool) -> Void)? = nil
     @State private var pull: CGFloat = 0
@@ -65,7 +67,7 @@ struct ContactDetailView: View {
                     if !pastFields.isEmpty { pastSection }
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, 24)
+                .padding(.top, onPull == nil ? 24 : topInset + 6)
                 .padding(.bottom, 60)
                 // Where they live (or work), faintly behind the top of the card down to their name,
                 // with the place level with their photo and name.
@@ -85,6 +87,8 @@ struct ContactDetailView: View {
                 .offset(y: onPull == nil ? 0 : -pull)
             }
             .scrollIndicators(.hidden)
+            // A card that runs to the top of the screen sets its own room for the status bar.
+            .ignoresSafeArea(edges: onPull == nil ? [] : .top)
             // Pulled down past the top: the card follows, and letting go far enough closes it.
             // Only changes while pulled past the top, so ordinary scrolling doesn’t update anything.
             .onScrollGeometryChange(for: CGFloat.self) { g in max(0, (-(g.contentOffset.y + g.contentInsets.top)).rounded()) } action: { _, v in
@@ -145,9 +149,17 @@ struct ContactDetailView: View {
     }
 
     /// Switch between people shown together, and the card’s actions: all on the card.
-    /// (Pull the card down to close it.)
+    /// (Close it with the button, or pull the card down.)
     private var topBar: some View {
         HStack(spacing: 10) {
+            if onClose != nil {
+                Button { close() } label: { roundIcon("xmark") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close")
+                    .opacity(active ? 1 : 0)
+                    .allowsHitTesting(active)
+                    .accessibilityHidden(!active)
+            }
             if members.count > 1 {
                 HStack(spacing: 2) {
                     ForEach(members) { m in

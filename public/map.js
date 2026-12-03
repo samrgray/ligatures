@@ -741,7 +741,8 @@ let hero = null; // one small map, moved into each contact’s header as it’s 
  * A faint, still map behind a contact’s photo and name: their place centred vertically and
  * three quarters of the way across (the left half is padding, so the centre lands there).
  */
-export async function heroMap(host, point, dark) {
+/** `above`: how much of the map runs above the header, so the place stays level with the photo. */
+export async function heroMap(host, point, dark, above = 0) {
   const ml = await loadLib();
   const theme = dark ? 'dark' : 'light';
   if (!hero) {
@@ -767,7 +768,7 @@ export async function heroMap(host, point, dark) {
   hero.map.jumpTo({
     center: [point.lng, point.lat],
     zoom: HERO_ZOOM[point.precision] ?? 6.5,
-    padding: { left: host.clientWidth * 0.5, top: 0, right: 0, bottom: 0 },
+    padding: { left: host.clientWidth * 0.5, top: above, right: 0, bottom: 0 },
   });
 }
 

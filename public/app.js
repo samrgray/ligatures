@@ -282,6 +282,14 @@ function renderShell() {
     saveRelationship();
   });
   $('#rel-dlg').addEventListener('input', (e) => RD && relDialogInput(e.target));
+  // Over a map, the panel’s toolbar is see-through until you scroll.
+  document.addEventListener(
+    'scroll',
+    (e) => {
+      if (e.target.classList?.contains('detail-body')) $('#detail')?.classList.toggle('scrolled', e.target.scrollTop > 4);
+    },
+    true,
+  );
   initMentions({ contacts: () => S.contacts, open: (id) => select(id), known: knownMentions });
   $('#compose-dlg').addEventListener('cancel', (e) => {
     if (!closeComposer()) e.preventDefault();
@@ -2361,10 +2369,22 @@ async function drawHeroMap(d) {
         : '';
   }
   try {
+    // At the top of the panel, the map runs right up behind the toolbar (the place stays level
+    // with their photo).
+    const panel = host.closest('#detail');
+    let above = 0;
+    if (panel && hero.parentElement?.firstElementChild === hero) {
+      const bar = panel.querySelector(':scope > .toolbar')?.offsetHeight ?? 53;
+      panel.style.setProperty('--bar-h', `${bar}px`);
+      panel.classList.add('map-top');
+      panel.classList.toggle('scrolled', (panel.querySelector('.detail-body')?.scrollTop ?? 0) > 4);
+      above = host.clientHeight - hero.clientHeight;
+    }
     const { heroMap } = await import('./map.js');
-    await heroMap(host, place.point, isDark());
+    await heroMap(host, place.point, isDark(), above);
   } catch {
     host.hidden = true; // no map today; the header is fine without it
+    host.closest('#detail')?.classList.remove('map-top');
   }
 }
 
@@ -2466,6 +2486,7 @@ function ownFieldInput(f, value) {
 function renderDetail() {
   const el = $('#detail');
   if (!el) return;
+  el.classList.remove('map-top', 'scrolled');
   if (S.mode === 'edit' || S.mode === 'new') return renderEditor(el);
 
   const d = S.detail;

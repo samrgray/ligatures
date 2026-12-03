@@ -48,8 +48,6 @@ struct PersonView: View {
 
     /// Cards run edge to edge, with a gap so the ones beside stay out of sight until you swipe.
     private static let gap: CGFloat = 16
-    /// How much of the list shows above the card.
-    private static let topGap: CGFloat = 56
 
     private func closeCard() {
         guard !closing else { return }
@@ -86,6 +84,7 @@ struct PersonView: View {
                                 members: store.together[lead] ?? [],
                                 chosen: chosen[lead] ?? lead,
                                 onChoose: { chosen[lead] = $0 },
+                                topInset: geo.safeAreaInsets.top,
                                 onPull: { distance, released in
                                     guard lead == current, !closing else { return }
                                     if released && distance > 50 { closeCard() } else { pull = released ? 0 : distance }
@@ -93,15 +92,15 @@ struct PersonView: View {
                             )
                             .contentMargins(.bottom, 40, for: .scrollContent)
                             .background { ZStack { Theme.cardGround; Theme.grain.blendMode(.multiply).accessibilityHidden(true) } }
-                            // Rounded at the top; the bottom runs off the screen.
-                            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous))
+                            // Runs to the top of the screen, rounded like it; the bottom runs off the screen.
+                            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44, style: .continuous))
                             .overlay(
-                                UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
+                                UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44, style: .continuous)
                                     .stroke(Theme.line, lineWidth: 0.5)
                             )
                             // A grabber, so it reads as something you can pull down.
                             .overlay(alignment: .top) {
-                                Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 40, height: 5).padding(.top, 8)
+                                Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 40, height: 5).padding(.top, max(8, geo.safeAreaInsets.top - 10))
                                     .accessibilityHidden(true)
                             }
                             .shadow(color: Theme.shadow.opacity(0.16), radius: 20, y: -2)
@@ -118,8 +117,7 @@ struct PersonView: View {
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
                 .padding(.leading, leading)
-                .padding(.top, Self.topGap)
-                .ignoresSafeArea(edges: .bottom)
+                .ignoresSafeArea(edges: [.top, .bottom])
                 // Slides up from the bottom when it opens, and back down when it closes.
                 .offset(y: shown ? 0 : height)
             }
