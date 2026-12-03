@@ -34,10 +34,12 @@ struct AlphabetScrubber: View {
     @State private var spoken: String? // the letter VoiceOver is on
 
     private let letters = AlphaIndex.letters
+    /// Room above the first letter and below the last, inside the capsule.
+    private let pad: CGFloat = 6
 
     var body: some View {
         GeometryReader { geo in
-            let step = min(16, geo.size.height / CGFloat(letters.count))
+            let step = min(16, (geo.size.height - 2 * pad) / CGFloat(letters.count))
             let top = (geo.size.height - step * CGFloat(letters.count)) / 2
             VStack(spacing: 0) {
                 ForEach(letters, id: \.self) { l in
@@ -47,6 +49,12 @@ struct AlphabetScrubber: View {
                         .frame(width: 18, height: step)
                 }
             }
+            .padding(.vertical, pad)
+            .frame(width: 20)
+            // A frosted capsule behind the letters, so they don’t run into what’s underneath.
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 0.5))
+            .shadow(color: Theme.shadow.opacity(0.08), radius: 4, y: 1)
             .frame(width: 26, height: geo.size.height)
             .contentShape(Rectangle())
             .gesture(
