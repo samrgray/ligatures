@@ -261,8 +261,8 @@ function renderShell() {
         <div class="content">
           <div class="grid-wrap" id="grid-wrap"${S.layout === 'map' ? ' hidden' : ''}><table class="grid" id="grid"></table></div>
           <div class="map-wrap" id="map-wrap"${S.layout === 'map' ? '' : ' hidden'}></div>
-          <aside class="drawer" id="detail" aria-label="Contact details"></aside>
         </div>
+        <aside class="drawer" id="detail" aria-label="Contact details"></aside>
       </main>
     </div>
     <dialog id="columns-dlg" class="columns-dlg" aria-labelledby="columns-title"></dialog>
