@@ -92,6 +92,10 @@ final class LigatureUITests: XCTestCase {
         let draftRow = app.cells.containing(.any, identifier: "draft-tag").firstMatch
         XCTAssertTrue(draftRow.waitForExistence(timeout: 3), "no draft shown in the list")
         draftRow.tap()
+        // The card shows a small Draft badge by Edit; tapping it offers Add to Google.
+        let badge = app.buttons["Draft, only in Ligatures"]
+        XCTAssertTrue(badge.waitForExistence(timeout: 3), "the draft’s card has no Draft badge")
+        badge.tap()
         let add = app.buttons["Add to Google"]
         XCTAssertTrue(add.waitForExistence(timeout: 3), "the draft has no Add to Google button")
         shot("ui-draft")

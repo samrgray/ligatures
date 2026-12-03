@@ -45,7 +45,6 @@ struct ContactDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     topBar
-                    if detail?.draft == true && archived == nil { draftBanner }
                     header
                     if let d = detail {
                         googleSections(d)
@@ -197,6 +196,7 @@ struct ContactDetailView: View {
                     .buttonStyle(TactileButtonStyle(kind: .primary, compact: true))
                     .disabled(working)
                 } else {
+                    if detail?.draft == true { draftBadge }
                     Menu {
                         Button {
                             working = true
@@ -234,21 +234,35 @@ struct ContactDetailView: View {
     @State private var promoting = false
     @State private var promoteError: String?
 
-    /// Drafts are only in Ligature; one tap makes them real.
-    private var draftBanner: some View {
-        Group {
+    @State private var showDraftInfo = false
+
+    /// Drafts are only in Ligatures: a small badge by Edit; tap it for what that means, and to
+    /// make them real.
+    private var draftBadge: some View {
+        Button { showDraftInfo = true } label: {
+            DraftTag()
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Draft, only in Ligatures")
+        .accessibilityHint("Shows how to add them to Google")
+        .popover(isPresented: $showDraftInfo, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    DraftTag()
-                    Text("Only in Ligatures").font(.app(.subheadline, .medium))
-                }
+                Text("Only in Ligatures").font(.app(.subheadline, .semibold))
                 Text("Not in Google Contacts, so not on your iPhone or Mac.")
                     .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button {
                     promoting = true
                     Task {
-                        do { try await store.promote(id) } catch { promoteError = error.localizedDescription }
+                        do {
+                            try await store.promote(id)
+                            showDraftInfo = false
+                        } catch {
+                            promoteError = error.localizedDescription
+                        }
                         promoting = false
                     }
                 } label: {
@@ -258,13 +272,13 @@ struct ContactDetailView: View {
                 .disabled(promoting)
             }
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.brand.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.brand.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-        }
-        .alert("Couldn’t Add to Google", isPresented: Binding(get: { promoteError != nil }, set: { if !$0 { promoteError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(promoteError ?? "")
+            .frame(width: 280)
+            .presentationCompactAdaptation(.popover)
+            .alert("Couldn’t Add to Google", isPresented: Binding(get: { promoteError != nil }, set: { if !$0 { promoteError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(promoteError ?? "")
+            }
         }
     }
 

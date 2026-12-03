@@ -2571,7 +2571,15 @@ function renderDetail() {
           ? ''
           : d.archived
             ? '<button type="button" class="btn danger" data-action="forget-contact">Delete Forever…</button><button type="button" class="btn primary" data-action="restore-contact">Restore</button>'
-            : '<button type="button" class="btn" data-action="archive-contact" title="Take them out of Google, keeping everything here">Archive</button><button type="button" class="btn" data-action="edit">Edit</button>'
+            : `${
+                d.draft
+                  ? `<button type="button" class="draft-tag draft-badge" id="draft-pop-btn" popovertarget="draft-pop" aria-haspopup="dialog" aria-expanded="false" title="Only in Ligatures">Draft</button>
+                     <div class="menu draft-pop" id="draft-pop" popover data-anchor="draft-pop-btn" aria-label="Draft">
+                       <p><strong>Draft.</strong> Only in Ligatures: not in Google Contacts, so not on your iPhone or Mac.</p>
+                       <div class="draft-pop-foot"><button type="button" class="btn primary" data-action="promote-contact">Add to Google</button></div>
+                     </div>`
+                  : ''
+              }<button type="button" class="btn" data-action="archive-contact" title="Take them out of Google, keeping everything here">Archive</button><button type="button" class="btn" data-action="edit">Edit</button>`
       }</div>`;
 
   if (!ready) {
@@ -2604,11 +2612,7 @@ function renderDetail() {
             : `<div class="banner archived-banner">Archived ${h(shortDate(d.archived.at))}. Not in Google Contacts; everything is kept here. Restore puts ${h(c.givenName || 'them')} back in Google${
               d.archived.groups.filter((g) => g !== 'contactGroups/myContacts').length ? ', on the same lists' : ''
             }.</div>`
-          : `${togetherSwitcher(d.id)}${
-              d.draft
-                ? `<div class="banner draft-banner"><span><strong>Draft.</strong> Only in Ligatures: not in Google Contacts, so not on your iPhone or Mac.</span><button type="button" class="btn primary" data-action="promote-contact">Add to Google</button></div>`
-                : ''
-            }`
+          : togetherSwitcher(d.id)
       }
       <div class="hero">
         <div class="hero-map" id="hero-map" hidden aria-hidden="true"></div>
