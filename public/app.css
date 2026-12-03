@@ -1177,3 +1177,15 @@ a.mention:hover { text-decoration: underline; }
   -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent);
 }
 .drawer.map-top .hero-dot { top: calc(50% + (var(--bar-h, 53px) + 20px) / 2); }
+
+/* Settings */
+dialog.settings-dlg { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; }
+.set-group { display: flex; flex-direction: column; gap: 2px; }
+.set-group h3 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary); }
+.set-group .nav-add { margin-top: 4px; align-self: flex-start; text-decoration: none; }
+.set-row { display: flex; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--row-line); }
+.set-row:last-of-type { border-bottom: 0; }
+.set-text { flex: 1; min-width: 0; }
+.set-label { font-weight: 500; }
+.set-note { margin-top: 2px; font-size: 12px; color: var(--secondary); }
+.set-row .btn { flex: none; text-decoration: none; }

@@ -595,7 +595,13 @@ function renderSidebar() {
   el.innerHTML = `
     <div class="brand"><h1 class="logo" role="img" aria-label="Ligatures"></h1></div>
 
-    <nav class="nav" aria-label="Accounts">
+    ${
+      // With one account, it and All Contacts are the same people: just All Contacts.
+      accounts.length === 1
+        ? `<nav class="nav" aria-label="Contacts">
+      <button class="nav-item" data-filter="all" aria-current="${f.type === 'all' || f.type === 'account'}"><span>All Contacts</span><span class="count">${S.contacts.length}</span></button>
+    </nav>`
+        : `<nav class="nav" aria-label="Accounts">
       <div class="nav-h">Accounts</div>
       <button class="nav-item" data-filter="all" aria-current="${f.type === 'all'}"><span>All Contacts</span><span class="count">${S.contacts.length}</span></button>
       ${accounts
@@ -604,8 +610,9 @@ function renderSidebar() {
             <span>${h(a.label || a.providerName)}</span><span class="count">${countFor((c) => c.accountId === a.id)}</span></button>`,
         )
         .join('')}
-      ${DEMO ? '' : `<a class="nav-add" href="/api/auth/google/start?link=1">${ICON.plus} Add Google Account</a>`}
-    </nav>
+      ${DEMO || accounts.length ? '' : `<a class="nav-add" href="/api/auth/google/start?link=1">${ICON.plus} Add Google Account</a>`}
+    </nav>`
+    }
 
     <nav class="nav" aria-label="Lists">
       <div class="nav-h-row"><div class="nav-h">Lists</div>${
@@ -660,18 +667,63 @@ function renderSidebar() {
     }
 
     <div class="sidebar-foot">
-      <button class="link" data-action="fields">Your Fields…</button>
-      <button class="link" data-action="shortcuts" title="Keyboard shortcuts (?)">Shortcuts</button>
-      <button class="link" data-action="font">Font…</button>
-      ${
-        DEMO
-          ? ''
-          : `<a class="link" href="/api/backup" download title="Downloads everything Ligatures keeps for you, as one file">Download Backup</a>
-      <button class="link" data-action="demo-on" title="Show made-up contacts instead of yours, to try things or show Ligatures to someone">Demo Mode</button>
-      <button class="link" data-action="logout">Sign Out</button>`
-      }
+      <button class="link" data-action="settings">Settings…</button>
+      ${DEMO ? '' : '<button class="link" data-action="logout">Sign Out</button>'}
       ${themeButton()}
     </div>`;
+}
+
+/** Accounts, your fields, font, shortcuts, backup and demo: everything that isn’t used day to day. */
+function openSettings() {
+  let dlg = $('#settings-dlg');
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'settings-dlg';
+    dlg.className = 'settings-dlg';
+    dlg.setAttribute('aria-labelledby', 'settings-title');
+    document.body.append(dlg);
+    // Its buttons open other dialogs: close this one first.
+    dlg.addEventListener('click', (e) => {
+      if (e.target.closest('[data-action="fields"], [data-action="font"], [data-action="shortcuts"]')) dlg.close();
+    });
+  }
+  const accounts = S.session?.accounts ?? [];
+  const row = (label, note, control) =>
+    `<div class="set-row"><div class="set-text"><div class="set-label">${label}</div>${note ? `<div class="set-note">${note}</div>` : ''}</div>${control}</div>`;
+  dlg.innerHTML = `<form method="dialog" class="dlg">
+      <h2 id="settings-title">Settings</h2>
+      <section class="set-group">
+        <h3>Accounts</h3>
+        ${
+          accounts.length
+            ? accounts
+                .map((a) =>
+                  row(
+                    h(a.label || a.providerName),
+                    `${a.label && a.label !== a.providerName ? `${h(a.providerName)} · ` : ''}${a.lastSyncedAt ? `Synced ${h(ago(a.lastSyncedAt))}` : 'Not synced yet'} · ${S.contacts.filter((c) => c.accountId === a.id).length} contacts`,
+                    '',
+                  ),
+                )
+                .join('')
+            : '<p>No accounts yet.</p>'
+        }
+        ${DEMO ? '' : `<a class="nav-add" href="/api/auth/google/start?link=1">${ICON.plus} Add Google Account</a>`}
+      </section>
+      <section class="set-group">
+        <h3>Ligatures</h3>
+        ${row('Your fields', 'Extra fields kept only in Ligatures, never synced to Google, iPhone or Mac.', '<button type="button" class="btn" data-action="fields">Edit…</button>')}
+        ${row('Font', h(currentFont()), '<button type="button" class="btn" data-action="font">Choose…</button>')}
+        ${row('Keyboard shortcuts', 'Press ? anywhere to see them.', '<button type="button" class="btn" data-action="shortcuts">Show</button>')}
+        ${
+          DEMO
+            ? ''
+            : `${row('Backup', 'Everything Ligatures keeps for you, as one file.', '<a class="btn" href="/api/backup" download>Download</a>')}
+        ${row('Demo mode', 'Made-up contacts instead of yours, to try things or show Ligatures to someone.', '<button type="button" class="btn" data-action="demo-on">Start Demo</button>')}`
+        }
+      </section>
+      <div class="dlg-foot"><button class="btn primary" value="close">Done</button></div>
+    </form>`;
+  dlg.showModal();
 }
 
 // ---------------------------------------------------------------- table
@@ -4901,6 +4953,8 @@ document.addEventListener('click', async (e) => {
       return openShortcuts();
     case 'font':
       return openFontPicker();
+    case 'settings':
+      return openSettings();
     case 'save-draft':
       if (!draft) return;
       draft.asDraft = true;
