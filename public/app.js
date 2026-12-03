@@ -2478,9 +2478,12 @@ function heroMapRect() {
   return r.right > r.left && r.bottom > r.top ? r : null;
 }
 
-/** The parts of the header and toolbar that aren’t the map: photo, name, buttons, and around them. */
+/** The parts of the map that don’t open it: the photo, name and buttons and just around them,
+ *  left of the photo, below the photo and buttons, and above, beside and outside the toolbar’s
+ *  buttons (which the map reaches right up to). */
 function heroKeepOut() {
   const pad = 6;
+  const far = 1e5;
   const grow = (r, l = r.left) => ({ left: l - pad, right: r.right + pad, top: r.top - pad, bottom: r.bottom + pad });
   const contents = (el) => {
     const range = document.createRange();
@@ -2491,26 +2494,34 @@ function heroKeepOut() {
   const out = [];
   const hero = $('#hero-map')?.closest('.hero');
   const avatar = hero?.querySelector('.avatar')?.getBoundingClientRect();
-  if (avatar) out.push(grow(avatar));
+  let bottom = avatar?.bottom ?? -far;
+  if (avatar) {
+    out.push(grow(avatar));
+    out.push({ left: -far, right: avatar.left, top: -far, bottom: far }); // left of the photo
+  }
   // Each line of the name and buttons, from the photo across to the end of what’s on it.
   for (const el of hero?.querySelectorAll('.hero-line h1, .hero-line .subtitle, .pills, .place-slot') ?? []) {
     const r = contents(el);
-    if (r) out.push(grow(r, el.matches('.place-slot') ? r.left : Math.min(r.left, avatar?.left ?? r.left)));
+    if (!r) continue;
+    out.push(grow(r, el.matches('.place-slot') ? r.left : Math.min(r.left, avatar?.left ?? r.left)));
+    if (!el.matches('.place-slot')) bottom = Math.max(bottom, r.bottom);
   }
+  out.push({ left: -far, right: far, top: bottom + pad, bottom: far }); // below the photo and buttons
   const seg = $('#detail .together-seg')?.getBoundingClientRect();
   if (seg?.width) out.push(grow(seg));
-  // The toolbar: the close button, and the buttons on the right as one group.
+  // The toolbar: the close button and everything left of and above it; the buttons on the right
+  // as one group, with everything right of and above them.
   const bar = $('#detail > .toolbar');
   const close = bar?.querySelector('[data-action="close-detail"]')?.getBoundingClientRect();
-  if (close) out.push(grow(close));
+  if (close?.width) out.push({ left: -far, right: close.right, top: -far, bottom: close.bottom });
   const rest = [...(bar?.querySelectorAll('button:not([data-action="close-detail"])') ?? [])].map((b) => b.getBoundingClientRect()).filter((r) => r.width);
   if (rest.length) {
-    out.push(grow({ left: Math.min(...rest.map((r) => r.left)), right: Math.max(...rest.map((r) => r.right)), top: Math.min(...rest.map((r) => r.top)), bottom: Math.max(...rest.map((r) => r.bottom)) }));
+    out.push({ left: Math.min(...rest.map((r) => r.left)), right: far, top: -far, bottom: Math.max(...rest.map((r) => r.bottom)) });
   }
   return out;
 }
 
-const within = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+const within = (r, x, y) => x >= r.left && x < r.right && y >= r.top && y < r.bottom;
 
 /** Whether a point is on the map, clear of everything over it. */
 function overHeroMap(e) {
@@ -2655,7 +2666,7 @@ function renderDetail() {
   const d = S.detail;
   const ready = d && d.id === S.selectedId;
   const toolbar = `<div class="toolbar drawer-bar">
-      <button type="button" class="icon-btn" data-action="close-detail" aria-label="Close details" title="Close (Esc)">${ICON.x}</button>
+      <button type="button" class="btn btn-icon" data-action="close-detail" aria-label="Close details" title="Close (Esc)">${ICON.x}</button>
       <span class="grow"></span>
       ${
         !ready

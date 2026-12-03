@@ -287,6 +287,9 @@ input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--accent);
 @media (prefers-reduced-motion: reduce) { .drawer, .drawer.open { transition: none; } }
 .drawer > .editor { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .drawer-bar { padding: 10px 12px 10px 16px; min-height: 53px; }
+/* The close button gets a chip like the buttons on the right. */
+.btn.btn-icon { width: 32px; padding: 0; justify-content: center; color: var(--secondary); }
+.btn.btn-icon:hover { color: var(--text); }
 .drawer-title { margin: 0; font-size: 15px; font-weight: 600; }
 .drawer .sheet { padding: 20px 24px 40px; gap: 24px; }
 .drawer .avatar { width: 64px; height: 64px; border-radius: 32px; font-size: 24px; }
