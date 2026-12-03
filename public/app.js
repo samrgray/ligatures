@@ -2478,13 +2478,12 @@ function heroMapRect() {
   return r.right > r.left && r.bottom > r.top ? r : null;
 }
 
-/** The parts of the map that don’t open it: the photo, name and buttons and just around them,
- *  left of the photo, below the photo and buttons, and above, beside and outside the toolbar’s
- *  buttons (which the map reaches right up to). */
+/** The parts of the map that don’t open it: the photo, name and buttons (and between them),
+ *  left of the photo, below the photo and buttons, and above and outside the toolbar’s buttons.
+ *  Everywhere else opens it, right up to the edges of all of those. */
 function heroKeepOut() {
-  const pad = 6;
   const far = 1e5;
-  const grow = (r, l = r.left) => ({ left: l - pad, right: r.right + pad, top: r.top - pad, bottom: r.bottom + pad });
+  const grow = (r, l = r.left) => ({ left: l, right: r.right, top: r.top, bottom: r.bottom });
   const contents = (el) => {
     const range = document.createRange();
     range.selectNodeContents(el);
@@ -2497,16 +2496,16 @@ function heroKeepOut() {
   let bottom = avatar?.bottom ?? -far;
   if (avatar) {
     out.push(grow(avatar));
-    out.push({ left: -far, right: avatar.left, top: -far, bottom: far }); // left of the photo
+    out.push({ left: -far, right: avatar.right, top: avatar.top, bottom: far }); // the photo’s column and left of it, from its top down
   }
-  // Each line of the name and buttons, from the photo across to the end of what’s on it.
+  // Each line of the name and buttons, from the photo’s right edge to the end of what’s on it.
   for (const el of hero?.querySelectorAll('.hero-line h1, .hero-line .subtitle, .pills, .place-slot') ?? []) {
     const r = contents(el);
     if (!r) continue;
-    out.push(grow(r, el.matches('.place-slot') ? r.left : Math.min(r.left, avatar?.left ?? r.left)));
+    out.push(grow(r, el.matches('.place-slot') ? r.left : Math.min(r.left, avatar?.right ?? r.left)));
     if (!el.matches('.place-slot')) bottom = Math.max(bottom, r.bottom);
   }
-  out.push({ left: -far, right: far, top: bottom + pad, bottom: far }); // below the photo and buttons
+  out.push({ left: -far, right: far, top: bottom, bottom: far }); // below the photo and buttons
   const seg = $('#detail .together-seg')?.getBoundingClientRect();
   if (seg?.width) out.push(grow(seg));
   // The toolbar: the close button and everything left of and above it; the buttons on the right
