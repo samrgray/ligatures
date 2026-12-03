@@ -1005,7 +1005,8 @@ nav[aria-label="Lists"] .nav-row { padding-left: calc(var(--depth, 0) * 14px); }
 .draft-banner { display: flex; align-items: center; gap: 12px; justify-content: space-between; border: 1px dashed var(--accent); }
 .draft-banner .btn { flex: none; }
 /* On the card: a small badge by Edit; its popover explains and offers Add to Google. */
-.draft-badge { margin: 0 2px 0 0; background: none; font: inherit; font-size: 11px; font-weight: 500; line-height: 18px; cursor: pointer; }
+/* Filled like the panel, a little see-through, so it reads over a map. */
+.draft-badge { margin: 0 2px 0 0; background: color-mix(in srgb, var(--bg) 75%, transparent); font: inherit; font-size: 11px; font-weight: 500; line-height: 18px; cursor: pointer; }
 .draft-badge:hover, .draft-badge[aria-expanded='true'] { background: color-mix(in srgb, var(--brand) 10%, var(--bg)); }
 .draft-pop { width: min(280px, calc(100vw - 16px)); padding: 12px; gap: 10px; font-size: 13px; }
 /* Only while open: a display of its own would override the browser hiding the closed popover. */
@@ -1155,6 +1156,14 @@ a.mention:hover { text-decoration: underline; }
   border-bottom-color: var(--border);
 }
 .drawer.map-top .detail-body > .sheet { padding-top: calc(var(--bar-h, 53px) + 20px); }
+/* With or without a map, the photo and name sit in the same place. */
+.drawer.map-top .hero { padding: 22px 0; }
+/* One row: close, the tabs for people shown together, then the buttons on the right. When that’s
+   too wide, the draft badge drops below the buttons on the right. */
+.drawer.map-top > .toolbar { flex-wrap: nowrap; }
+.drawer.map-top > .toolbar > :not(.grow) { flex-shrink: 0; }
+.drawer-bar .together-seg { align-self: center; flex-wrap: nowrap; }
+.toolbar.badge-below .draft-badge { position: absolute; top: calc(100% - 6px); right: 12px; margin: 0; }
 .drawer.map-top .hero.mapped .hero-map {
   top: calc(-1 * (var(--bar-h, 53px) + 20px));
   -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent);

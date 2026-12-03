@@ -282,6 +282,7 @@ function renderShell() {
     saveRelationship();
   });
   $('#rel-dlg').addEventListener('input', (e) => RD && relDialogInput(e.target));
+  addEventListener('resize', fitDetailBar);
   // Over a map, the panel’s toolbar is see-through until you scroll.
   document.addEventListener(
     'scroll',
@@ -2483,7 +2484,6 @@ async function drawHeroMap(d) {
     await heroMap(host, place.point, isDark(), above);
   } catch {
     host.hidden = true; // no map today; the header is fine without it
-    host.closest('#detail')?.classList.remove('map-top');
   }
 }
 
@@ -2542,14 +2542,13 @@ function heroKeepOut() {
     bottom = Math.max(bottom, r.bottom);
   }
   out.push({ left: -far, right: far, top: bottom, bottom: far }); // below the photo and buttons
-  const seg = $('#detail .together-seg')?.getBoundingClientRect();
-  if (seg?.width) out.push(grow(seg));
-  // The toolbar: the close button and everything left of and above it; the buttons on the right
-  // as one group, with everything right of and above them.
+  // The toolbar: the close button (and the tabs for people shown together) with everything left
+  // of and above them; the buttons on the right as one group, with everything right of and above.
   const bar = $('#detail > .toolbar');
   const close = bar?.querySelector('[data-action="close-detail"]')?.getBoundingClientRect();
-  if (close?.width) out.push({ left: -far, right: close.right, top: -far, bottom: close.bottom });
-  const rest = [...(bar?.querySelectorAll('button:not([data-action="close-detail"])') ?? [])].map((b) => b.getBoundingClientRect()).filter((r) => r.width);
+  const seg = bar?.querySelector('.together-seg')?.getBoundingClientRect();
+  if (close?.width) out.push({ left: -far, right: seg?.width ? seg.right : close.right, top: -far, bottom: Math.max(close.bottom, seg?.bottom ?? 0) });
+  const rest = [...(bar?.querySelectorAll('button:not([data-action="close-detail"]):not(.together-seg button)') ?? [])].map((b) => b.getBoundingClientRect()).filter((r) => r.width);
   if (rest.length) {
     out.push({ left: Math.min(...rest.map((r) => r.left)), right: far, top: -far, bottom: Math.max(...rest.map((r) => r.bottom)) });
   }
@@ -2702,6 +2701,7 @@ function renderDetail() {
   const ready = d && d.id === S.selectedId;
   const toolbar = `<div class="toolbar drawer-bar">
       <button type="button" class="btn btn-icon" data-action="close-detail" aria-label="Close details" title="Close (Esc)">${ICON.x}</button>
+      ${ready && !d.archived ? togetherSwitcher(d.id) : ''}
       <span class="grow"></span>
       ${
         !ready
@@ -2721,7 +2721,7 @@ function renderDetail() {
 
   if (!ready) {
     el.innerHTML = `${toolbar}<div class="empty-detail">${S.selectedId ? 'Loading…' : ''}</div>`;
-    return;
+    return detailTop(el);
   }
 
   const c = d.card;
@@ -2749,7 +2749,7 @@ function renderDetail() {
             : `<div class="banner archived-banner">Archived ${h(shortDate(d.archived.at))}. Not in Google Contacts; everything is kept here. Restore puts ${h(c.givenName || 'them')} back in Google${
               d.archived.groups.filter((g) => g !== 'contactGroups/myContacts').length ? ', on the same lists' : ''
             }.</div>`
-          : togetherSwitcher(d.id)
+          : ''
       }
       <div class="hero">
         <div class="hero-map" id="hero-map" hidden aria-hidden="true"></div>
@@ -2816,6 +2816,7 @@ function renderDetail() {
 
   for (const ta of el.querySelectorAll('textarea.own-input')) autosize(ta);
   for (const m of el.querySelectorAll('.menu[popover]')) anchorMenu(m);
+  detailTop(el);
   drawHeroMap(d);
 }
 
@@ -2877,6 +2878,25 @@ document.addEventListener(
 
 const contactById = (id) => S.contacts.find((c) => c.id === id);
 const firstName = (c) => c?.givenName || c?.displayName || 'them';
+
+/**
+ * Every card runs up behind its toolbar, map or not, so photo and name sit in the same place
+ * either way. The draft badge drops below the buttons on the right when the bar is too full.
+ */
+function detailTop(el) {
+  el.classList.add('map-top');
+  const bar = el.querySelector(':scope > .toolbar');
+  if (!bar) return;
+  el.style.setProperty('--bar-h', `${bar.offsetHeight}px`);
+  fitDetailBar();
+}
+
+function fitDetailBar() {
+  const bar = $('#detail > .toolbar');
+  if (!bar?.querySelector('.draft-badge')) return;
+  bar.classList.remove('badge-below');
+  bar.classList.toggle('badge-below', bar.scrollWidth > bar.clientWidth + 1);
+}
 
 /** For people shown together: switch between them at the top of the panel. */
 function togetherSwitcher(id) {
