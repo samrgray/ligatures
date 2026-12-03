@@ -1107,8 +1107,8 @@ dialog::backdrop { background: rgb(50 35 20 / 0.16); backdrop-filter: blur(3px);
   .sidebar { background-color: var(--paper); }
 }
 @media (min-width: 821px) {
-  /* The detail panel floats inside the card, like a sheet of glass. */
-  .drawer { top: 8px; right: 8px; bottom: 8px; border-radius: 14px; border: 1px solid var(--glass-edge); box-shadow: var(--shadow); overflow: hidden; }
+  /* The detail panel is a sheet of glass over the card, flush with its edges and rounded like it. */
+  .drawer { top: 0; right: 0; bottom: 0; border-radius: 17px; border: 0; border-left: 1px solid var(--glass-edge); box-shadow: var(--shadow); overflow: hidden; }
 }
 
 /* Font picker: each choice shown in its own font. */
