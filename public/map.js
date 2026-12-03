@@ -755,10 +755,17 @@ export async function heroMap(host, point, dark, above = 0) {
       zoom: HERO_ZOOM[point.precision] ?? 6.5,
       interactive: false,
       attributionControl: false,
+      fadeDuration: 0,
     });
     hero = { el, map, theme };
   }
   if (!host.isConnected) return;
+  // Hidden until it’s fully drawn, labels and all, then shown at once.
+  const shown = (hero.shown = {});
+  hero.el.style.visibility = 'hidden';
+  hero.map.once('idle', () => {
+    if (hero.shown === shown) hero.el.style.visibility = '';
+  });
   host.prepend(hero.el);
   if (hero.theme !== theme && !window.LIGATURE_MAP_STYLE) {
     hero.theme = theme;

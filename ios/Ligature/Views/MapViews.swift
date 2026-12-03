@@ -671,7 +671,16 @@ private struct HeaderMapView: UIViewRepresentable {
         map.logoView.isHidden = true
         map.attributionButton.isHidden = true
         map.compassView.isHidden = true
+        // Hidden until it’s fully drawn, labels and all, then shown at once.
+        map.alpha = 0
+        map.delegate = context.coordinator
         return map
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, MLNMapViewDelegate {
+        func mapViewDidBecomeIdle(_ map: MLNMapView) { map.alpha = 1 }
     }
 
     func updateUIView(_ map: MLNMapView, context: Context) {
