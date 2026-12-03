@@ -9,11 +9,12 @@ const LOCK_MS = 20_000;
 
 // POST /api/map/geocode → look up a few more places (about a second each), then return the
 // updated map. Clients call this repeatedly while the map is open. One lookup runs at a time
-// per user, as OpenStreetMap asks.
-export const onRequestPost: PagesFunction<Env, string, Data> = async ({ env, data }) => {
+// per user, as OpenStreetMap asks. `?id=` looks up that contact’s places first (an open card).
+export const onRequestPost: PagesFunction<Env, string, Data> = async ({ env, data, request }) => {
   const user = requireUser(data.user);
   const start = now();
-  const before = await mapState(env, user);
+  const first = new URL(request.url).searchParams.get('id') ?? undefined;
+  const before = await mapState(env, user, first);
   let looked = 0;
   if (before.missing.length) {
     const lockKey = `geocode_lock:${user.id}`;

@@ -115,6 +115,9 @@ struct ContactDetailView: View {
             Text("Their details, your fields and relationships are removed from Ligatures. This can’t be undone.")
         }
         .task(id: id) { await store.loadDetail(id) }
+        .task(id: "\(id) \(store.mapLoaded) \(detail?.card.addresses.map(\.value) ?? [])") {
+            if let d = detail { await store.lookUpPlaces(d) }
+        }
         .sheet(isPresented: $editing) {
             if let d = detail {
                 ContactEditView(mode: .edit(d), onDeleted: { close() })

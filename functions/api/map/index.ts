@@ -13,7 +13,8 @@ export interface MapState {
   failed: { id: string; label: string; text: string }[];
 }
 
-export async function mapState(env: Env, user: UserRow): Promise<MapState> {
+/** `first`: a contact whose places to look up before anyone else’s (the one on screen). */
+export async function mapState(env: Env, user: UserRow, first?: string): Promise<MapState> {
   const rows = (
     await env.DB
       .prepare(
@@ -29,6 +30,7 @@ export async function mapState(env: Env, user: UserRow): Promise<MapState> {
   const cache = await cachedGeocodes(env.DB, user.id);
   const out: MapState = { points: [], missing: [], failed: [] };
   const missing = new Set<string>();
+  if (first) rows.sort((a, b) => (a.id === first ? 0 : 1) - (b.id === first ? 0 : 1));
   for (const r of rows) {
     const card = provider(r.provider).toCard(JSON.parse(r.data_json));
     for (const place of placesFor(card.addresses, r.hood ?? '')) {

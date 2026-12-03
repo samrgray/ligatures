@@ -2418,11 +2418,38 @@ async function contactPlaces(id) {
     .sort((a, b) => (a.point.label === 'home' ? 0 : 1) - (b.point.label === 'home' ? 0 : 1));
 }
 
+/**
+ * Someone with an address but nothing on the map yet (new, or never looked up because the
+ * map wasn’t open): look theirs up now (once per address per visit), and draw it if it turns up.
+ */
+async function lookUpPlaces(d) {
+  if (!d.card?.addresses?.length) return;
+  const key = `${d.id} ${d.card.addresses.map((a) => a.value).join('|')}`;
+  S.lookedUp ??= new Set();
+  if (S.lookedUp.has(key)) return;
+  S.lookedUp.add(key);
+  try {
+    for (let tries = 0; tries < 3; tries++) {
+      const r = await api(`/map/geocode?id=${encodeURIComponent(d.id)}`, { method: 'POST' });
+      const byId = new Map();
+      for (const p of r.points) byId.set(p.id, [...(byId.get(p.id) ?? []), p]);
+      S.places = Promise.resolve(byId);
+      mapView?.invalidate();
+      if (byId.has(d.id) || !r.busy) break;
+      await new Promise((ok) => setTimeout(ok, 3000));
+    }
+  } catch {
+    return;
+  }
+  if (S.detail?.id === d.id && S.mode === 'view' && (await contactPlaces(d.id)).length) drawHeroMap(S.detail);
+}
+
 /** A faint map behind their photo and name, and which address it shows if they have several. */
 async function drawHeroMap(d) {
   const places = d.archived ? [] : await contactPlaces(d.id);
   const host = $('#hero-map');
-  if (!host || S.detail?.id !== d.id || !places.length) return;
+  if (!host || S.detail?.id !== d.id) return;
+  if (!places.length) return d.archived ? undefined : lookUpPlaces(d);
   if (S.heroPlace?.id !== d.id) S.heroPlace = { id: d.id, key: places[0].key };
   const place = places.find((p) => p.key === S.heroPlace.key) ?? places[0];
   const hero = host.closest('.hero');

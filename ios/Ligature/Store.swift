@@ -961,6 +961,24 @@ final class Store {
         }
     }
 
+    /// Someone with an address but nothing on the map yet (new, or never looked up because the
+    /// map wasn’t open): look theirs up now, once per address per launch.
+    func lookUpPlaces(_ d: ContactDetail) async {
+        if demo || d.archived != nil || d.card.addresses.isEmpty { return }
+        guard mapLoaded, !mapPoints.contains(where: { $0.id == d.id }) else { return }
+        let key = d.id + " " + d.card.addresses.map(\.value).joined(separator: "|")
+        guard !lookedUp.contains(key) else { return }
+        lookedUp.insert(key)
+        let id = d.id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? d.id
+        for _ in 0..<3 {
+            guard let r: MapResponse = try? await api.post("/map/geocode?id=\(id)", [:]) else { return }
+            takeMap(r)
+            if mapPoints.contains(where: { $0.id == d.id }) || r.busy != true { return }
+            try? await Task.sleep(for: .seconds(3))
+        }
+    }
+    @ObservationIgnored private var lookedUp: Set<String> = []
+
     func loadPins() async {
         if demo { return }
         struct R: Decodable { let pins: [Pin] }
