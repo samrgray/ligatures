@@ -55,7 +55,7 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(app.cells.firstMatch.exists, "the list didn’t come back")
     }
 
-    func testSwipeDownClosesCard() {
+    func testCloseButtonClosesCard() {
         app.terminate()
         app.launchArguments = ["-demo", "-nopins"]
         app.launch()
@@ -64,11 +64,10 @@ final class LigatureUITests: XCTestCase {
         app.cells.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 3))
         sleep(1)
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        app.buttons["Close"].firstMatch.tap()
         sleep(2)
-        shot("ui-swipe-down")
-        XCTAssertFalse(app.buttons["Edit"].exists, "swiping the card down didn’t close it")
+        shot("ui-close-button")
+        XCTAssertFalse(app.buttons["Edit"].exists, "the ✕ didn’t close the card")
         XCTAssertTrue(app.cells.firstMatch.exists, "the list didn’t come back")
     }
 

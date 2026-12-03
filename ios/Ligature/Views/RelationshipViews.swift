@@ -10,7 +10,7 @@ extension EnvironmentValues {
 }
 
 /// A contact’s card over the list. Tap another photo down the left to show them instead;
-/// pull the card down or swipe it to the right to put it away (the list shows through as it goes).
+/// swipe it to the right, or tap ✕, to put it away.
 struct PersonView: View {
     let id: String
     /// Everyone shown in the list you came from, in order (people shown together are one entry).
@@ -23,8 +23,7 @@ struct PersonView: View {
     @Environment(Store.self) private var store
     /// The entry shown (its first person, for people shown together).
     @State private var current: String
-    /// How far the card is pulled down, and swiped to the right.
-    @State private var pull: CGFloat = 0
+    /// How far the card is swiped to the right.
     @State private var swipe: CGFloat = 0
     @State private var shown = false
     @State private var closing = false
@@ -47,13 +46,11 @@ struct PersonView: View {
         order.first { $0.first == current } ?? [current]
     }
 
-    /// Down off the screen, or off to the right after a swipe.
-    private func closeCard(right: Bool = false, width: CGFloat = 0) {
+    /// Off to the right, the way a swipe takes it.
+    private func closeCard(width: CGFloat) {
         guard !closing else { return }
         closing = true
-        withAnimation(.easeIn(duration: 0.22)) {
-            if right { swipe = width } else { shown = false; pull = 0 }
-        }
+        withAnimation(.easeIn(duration: 0.22)) { swipe = width }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { onClose() }
     }
 
@@ -61,44 +58,26 @@ struct PersonView: View {
         GeometryReader { geo in
             let height = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
             let width = geo.size.width - leading
-            let away = max(pull / 300, swipe / max(width, 1))
             ZStack(alignment: .top) {
-                // The list stays visible beside the card, a little dimmed; tap it to put the card away.
-                // Not over the photos down the left, which stay tappable.
-                // (Padded after the tap is set up, so taps on the photos reach the list.)
-                Color.black.opacity(shown ? 0.14 * max(0, 1 - away) : 0)
-                    .contentShape(Rectangle())
-                    .onTapGesture { closeCard() }
-                    .accessibilityLabel("Close")
-                    .padding(.leading, leading)
-                    .ignoresSafeArea()
                 ContactDetailView(
                     id: chosen[current] ?? current,
-                    onClose: { closeCard() },
+                    onClose: { closeCard(width: width + 40) },
                     members: members.compactMap { store.row($0) },
                     chosen: chosen[current] ?? current,
                     onChoose: { chosen[current] = $0 },
                     topInset: geo.safeAreaInsets.top,
-                    onPull: { distance, released in
-                        guard !closing else { return }
-                        if released && distance > 50 { closeCard() } else { pull = released ? 0 : distance }
-                    }
+                    inCard: true
                 )
                 // A fresh card for each person, from the top.
                 .id(current)
                 .contentMargins(.bottom, 40, for: .scrollContent)
                 .background { ZStack { Theme.cardGround; Theme.grain.blendMode(.multiply).accessibilityHidden(true) } }
-                // Runs to the top of the screen, rounded like it; the bottom runs off the screen.
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44, style: .continuous))
+                // Runs to the top of the screen, rounded like it at the right; square beside the photos.
+                .clipShape(UnevenRoundedRectangle(topTrailingRadius: 44, style: .continuous))
                 .overlay(
-                    UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44, style: .continuous)
+                    UnevenRoundedRectangle(topTrailingRadius: 44, style: .continuous)
                         .stroke(Theme.line, lineWidth: 0.5)
                 )
-                // A grabber, so it reads as something you can pull down.
-                .overlay(alignment: .top) {
-                    Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 40, height: 5).padding(.top, max(8, geo.safeAreaInsets.top - 10))
-                        .accessibilityHidden(true)
-                }
                 .shadow(color: Theme.shadow.opacity(0.16), radius: 20, y: -2)
                 // Swiped to the right, the card follows your finger; far or fast enough, it goes.
                 .gesture(SwipeAway(
@@ -106,17 +85,16 @@ struct PersonView: View {
                     ended: { distance, speed in
                         guard !closing else { return }
                         if distance > width * 0.3 || speed > 700 {
-                            closeCard(right: true, width: width + 40)
+                            closeCard(width: width + 40)
                         } else {
                             withAnimation(.snappy) { swipe = 0 }
                         }
                     }
                 ))
-                // Pulled down from the top, the whole card follows your finger (its contents hold still inside it).
-                .offset(x: swipe, y: pull * 1.7)
+                .offset(x: swipe)
                 .padding(.leading, leading)
                 .ignoresSafeArea(edges: [.top, .bottom])
-                // Slides up from the bottom when it opens, and back down when it closes.
+                // Slides up from the bottom when it opens.
                 .offset(y: shown ? 0 : height)
             }
         }
@@ -127,7 +105,6 @@ struct PersonView: View {
             let lead = entry?.first ?? next
             if lead != next { chosen[lead] = next }
             current = lead
-            pull = 0
         }
         .sensoryFeedback(.selection, trigger: current)
         .onAppear { withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { shown = true } }

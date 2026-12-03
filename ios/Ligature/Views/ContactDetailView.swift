@@ -13,9 +13,8 @@ struct ContactDetailView: View {
     var onChoose: ((String) -> Void)? = nil
     /// In a card that runs to the top of the screen: the status bar’s height, kept clear above its contents.
     var topInset: CGFloat = 0
-    /// How far the card is pulled down past its top, and whether you’ve let go (to close it).
-    var onPull: ((CGFloat, Bool) -> Void)? = nil
-    @State private var pull: CGFloat = 0
+    /// Shown as a card over the list, running to the top of the screen.
+    var inCard = false
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
@@ -66,7 +65,7 @@ struct ContactDetailView: View {
                     if !pastFields.isEmpty { pastSection }
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, onPull == nil ? 24 : topInset + 6)
+                .padding(.top, inCard ? topInset + 6 : 24)
                 .padding(.bottom, 60)
                 // Where they live (or work), faintly behind the top of the card down to their name,
                 // with the place level with their photo and name.
@@ -81,22 +80,10 @@ struct ContactDetailView: View {
                     }
                 }
                 .coordinateSpace(.named("detail"))
-                // In a card you can pull down, the card moves instead of its contents: undo the
-                // scroll view’s stretch at the top.
-                .offset(y: onPull == nil ? 0 : -pull)
             }
             .scrollIndicators(.hidden)
             // A card that runs to the top of the screen sets its own room for the status bar.
-            .ignoresSafeArea(edges: onPull == nil ? [] : .top)
-            // Pulled down past the top: the card follows, and letting go far enough closes it.
-            // Only changes while pulled past the top, so ordinary scrolling doesn’t update anything.
-            .onScrollGeometryChange(for: CGFloat.self) { g in max(0, (-(g.contentOffset.y + g.contentInsets.top)).rounded()) } action: { _, v in
-                pull = v
-                onPull?(v, false)
-            }
-            .onScrollPhaseChange { old, new in
-                if old == .interacting && new != .interacting { onPull?(pull, true) }
-            }
+            .ignoresSafeArea(edges: inCard ? .top : [])
             .onAppear {
                 if store.demo, store.demoScreen == "fields" {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo("fields", anchor: .top) }
@@ -151,7 +138,7 @@ struct ContactDetailView: View {
     }
 
     /// Switch between people shown together, and the card’s actions: all on the card.
-    /// (Close it with the button, or pull the card down.)
+    /// (Close it with the button, or swipe the card to the right.)
     private var topBar: some View {
         HStack(spacing: 10) {
             if onClose != nil {
