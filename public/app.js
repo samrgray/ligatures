@@ -130,6 +130,8 @@ function initials(c) {
 }
 
 const ICON = {
+  gear: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  signOut: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>',
   person: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   pin: '<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M10.6 1.2a1 1 0 0 1 1.4 0l2.8 2.8a1 1 0 0 1 0 1.4l-.9.9a1 1 0 0 1-1 .25L10.4 8.8l.4 2.7a1 1 0 0 1-.28.86l-.7.7a1 1 0 0 1-1.42 0L6 10.66l-3.3 3.3a.75.75 0 0 1-1.06-1.06L4.94 9.6 2.5 7.18a1 1 0 0 1 0-1.42l.7-.7a1 1 0 0 1 .86-.28l2.7.4 2.25-2.5a1 1 0 0 1 .25-1z"/></svg>',
   more: '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>',
@@ -647,7 +649,7 @@ function renderSidebar() {
     }
 
     <div class="sidebar-end">
-    <div class="sidebar-row"><button class="link" data-action="settings">Settings…</button></div>
+    <div class="sidebar-row"><button class="link" data-action="settings">${ICON.gear}Settings…</button></div>
 
     ${
       DEMO
@@ -670,7 +672,7 @@ function renderSidebar() {
     </div>`
     }
 
-    <div class="sidebar-row">${DEMO ? '' : '<button class="link" data-action="logout">Sign Out</button>'}${themeButton()}</div>
+    <div class="sidebar-row">${DEMO ? '' : `<button class="link" data-action="logout">${ICON.signOut}Sign Out</button>`}${themeButton()}</div>
     </div>`;
 }
 
