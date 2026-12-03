@@ -2694,8 +2694,13 @@ function ownFieldInput(f, value) {
 function renderDetail() {
   const el = $('#detail');
   if (!el) return;
-  el.classList.remove('map-top', 'scrolled');
-  if (S.mode === 'edit' || S.mode === 'new') return renderEditor(el);
+  // Kept on between cards (removing it, even for a moment, flashes the divider under the buttons).
+  el.classList.remove('scrolled');
+  if (S.mode === 'edit' || S.mode === 'new') {
+    el.classList.remove('map-top');
+    return renderEditor(el);
+  }
+  el.classList.add('map-top');
 
   const d = S.detail;
   const ready = d && d.id === S.selectedId;
