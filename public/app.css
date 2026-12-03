@@ -1021,14 +1021,13 @@ nav[aria-label="Lists"] .nav-row { padding-left: calc(var(--depth, 0) * 14px); }
 .make-draft p { margin: 0; font-size: 12px; color: var(--secondary); }
 
 /* ================================================================ warm, airy, tactile
-   Paper-coloured ground with a little grain and a faint cool light from below; the main area is a card that
+   Paper-coloured ground with a little grain; the main area is a card that
    sits on it; panels, menus and dialogs are frosted glass. */
 
 body {
   background-color: var(--paper);
   background-image:
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.22  0 0 0 0 0.15  0 0 0 0.09 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"),
-    radial-gradient(900px 600px at 100% 100%, rgb(160 185 255 / 0.16), transparent 70%);
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.22  0 0 0 0 0.15  0 0 0 0.09 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
   background-attachment: fixed;
 }
 
