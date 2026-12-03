@@ -2499,11 +2499,20 @@ function heroKeepOut() {
     out.push({ left: -far, right: avatar.right, top: avatar.top, bottom: far }); // the photo’s column and left of it, from its top down
   }
   // Each line of the name and buttons, from the photo’s right edge to the end of what’s on it.
+  let above = null; // the line above, to fill the space between it and the next
   for (const el of hero?.querySelectorAll('.hero-line h1, .hero-line .subtitle, .pills, .place-slot') ?? []) {
     const r = contents(el);
     if (!r) continue;
-    out.push(grow(r, el.matches('.place-slot') ? r.left : Math.min(r.left, avatar?.right ?? r.left)));
-    if (!el.matches('.place-slot')) bottom = Math.max(bottom, r.bottom);
+    if (el.matches('.place-slot')) {
+      out.push(grow(r));
+      continue;
+    }
+    const line = grow(r, Math.min(r.left, avatar?.right ?? r.left));
+    out.push(line);
+    // Between the name (or title) and the line below it, as wide as the wider of the two.
+    if (above && line.top > above.bottom) out.push({ left: line.left, right: Math.max(line.right, above.right), top: above.bottom, bottom: line.top });
+    above = line;
+    bottom = Math.max(bottom, r.bottom);
   }
   out.push({ left: -far, right: far, top: bottom, bottom: far }); // below the photo and buttons
   const seg = $('#detail .together-seg')?.getBoundingClientRect();
