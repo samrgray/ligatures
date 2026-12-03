@@ -28,7 +28,8 @@ concurrency:
 jobs:
   screenshots:
     if: github.event_name == 'workflow_dispatch' && inputs.screenshots
-    runs-on: macos-26
+    # Xcode 27 (iOS 27 SDK), which App Store Connect requires from April 2027. macos-26 stops at Xcode 26.
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -158,7 +159,8 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-output
 
   testflight:
-    runs-on: macos-26
+    # Xcode 27 (iOS 27 SDK), which App Store Connect requires from April 2027. macos-26 stops at Xcode 26.
+    runs-on: xcode-27
     timeout-minutes: 40
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
