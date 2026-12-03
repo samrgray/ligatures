@@ -1067,13 +1067,16 @@ function renderGrid() {
   }
 
   const ind = (id) => (S.sort.id === id ? (S.sort.dir === 'asc' ? ICON.up : ICON.down) : '');
+  // Checkbox columns: how many of the people shown are ticked.
+  const ticked = (c) =>
+    c.field?.type === 'checkbox' ? `<span class="th-count" title="Ticked">${items.filter((x) => x.fields?.[c.field.id] === '1').length}</span>` : '';
   const head = `<thead><tr>
       <th class="c-check" scope="col"><input type="checkbox" id="check-all" aria-label="Select everyone shown"></th>
       ${cols
         .map(
           (c) => `<th scope="col" data-col="${h(c.id)}" class="${c.id === 'name' ? 'c-name' : ''}${c.nums ? ' nums' : ''}"
             aria-sort="${S.sort.id === c.id ? (S.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}">
-            <button type="button" class="th-btn" data-sort="${h(c.id)}" title="${h(sortTitle(c))}"><span>${h(c.label)}</span><span class="sort-ind" aria-hidden="true">${ind(c.id)}</span></button>
+            <button type="button" class="th-btn" data-sort="${h(c.id)}" title="${h(sortTitle(c))}"><span>${h(c.label)}</span>${ticked(c)}<span class="sort-ind" aria-hidden="true">${ind(c.id)}</span></button>
             ${
               c.id === 'name'
                 ? `<button type="button" class="th-menu" id="name-menu-btn" popovertarget="name-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Sort names by" title="Sort by first or last name">${S.nameSort === 'first' ? 'First' : 'Last'}${ICON.down}</button>`

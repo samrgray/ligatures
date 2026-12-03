@@ -1114,3 +1114,6 @@ a.mention:hover { text-decoration: underline; }
 .mention-menu > button { gap: 8px; }
 .mention-menu > button.active { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .mention-org { margin-left: auto; padding-left: 8px; color: var(--secondary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Checkbox columns: how many shown are ticked */
+.th-count { margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--pill); color: var(--secondary); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }

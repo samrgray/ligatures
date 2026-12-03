@@ -422,6 +422,15 @@ struct ContactsTable: View {
                 Button { setSort(col.def.id) } label: {
                     HStack(spacing: 3) {
                         Text(col.def.label).lineLimit(1)
+                        // Checkbox columns: how many of the people shown are ticked.
+                        if case let .field(f) = col.def.kind, f.type == "checkbox" {
+                            Text("\(items.filter { $0.fields[f.id] == "1" }.count)")
+                                .font(.app(.caption2, .semibold))
+                                .monospacedDigit()
+                                .padding(.horizontal, 5)
+                                .background(Capsule().fill(Theme.paper))
+                                .padding(.leading, 2)
+                        }
                         if sort.id == col.def.id {
                             Image(systemName: sort.dir == "desc" ? "chevron.down" : "chevron.up").font(.app(.caption2, .bold))
                         }
