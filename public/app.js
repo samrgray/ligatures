@@ -273,7 +273,6 @@ function renderShell() {
     <dialog id="photo-dlg" class="photo-dlg" aria-label="Photo"></dialog>
     <dialog id="rel-dlg" class="rel-dlg" aria-labelledby="rel-title"></dialog>
     <dialog id="compose-dlg" class="compose-dlg" aria-labelledby="compose-title"></dialog>
-    <dialog id="keys-dlg" class="keys-dlg" aria-labelledby="keys-title"></dialog>
     <dialog id="add-dlg" class="add-dlg" aria-labelledby="add-title"></dialog>`;
   $('#detail').inert = true;
   applySidebar();
@@ -676,8 +675,18 @@ function renderSidebar() {
     </div>`;
 }
 
-/** Accounts, your fields, font, shortcuts, backup and demo: everything that isn’t used day to day. */
-function openSettings() {
+/** Accounts, your fields, font, shortcuts, backup and demo: everything that isn’t used day to day.
+ *  Tabs down the left; each one’s settings to the right. */
+const SETTINGS_TABS = [
+  ['accounts', 'Accounts'],
+  ['fields', 'Fields'],
+  ['font', 'Font'],
+  ['shortcuts', 'Shortcuts'],
+  ['data', 'Data'],
+];
+let settingsTab = 'accounts';
+
+function openSettings(tab = settingsTab) {
   let dlg = $('#settings-dlg');
   if (!dlg) {
     dlg = document.createElement('dialog');
@@ -685,19 +694,75 @@ function openSettings() {
     dlg.className = 'settings-dlg';
     dlg.setAttribute('aria-labelledby', 'settings-title');
     document.body.append(dlg);
-    // Its buttons open other dialogs: close this one first.
     dlg.addEventListener('click', (e) => {
-      if (e.target.closest('[data-action="fields"], [data-action="font"], [data-action="shortcuts"]')) dlg.close();
+      const t = e.target.closest('[data-settings-tab]');
+      if (t) return showSettingsTab(t.dataset.settingsTab, true);
+      const f = e.target.closest('[data-font]');
+      if (f) return chooseFont(f.dataset.font);
+      const k = e.target.closest('[data-shortcut-set]');
+      if (k) return captureShortcut(k.dataset.shortcutSet);
+      if (e.target.closest('[data-action="shortcuts-reset"]')) return saveShortcuts({});
+    });
+    // Esc while picking a key cancels that, not the dialog.
+    dlg.addEventListener('cancel', (e) => {
+      if (SC) {
+        e.preventDefault();
+        captureShortcut(null);
+      }
+    });
+    dlg.addEventListener('close', () => (SC = null));
+    // Return in a box doesn’t close Settings: it adds the new field, or saves the name you typed.
+    dlg.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || !e.target.matches('input:not([type="checkbox"])')) return;
+      e.preventDefault();
+      if (e.target.id !== 'new-field-label') e.target.blur();
     });
   }
+  dlg.innerHTML = `<form method="dialog" class="settings">
+      <nav class="settings-nav" role="tablist" aria-orientation="vertical" aria-label="Settings">
+        <h2 id="settings-title">Settings</h2>
+        ${SETTINGS_TABS.map(([id, label]) => `<button type="button" role="tab" class="settings-tab" data-settings-tab="${id}" id="settings-tab-${id}" aria-controls="settings-panel">${label}</button>`).join('')}
+      </nav>
+      <div class="settings-main">
+        <div class="settings-panel" id="settings-panel" role="tabpanel"></div>
+        <div class="dlg-foot"><button class="btn primary" value="close">Done</button></div>
+      </div>
+    </form>`;
+  if (!dlg.open) dlg.showModal();
+  showSettingsTab(tab);
+}
+
+function showSettingsTab(tab, focus = false) {
+  const dlg = $('#settings-dlg');
+  if (!dlg) return;
+  if (!SETTINGS_TABS.some(([id]) => id === tab)) tab = 'accounts';
+  settingsTab = tab;
+  SC = null;
+  for (const b of dlg.querySelectorAll('[data-settings-tab]')) {
+    const on = b.dataset.settingsTab === tab;
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+  const panel = $('#settings-panel');
+  panel.setAttribute('aria-labelledby', `settings-tab-${tab}`);
+  // The Columns dialog keeps its own copy of the new-field box; only one may be on the page.
+  if (tab === 'fields' && !$('#columns-dlg').open) $('#columns-dlg').innerHTML = '';
+  panel.innerHTML = settingsPanel(tab);
+  panel.scrollTop = 0;
+  // Set from here: the security policy doesn’t allow style attributes in the markup.
+  for (const b of panel.querySelectorAll('[data-font]')) b.style.fontFamily = `'${b.dataset.font}'`;
+  if (focus) dlg.querySelector(`[data-settings-tab="${tab}"]`)?.focus();
+}
+
+function settingsPanel(tab) {
   const accounts = S.session?.accounts ?? [];
   const row = (label, note, control) =>
     `<div class="set-row"><div class="set-text"><div class="set-label">${label}</div>${note ? `<div class="set-note">${note}</div>` : ''}</div>${control}</div>`;
-  dlg.innerHTML = `<form method="dialog" class="dlg">
-      <h2 id="settings-title">Settings</h2>
-      <section class="set-group">
-        <h3>Accounts</h3>
-        ${
+  switch (tab) {
+    case 'accounts':
+      return `<h3>Accounts</h3>
+        <p>Contacts sync both ways with these accounts. Your fields, lists’ nesting, relationships and the rest stay in Ligatures.</p>
+        <div class="set-group">${
           accounts.length
             ? accounts
                 .map((a) =>
@@ -709,24 +774,60 @@ function openSettings() {
                 )
                 .join('')
             : '<p>No accounts yet.</p>'
-        }
-        ${DEMO ? '' : `<a class="nav-add" href="/api/auth/google/start?link=1">${ICON.plus} Add Google Account</a>`}
-      </section>
-      <section class="set-group">
-        <h3>Ligatures</h3>
-        ${row('Your fields', 'Extra fields kept only in Ligatures, never synced to Google, iPhone or Mac.', '<button type="button" class="btn" data-action="fields">Edit…</button>')}
-        ${row('Font', h(currentFont()), '<button type="button" class="btn" data-action="font">Choose…</button>')}
-        ${row('Keyboard shortcuts', 'Press ? anywhere to see them.', '<button type="button" class="btn" data-action="shortcuts">Show</button>')}
+        }</div>
+        ${DEMO ? '' : `<a class="nav-add" href="/api/auth/google/start?link=1">${ICON.plus} Add Google Account</a>`}`;
+    case 'fields': {
+      const fields = S.session?.fields ?? [];
+      return `<h3>Fields</h3>
+        <p>Extra fields for your contacts, kept only in Ligatures and never synced to Google, iPhone or Mac. A field for one list only applies to people in it. Show or hide them as columns from Columns.</p>
+        ${newFieldRow()}
         ${
+          fields.length
+            ? `<div class="col-h">Your fields</div><ul class="col-list">${fields.map((f) => `<li class="col-item is-field">${fieldControls(f)}</li>`).join('')}</ul>`
+            : ''
+        }`;
+    }
+    case 'font': {
+      const now = currentFont();
+      return `<h3 id="font-title">Font</h3>
+        <p>Used here and on your iPhone.</p>
+        <div class="font-list" role="radiogroup" aria-labelledby="font-title">${FONTS.map(
+          (f) => `<button type="button" class="font-opt" role="radio" data-font="${h(f)}" aria-checked="${f === now}">
+              <span class="font-name">${h(f)}</span><span class="font-sample">Ava Chen · (503) 555-0117</span><span class="menu-check">${f === now ? ICON.check : ''}</span>
+            </button>`,
+        ).join('')}</div>`;
+    }
+    case 'shortcuts': {
+      const keys = shortcutKeys();
+      const groups = [...new Set(KEY_COMMANDS.map((c) => c.group))];
+      return `<h3>Keyboard Shortcuts</h3>
+        <p>Click a key to change it, then press the new one. Backspace leaves it without one; Esc keeps it as it was.</p>
+        ${groups
+          .map(
+            (g) => `<section class="keys-group"><h4>${h(g)}</h4><dl>${KEY_COMMANDS.filter((c) => c.group === g)
+              .map(
+                (c) => `<dt><button type="button" class="key-set${SC === c.id ? ' capturing' : ''}" data-shortcut-set="${c.id}" aria-label="Change the key for ${h(c.label)}">${
+                  SC === c.id ? 'Press a key…' : keys[c.id] ? `<kbd>${h(keyName(keys[c.id]))}</kbd>` : '<span class="muted">None</span>'
+                }</button></dt><dd>${h(c.label)}</dd>`,
+              )
+              .join('')}${FIXED_SHORTCUTS.filter(([grp]) => grp === g)
+              .map(([, ks, label]) => `<dt class="key-fixed">${ks.map((k) => `<kbd>${h(k)}</kbd>`).join('')}</dt><dd>${h(label)}</dd>`)
+              .join('')}</dl></section>`,
+          )
+          .join('')}
+        <div class="set-actions"><button type="button" class="btn" data-action="shortcuts-reset"${Object.keys(shortcutOverrides()).length ? '' : ' disabled'}>Reset to Defaults</button></div>`;
+    }
+    case 'data':
+      return `<h3>Data</h3>
+        <div class="set-group">${
           DEMO
-            ? ''
+            ? row('Demo mode', 'Made-up contacts, kept only in this tab. Nothing you do here reaches Google or your real contacts.', '<button type="button" class="btn" data-action="demo-off">Exit Demo</button>')
             : `${row('Backup', 'Everything Ligatures keeps for you, as one file.', '<a class="btn" href="/api/backup" download>Download</a>')}
-        ${row('Demo mode', 'Made-up contacts instead of yours, to try things or show Ligatures to someone.', '<button type="button" class="btn" data-action="demo-on">Start Demo</button>')}`
-        }
-      </section>
-      <div class="dlg-foot"><button class="btn primary" value="close">Done</button></div>
-    </form>`;
-  dlg.showModal();
+          ${row('Demo mode', 'Made-up contacts instead of yours, to try things or show Ligatures to someone.', '<button type="button" class="btn" data-action="demo-on">Start Demo</button>')}`
+        }</div>`;
+    default:
+      return '';
+  }
 }
 
 // ---------------------------------------------------------------- table
@@ -3950,6 +4051,14 @@ async function fieldsChanged() {
     renderColumnsDialog();
     $('#columns-dlg').scrollTop = scroll;
   }
+  if ($('#settings-dlg')?.open && settingsTab === 'fields') {
+    const panel = $('#settings-panel');
+    const scroll = panel.scrollTop;
+    const focusId = document.activeElement?.id;
+    panel.innerHTML = settingsPanel('fields');
+    panel.scrollTop = scroll;
+    if (focusId) document.getElementById(focusId)?.focus();
+  }
   renderGrid();
   if (S.mode === 'view') renderDetail();
 }
@@ -4953,9 +5062,9 @@ document.addEventListener('click', async (e) => {
     case 'add-rel':
       return openRelDialog();
     case 'shortcuts':
-      return openShortcuts();
+      return openSettings('shortcuts');
     case 'font':
-      return openFontPicker();
+      return openSettings('font');
     case 'settings':
       return openSettings();
     case 'save-draft':
@@ -4992,7 +5101,7 @@ document.addEventListener('click', async (e) => {
       location.href = '/';
       return;
     case 'fields':
-      return openColumnsDialog(true);
+      return openSettings('fields');
     case 'add-field': {
       const label = $('#new-field-label').value.trim();
       if (!label) return $('#new-field-label').focus();
@@ -5453,35 +5562,114 @@ const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 const MOD = IS_MAC ? '⌘' : 'Ctrl';
 
 /** Shown in the shortcuts dialog (press ?). The keys themselves are handled below. */
-const SHORTCUTS = [
-  ['Anywhere', [
-    [['?'], 'Show keyboard shortcuts'],
-    [['/'], 'Search'],
-    [['N'], 'New contact'],
-    [['A'], 'Add people to the list you’re viewing'],
-    [['M'], 'Switch between table and map'],
-    [['['], 'Previous list'],
-    [[']'], 'Next list'],
-    [['C'], 'Message the people shown, or the ones ticked'],
-    [['F'], 'Your fields'],
-    [IS_MAC ? ['⌃', '⌘', 'S'] : ['Ctrl', 'Alt', 'S'], 'Show or hide the sidebar'],
-  ]],
-  ['Table', [
-    [['↑'], 'Previous contact'],
-    [['↓'], 'Next contact'],
-    [['K'], 'Previous contact'],
-    [['J'], 'Next contact'],
-    [['Return'], 'Open the highlighted contact'],
-    [['X'], 'Tick or untick the highlighted contact'],
-    [[MOD, 'A'], 'Tick everyone shown'],
-    [['Esc'], 'Close the contact, then clear the ticks'],
-  ]],
-  ['Contact', [
-    [['E'], 'Edit the open contact'],
-    [[MOD, 'Return'], 'Save your edits'],
-    [['Esc'], 'Close'],
-  ]],
+/** Single-key shortcuts, which you can change in Settings. Saved to your account as
+ *  prefs.shortcuts = { id: key }, only the ones changed (“” for none). */
+const KEY_COMMANDS = [
+  { id: 'help', key: '?', group: 'Anywhere', label: 'Keyboard shortcuts' },
+  { id: 'search', key: '/', group: 'Anywhere', label: 'Search' },
+  { id: 'new', key: 'n', group: 'Anywhere', label: 'New contact' },
+  { id: 'add', key: 'a', group: 'Anywhere', label: 'Add people to the list you’re viewing' },
+  { id: 'layout', key: 'm', group: 'Anywhere', label: 'Switch between table and map' },
+  { id: 'prevList', key: '[', group: 'Anywhere', label: 'Previous list' },
+  { id: 'nextList', key: ']', group: 'Anywhere', label: 'Next list' },
+  { id: 'compose', key: 'c', group: 'Anywhere', label: 'Message the people shown, or the ones ticked' },
+  { id: 'fields', key: 'f', group: 'Anywhere', label: 'Your fields' },
+  { id: 'settings', key: ',', group: 'Anywhere', label: 'Settings' },
+  { id: 'prev', key: 'k', group: 'Table', label: 'Previous contact' },
+  { id: 'next', key: 'j', group: 'Table', label: 'Next contact' },
+  { id: 'tick', key: 'x', group: 'Table', label: 'Tick or untick the highlighted contact' },
+  { id: 'edit', key: 'e', group: 'Contact', label: 'Edit the open contact' },
 ];
+/** The ones that stay as they are. */
+const FIXED_SHORTCUTS = [
+  ['Anywhere', IS_MAC ? ['⌃', '⌘', 'S'] : ['Ctrl', 'Alt', 'S'], 'Show or hide the sidebar'],
+  ['Table', ['↑'], 'Previous contact'],
+  ['Table', ['↓'], 'Next contact'],
+  ['Table', ['Return'], 'Open the highlighted contact'],
+  ['Table', [MOD, 'A'], 'Tick everyone shown'],
+  ['Table', ['Esc'], 'Close the contact, then clear the ticks'],
+  ['Contact', [MOD, 'Return'], 'Save your edits'],
+  ['Contact', ['Esc'], 'Close'],
+];
+
+function shortcutOverrides() {
+  const p = S.session?.user?.prefs?.shortcuts;
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return {};
+  return Object.fromEntries(Object.entries(p).filter(([id, k]) => KEY_COMMANDS.some((c) => c.id === id) && typeof k === 'string' && k.length <= 1));
+}
+
+/** Each command’s key: yours where you changed it, the default otherwise. */
+function shortcutKeys() {
+  const o = shortcutOverrides();
+  return Object.fromEntries(KEY_COMMANDS.map((c) => [c.id, c.id in o ? o[c.id] : c.key]));
+}
+
+const keyName = (k) => (k === ' ' ? 'Space' : k.toUpperCase());
+
+/** The command a key press runs, if any. */
+function commandFor(key) {
+  const keys = shortcutKeys();
+  return KEY_COMMANDS.find((c) => keys[c.id] && keys[c.id] === key)?.id ?? null;
+}
+
+let SC = null; // the shortcut waiting for its new key
+
+function captureShortcut(id) {
+  SC = id;
+  const panel = $('#settings-panel');
+  if (!panel || settingsTab !== 'shortcuts') return;
+  panel.innerHTML = settingsPanel('shortcuts');
+  if (id) panel.querySelector(`[data-shortcut-set="${id}"]`)?.focus();
+}
+
+/** A key pressed while picking one: set it (taking it from whichever command had it). */
+function shortcutKeydown(e) {
+  if (!SC) return false;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const id = SC;
+  if (e.key === 'Escape') return captureShortcut(null), true;
+  if (e.key === 'Tab') return captureShortcut(null), false;
+  let key;
+  if (e.key === 'Backspace' || e.key === 'Delete') key = '';
+  else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) key = e.key.toLowerCase();
+  else return true; // modifiers, arrows and the like: keep waiting
+  const o = { ...shortcutOverrides() };
+  const keys = shortcutKeys();
+  let took = null;
+  if (key) {
+    for (const c of KEY_COMMANDS) {
+      if (c.id !== id && keys[c.id] === key) {
+        took = c;
+        o[c.id] = '';
+      }
+    }
+  }
+  o[id] = key;
+  // Only keep what differs from the defaults.
+  for (const c of KEY_COMMANDS) if (c.id in o && o[c.id] === c.key) delete o[c.id];
+  SC = null;
+  saveShortcuts(o, id);
+  if (took) toast(`${keyName(key)} no longer does “${took.label}”.`, 3000);
+  return true;
+}
+
+async function saveShortcuts(shortcuts, focusId) {
+  SC = null;
+  if (S.session?.user) S.session.user.prefs = { ...(S.session.user.prefs ?? {}), shortcuts };
+  if (settingsTab === 'shortcuts' && $('#settings-panel')) {
+    $('#settings-panel').innerHTML = settingsPanel('shortcuts');
+    $('#settings-panel').querySelector(focusId ? `[data-shortcut-set="${focusId}"]` : '[data-shortcut-set]')?.focus();
+  }
+  try {
+    await api('/prefs', { method: 'PATCH', body: { set: { shortcuts } } });
+  } catch (err) {
+    handleError(err);
+  }
+}
+
+// Picking a key comes before everything else that listens for keys.
+document.addEventListener('keydown', (e) => shortcutKeydown(e), true);
 
 // ---------------------------------------------------------------- font
 
@@ -5504,58 +5692,21 @@ function applyFont(font) {
   }
 }
 
-/** Pick a font: each shown in itself. Saved to your account, so the iPhone follows. */
-function openFontPicker() {
-  let dlg = $('#font-dlg');
-  if (!dlg) {
-    dlg = document.createElement('dialog');
-    dlg.id = 'font-dlg';
-    dlg.setAttribute('aria-labelledby', 'font-title');
-    document.body.append(dlg);
-    dlg.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-font]');
-      if (!b) return;
-      const font = b.dataset.font;
-      applyFont(font);
-      if (S.session?.user) S.session.user.prefs = { ...(S.session.user.prefs ?? {}), font };
-      for (const x of dlg.querySelectorAll('[data-font]')) {
-        x.setAttribute('aria-checked', String(x === b));
-        x.querySelector('.menu-check').innerHTML = x === b ? ICON.check : '';
-      }
-      try {
-        await api('/prefs', { method: 'PATCH', body: { set: { font } } });
-      } catch (err) {
-        handleError(err);
-      }
-    });
+/** Pick a font. Saved to your account, so the iPhone follows. */
+async function chooseFont(font) {
+  if (!FONTS.includes(font)) return;
+  applyFont(font);
+  if (S.session?.user) S.session.user.prefs = { ...(S.session.user.prefs ?? {}), font };
+  for (const x of document.querySelectorAll('#settings-panel [data-font]')) {
+    const on = x.dataset.font === font;
+    x.setAttribute('aria-checked', String(on));
+    x.querySelector('.menu-check').innerHTML = on ? ICON.check : '';
   }
-  const now = currentFont();
-  dlg.innerHTML = `<form method="dialog" class="dlg">
-      <h2 id="font-title">Font</h2>
-      <div class="font-list" role="radiogroup" aria-labelledby="font-title">${FONTS.map(
-        (f) => `<button type="button" class="font-opt" role="radio" data-font="${h(f)}" aria-checked="${f === now}">
-            <span class="font-name">${h(f)}</span><span class="font-sample">Ava Chen · (503) 555-0117</span><span class="menu-check">${f === now ? ICON.check : ''}</span>
-          </button>`,
-      ).join('')}</div>
-      <div class="dlg-foot"><button class="btn primary" value="close">Done</button></div>
-    </form>`;
-  // Set from here: the security policy doesn’t allow style attributes in the markup.
-  for (const b of dlg.querySelectorAll('[data-font]')) b.style.fontFamily = `'${b.dataset.font}'`;
-  dlg.showModal();
-}
-
-function openShortcuts() {
-  const dlg = $('#keys-dlg');
-  dlg.innerHTML = `<form method="dialog" class="dlg">
-      <h2 id="keys-title">Keyboard Shortcuts</h2>
-      ${SHORTCUTS.map(
-        ([group, rows]) => `<section class="keys-group"><h3>${h(group)}</h3><dl>${rows
-          .map(([keys, label]) => `<dt>${keys.map((k) => `<kbd>${h(k)}</kbd>`).join('')}</dt><dd>${h(label)}</dd>`)
-          .join('')}</dl></section>`,
-      ).join('')}
-      <div class="dlg-foot"><button class="btn primary" value="close">Done</button></div>
-    </form>`;
-  dlg.showModal();
+  try {
+    await api('/prefs', { method: 'PATCH', body: { set: { font } } });
+  } catch (err) {
+    handleError(err);
+  }
 }
 
 /** The list you’re viewing, if people can be added to it. */
@@ -5702,50 +5853,55 @@ document.addEventListener('click', (e) => {
   if (e.target.closest?.('[data-action="add-done"]')) $('#add-dlg').close();
 });
 
-/** Single-key shortcuts, when you’re not typing in a field. */
+/** Single-key shortcuts, when you’re not typing in a field. Keys are yours to change in Settings. */
 function handleShortcut(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return false;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const open = S.drawer && S.detail && S.mode === 'view';
-  switch (k) {
-    case '?':
-      openShortcuts();
+  switch (commandFor(k)) {
+    case 'help':
+      openSettings('shortcuts');
       return true;
-    case '/':
+    case 'settings':
+      openSettings();
+      return true;
+    case 'search':
       $('#q')?.focus();
       $('#q')?.select();
       return true;
-    case 'n':
+    case 'new':
       $('[data-action="new"]')?.click();
       return true;
-    case 'a':
+    case 'add':
       openAddToList();
       return true;
-    case 'm':
+    case 'layout':
       setLayout(S.layout === 'map' ? 'table' : 'map');
       return true;
-    case '[':
-    case ']':
-      stepList(k === ']' ? 1 : -1);
+    case 'prevList':
+      stepList(-1);
       return true;
-    case 'c':
+    case 'nextList':
+      stepList(1);
+      return true;
+    case 'compose':
       if (inArchive()) return false;
       $('[data-action="compose"]')?.click();
       return true;
-    case 'f':
-      $('[data-action="fields"]')?.click();
+    case 'fields':
+      openSettings('fields');
       return true;
-    case 'j':
-    case 'k':
+    case 'next':
+    case 'prev':
       if (S.mode !== 'view') return false;
-      moveSelection(k === 'j' ? 1 : -1);
+      moveSelection(commandFor(k) === 'next' ? 1 : -1);
       return true;
-    case 'x':
+    case 'tick':
       if (!S.selectedId) return false;
       toggleChecked(S.selectedId);
       syncChecks();
       return true;
-    case 'e':
+    case 'edit':
       if (!open || S.detail.archived) return false;
       startEdit(false);
       return true;
