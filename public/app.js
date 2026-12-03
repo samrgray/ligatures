@@ -283,6 +283,13 @@ function renderShell() {
   });
   $('#rel-dlg').addEventListener('input', (e) => RD && relDialogInput(e.target));
   addEventListener('resize', fitDetailBar);
+  // Hovering someone in the table loads their details, so clicking shows them at once.
+  let hoverTimer;
+  document.addEventListener('pointerover', (e) => {
+    const id = e.target.closest?.('#grid [data-open]')?.dataset.open;
+    clearTimeout(hoverTimer);
+    if (id && id !== S.selectedId && !seen.has(id)) hoverTimer = setTimeout(() => fetchDetail(id).catch(() => {}), 120);
+  });
   // Over a map, the panel’s toolbar is see-through until you scroll.
   document.addEventListener(
     'scroll',
@@ -1343,9 +1350,37 @@ async function select(id, push = true) {
   S.mode = 'view';
   S.selectedId = id;
   setDrawer(true, push);
-  renderDetail();
-  await loadDetail(id);
+  // Show them at once if they’ve been loaded before (refreshed below). Otherwise the card already
+  // open stays put until theirs arrives, so switching doesn’t flash an empty panel; “Loading…”
+  // only if it takes a while.
+  const known = seen.get(id);
+  const panel = $('#detail');
+  clearTimeout(loadingSoon);
+  if (known) {
+    S.detail = known;
+    renderDetail();
+  } else if (S.detail && panel?.querySelector('.hero')) {
+    panel.inert = true;
+    loadingSoon = setTimeout(() => S.selectedId === id && S.detail?.id !== id && renderDetail(), 600);
+  } else renderDetail();
+  await loadDetail(id, Boolean(known));
   return true;
+}
+
+/** Contacts’ details as last loaded, to show at once when you come back to them. */
+const seen = new Map();
+let loadingSoon;
+
+/** Load someone’s details ahead of a click (hovering their row). */
+const fetching = new Map();
+function fetchDetail(id) {
+  if (!fetching.has(id)) {
+    fetching.set(
+      id,
+      api(`/contacts/${encodeURIComponent(id)}`).finally(() => setTimeout(() => fetching.delete(id), 2000)),
+    );
+  }
+  return fetching.get(id);
 }
 
 async function closeDrawer(push = true) {
@@ -1369,10 +1404,19 @@ function moveSelection(step) {
   else S.selectedId = next.id;
 }
 
-async function loadDetail(id) {
+async function loadDetail(id, shown = false) {
   try {
-    const d = await api(`/contacts/${encodeURIComponent(id)}`);
+    const d = await fetchDetail(id);
     if (S.selectedId !== id) return;
+    seen.set(id, d);
+    if (d.id !== id) seen.set(d.id, d);
+    // Already showing them (from before): only redraw if something changed, and not under your typing.
+    if (shown && S.detail?.id === d.id && S.mode === 'view') {
+      const same = JSON.stringify(S.detail) === JSON.stringify(d);
+      S.detail = d;
+      if (!same && !document.activeElement?.closest?.('#detail')) renderDetail();
+      return;
+    }
     S.detail = d;
     if (d.id !== id) {
       S.selectedId = d.id; // followed a merge
@@ -2696,6 +2740,9 @@ function renderDetail() {
   if (!el) return;
   // Kept on between cards (removing it, even for a moment, flashes the divider under the buttons).
   el.classList.remove('scrolled');
+  el.inert = false;
+  clearTimeout(loadingSoon);
+  if (S.detail?.id && S.detail.id === S.selectedId) seen.set(S.detail.id, S.detail);
   if (S.mode === 'edit' || S.mode === 'new') {
     el.classList.remove('map-top');
     return renderEditor(el);

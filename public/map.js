@@ -760,9 +760,13 @@ export async function heroMap(host, point, dark, above = 0) {
     hero = { el, map, theme };
   }
   if (!host.isConnected) return;
-  // Hidden until it’s fully drawn, labels and all, then shown at once.
+  // Hidden until it’s fully drawn, labels and all, then shown at once (unless it’s already
+  // showing this place, as when the same card is drawn again).
+  const at = `${point.lat},${point.lng},${point.precision},${theme},${above}`;
+  const same = hero.at === at && hero.el.style.visibility !== 'hidden';
+  hero.at = at;
   const shown = (hero.shown = {});
-  hero.el.style.visibility = 'hidden';
+  if (!same) hero.el.style.visibility = 'hidden';
   hero.map.once('idle', () => {
     if (hero.shown === shown) hero.el.style.visibility = '';
   });
@@ -777,6 +781,7 @@ export async function heroMap(host, point, dark, above = 0) {
     zoom: HERO_ZOOM[point.precision] ?? 6.5,
     padding: { left: host.clientWidth * 0.5, top: above, right: 0, bottom: 0 },
   });
+  hero.map.triggerRepaint(); // so “idle” comes even if nothing moved
 }
 
 // ---------------------------------------------------------------- one contact, full screen
