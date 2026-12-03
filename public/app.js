@@ -284,6 +284,19 @@ function renderShell() {
   });
   $('#rel-dlg').addEventListener('input', (e) => RD && relDialogInput(e.target));
   addEventListener('resize', fitDetailBar);
+  // The sync status’s tip: to the right of the text, its bottom level with the line’s.
+  const placeSyncTip = (e) => {
+    const wrap = e.target.closest?.('.sync-line .tip-wrap');
+    const tip = wrap?.querySelector('.tip');
+    if (!tip) return;
+    const r = wrap.querySelector('.tip-btn').getBoundingClientRect();
+    const x = Math.max(8, Math.min(r.right + 10, innerWidth - tip.offsetWidth - 8));
+    const y = Math.max(8, r.bottom + 4 - tip.offsetHeight);
+    tip.style.setProperty('--tip-x', `${Math.round(x)}px`);
+    tip.style.setProperty('--tip-y', `${Math.round(y)}px`);
+  };
+  document.addEventListener('pointerover', placeSyncTip);
+  document.addEventListener('focusin', placeSyncTip);
   // Hovering someone in the table loads their details, so clicking shows them at once.
   let hoverTimer;
   document.addEventListener('pointerover', (e) => {

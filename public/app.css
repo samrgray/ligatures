@@ -204,6 +204,14 @@ body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; 
 /* Bridges the gap down to the status, so the pointer can move up into the tip without it closing. */
 .tip::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 10px; }
 .tip-link { display: block; margin-top: 6px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* The sync status’s tip opens to the right of the text (placed by script, since the sidebar
+   clips what sticks out), level with it, so it doesn’t cover Settings above. */
+.sync-line .tip {
+  position: fixed; left: var(--tip-x, 0); top: var(--tip-y, 0); right: auto; bottom: auto; width: 240px;
+  transform: translateX(-2px);
+}
+.sync-line .tip-wrap:hover .tip, .sync-line .tip-wrap:focus-within .tip { transform: none; }
+.sync-line .tip::after { left: -12px; right: auto; top: 0; bottom: 0; width: 12px; height: auto; }
 /* Settings, sync status, sign out and theme, close together at the bottom. */
 .sidebar-end { margin-top: auto; margin-bottom: 6px; display: flex; flex-direction: column; gap: 4px; }
 .sidebar-row { display: flex; align-items: center; min-height: 20px; padding: 0 0 0 8px; font-size: 12px; }
