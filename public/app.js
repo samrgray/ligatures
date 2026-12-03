@@ -684,7 +684,7 @@ function renderSidebar() {
     </div>`
     }
 
-    <div class="sidebar-row">${DEMO ? '' : `<button class="link" data-action="logout">${ICON.signOut}Sign Out</button>`}${themeButton()}</div>
+    <div class="sidebar-row">${themeButton()}</div>
     </div>`;
 }
 
@@ -735,6 +735,7 @@ function openSettings(tab = settingsTab) {
       <nav class="settings-nav" role="tablist" aria-orientation="vertical" aria-label="Settings">
         <h2 id="settings-title">Settings</h2>
         ${SETTINGS_TABS.map(([id, label]) => `<button type="button" role="tab" class="settings-tab" data-settings-tab="${id}" id="settings-tab-${id}" aria-controls="settings-panel">${label}</button>`).join('')}
+        ${DEMO ? '' : `<button type="button" class="settings-tab settings-signout" data-action="logout">Sign Out</button>`}
       </nav>
       <div class="settings-main">
         <div class="settings-panel" id="settings-panel" role="tabpanel"></div>
