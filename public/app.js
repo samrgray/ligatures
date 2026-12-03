@@ -661,7 +661,7 @@ function renderSidebar() {
     }
 
     <div class="sidebar-end">
-    <div class="sidebar-row"><button class="link" data-action="settings">${ICON.gear}Settings…</button>${themeButton()}</div>
+    <div class="sidebar-row"><button class="link" data-action="settings">${ICON.gear}Settings…</button></div>
 
     ${
       DEMO
@@ -671,7 +671,7 @@ function renderSidebar() {
         <button type="button" class="tip-btn sync-when" aria-describedby="sync-tip">Demo mode</button>
         <span class="tip" role="tooltip" id="sync-tip">Made-up contacts, kept only in this tab. Nothing you do here reaches Google or your real contacts. Reloading starts the demo over.</span>
       </span>
-      <button class="link sync-now" data-action="demo-off">Exit Demo</button>
+      <button class="link sync-now" data-action="demo-off">Exit Demo</button>${themeButton()}
     </div>`
         : `<div class="sync-line${S.syncing ? ' syncing' : ''}">
       <span class="dot" aria-hidden="true"></span>
@@ -680,7 +680,7 @@ function renderSidebar() {
         <span class="tip" id="sync-tip">Synced with Google${lastSync ? ` ${h(syncStamp(lastSync))}` : ''}. Edits go to Google Contacts and reach your iPhone and Mac. Your own fields stay in Ligatures.${
           S.syncing ? '' : '<button type="button" class="tip-link" data-action="sync">Sync Now</button>'
         }</span>
-      </span>
+      </span>${themeButton()}
     </div>`
     }
     </div>`;
