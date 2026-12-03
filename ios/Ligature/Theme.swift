@@ -47,12 +47,11 @@ extension UIColor {
     }
 }
 
-/// Paper, with grain and a soft warm light from the top corner and a cool one from below.
+/// Paper, with grain and a soft cool light from below.
 struct PaperBackground: View {
     var body: some View {
         ZStack {
             Theme.paper
-            RadialGradient(colors: [Color(red: 1, green: 0.77, blue: 0.59).opacity(0.22), .clear], center: .topLeading, startRadius: 0, endRadius: 520)
             RadialGradient(colors: [Color(red: 0.63, green: 0.73, blue: 1).opacity(0.14), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 560)
             Theme.grain.blendMode(.multiply).accessibilityHidden(true)
         }
