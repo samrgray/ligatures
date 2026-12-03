@@ -68,6 +68,9 @@ struct ContactsListView: View {
         withSublists = keys.joined(separator: "\n")
     }
     @State private var query = ""
+    /// Search is a button in the top row; tapped, its field takes the top bar’s place.
+    @State private var searching = false
+    @FocusState private var searchFocused: Bool
     @State private var filter: ListFilter = .all
     @State private var path: [String] = []
     /// The contact cards on top of the list, when open.
@@ -234,6 +237,42 @@ struct ContactsListView: View {
         return out
     }
 
+    /// Where search is typed, in place of the top bar while searching.
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search", text: $query)
+                    .focused($searchFocused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear")
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 36)
+            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+            Button("Cancel") { stopSearching() }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(.bar)
+    }
+
+    private func startSearching() {
+        withAnimation(.snappy(duration: 0.25)) { searching = true }
+        searchFocused = true
+    }
+
+    private func stopSearching() {
+        searchFocused = false
+        query = ""
+        withAnimation(.snappy(duration: 0.25)) { searching = false }
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             Group {
@@ -264,7 +303,11 @@ struct ContactsListView: View {
             .environment(\.editMode, $editMode)
             .navigationTitle(selecting ? (selection.isEmpty ? "Select People" : "\(selectedIDs.count) Selected") : title)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
+            // While selecting, the bar stays for Done (search sits below it).
+            .toolbar(searching && !selecting ? .hidden : .visible, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if searching { searchBar.transition(.move(edge: .top).combined(with: .opacity)) }
+            }
             .toolbar {
                 if selecting {
                     ToolbarItem(placement: .topBarLeading) {
@@ -331,6 +374,10 @@ struct ContactsListView: View {
                             Button("Select") { withAnimation { editMode = .active } }
                                 .disabled(store.contacts.isEmpty)
                         }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { startSearching() } label: { Image(systemName: "magnifyingglass") }
+                            .accessibilityLabel("Search")
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { showNew = true } label: { Image(systemName: "plus") }
@@ -976,7 +1023,9 @@ struct ContactsListView: View {
             showMap = true
             let hood = store.mapPoints.filter { $0.precision == "neighborhood" }.map(\.id)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { mapSpot = MapSpot(ids: hood) }
-        case "search": query = "ch"
+        case "search":
+            query = "ch"
+            searching = true
         case "manage": showLists = true
         case "settings": showSettings = true
         default: break
