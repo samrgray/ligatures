@@ -34,7 +34,8 @@ struct AlphabetScrubber: View {
     @State private var spoken: String? // the letter VoiceOver is on
 
     private let letters = AlphaIndex.letters
-    /// Room above the first letter and below the last, inside the capsule.
+    private let tab = UnevenRoundedRectangle(topLeadingRadius: 11, bottomLeadingRadius: 11, bottomTrailingRadius: 0, topTrailingRadius: 0)
+    /// Room above the first letter and below the last, inside the tab.
     private let pad: CGFloat = 6
 
     var body: some View {
@@ -50,12 +51,13 @@ struct AlphabetScrubber: View {
                 }
             }
             .padding(.vertical, pad)
-            .frame(width: 20)
-            // A frosted capsule behind the letters, so they don’t run into what’s underneath.
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 0.5))
+            .frame(width: 22)
+            // A frosted tab behind the letters, flush with the screen’s edge (square on that side),
+            // so they don’t run into what’s underneath.
+            .background(.regularMaterial, in: tab)
+            .overlay(tab.stroke(Theme.line, lineWidth: 0.5).padding(.trailing, -1))
             .shadow(color: Theme.shadow.opacity(0.08), radius: 4, y: 1)
-            .frame(width: 26, height: geo.size.height)
+            .frame(width: 26, height: geo.size.height, alignment: .trailing)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
