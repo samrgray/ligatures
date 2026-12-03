@@ -204,10 +204,11 @@ body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; 
 /* Bridges the gap down to the status, so the pointer can move up into the tip without it closing. */
 .tip::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 10px; }
 .tip-link { display: block; margin-top: 6px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.sidebar-foot { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 0 0 0 8px; font-size: 12px; }
-.sidebar-out { padding: 0 0 0 8px; font-size: 12px; }
-.sidebar-out .link { text-decoration: none; }
-.sidebar-foot .link { white-space: nowrap; text-decoration: none; }
+/* Settings, sync status, sign out and theme, close together at the bottom. */
+.sidebar-end { margin-top: auto; display: flex; flex-direction: column; gap: 4px; }
+.sidebar-row { display: flex; align-items: center; min-height: 20px; padding: 0 0 0 8px; font-size: 12px; }
+.sidebar-row .link { white-space: nowrap; text-decoration: none; color: var(--secondary); }
+.sidebar-row .link:hover, .sidebar-row .link:focus-visible { color: var(--text); }
 .theme-btn {
   margin-left: auto; width: 30px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 15px;
   background: var(--card); color: var(--secondary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
@@ -1194,3 +1195,4 @@ dialog.settings-dlg { width: min(520px, calc(100vw - 32px)); max-height: calc(10
 .set-label { font-weight: 500; }
 .set-note { margin-top: 2px; font-size: 12px; color: var(--secondary); }
 .set-row .btn { flex: none; text-decoration: none; }
+.sidebar-row .theme-btn { margin-top: -5px; margin-bottom: -5px; } /* doesn’t push its row apart */

@@ -646,10 +646,8 @@ function renderSidebar() {
         : ''
     }
 
-    <div class="sidebar-foot">
-      <button class="link" data-action="settings">Settings…</button>
-      ${themeButton()}
-    </div>
+    <div class="sidebar-end">
+    <div class="sidebar-row"><button class="link" data-action="settings">Settings…</button></div>
 
     ${
       DEMO
@@ -672,7 +670,8 @@ function renderSidebar() {
     </div>`
     }
 
-    ${DEMO ? '' : '<div class="sidebar-out"><button class="link" data-action="logout">Sign Out</button></div>'}`;
+    <div class="sidebar-row">${DEMO ? '' : '<button class="link" data-action="logout">Sign Out</button>'}${themeButton()}</div>
+    </div>`;
 }
 
 /** Accounts, your fields, font, shortcuts, backup and demo: everything that isn’t used day to day. */
