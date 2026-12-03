@@ -61,6 +61,8 @@ final class API {
         do {
             (data, response) = try await URLSession.shared.data(for: req)
         } catch {
+            // Cancelled (the screen that asked went away, say): not a connection problem.
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
             throw APIError(status: 0, message: "Couldn’t reach Ligatures. Check your connection.", code: "offline", contact: nil)
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

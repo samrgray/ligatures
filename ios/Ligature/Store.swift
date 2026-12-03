@@ -1073,6 +1073,7 @@ final class Store {
     }
 
     func handle(_ error: Error) {
+        if error is CancellationError { return }
         if let e = error as? APIError, e.code == "signed_out" || e.status == 401 { return expired() }
         alert("Something went wrong", error.localizedDescription)
     }

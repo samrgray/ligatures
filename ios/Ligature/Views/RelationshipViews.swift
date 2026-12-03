@@ -9,24 +9,26 @@ extension EnvironmentValues {
     }
 }
 
-/// Contact cards over the list. Swipe sideways between the people in the list you came from;
-/// pull a card down to put it away (only the card moves; the list shows through as it goes).
+/// A contact’s card over the list. Tap another photo down the left to show them instead;
+/// pull the card down or swipe it to the right to put it away (the list shows through as it goes).
 struct PersonView: View {
     let id: String
     /// Everyone shown in the list you came from, in order (people shown together are one entry).
     var order: [[String]] = []
-    /// Room left of the cards, so the list’s photos (and ticks) show and can be tapped.
+    /// Room left of the card, so the list’s photos (and ticks) show and can be tapped.
     var leading: CGFloat = 0
     /// Whose card is showing.
     var onShow: (String) -> Void = { _ in }
     var onClose: () -> Void = {}
     @Environment(Store.self) private var store
-    @State private var position: String?
-    /// How far the card you’re on is pulled down.
+    /// The entry shown (its first person, for people shown together).
+    @State private var current: String
+    /// How far the card is pulled down, and swiped to the right.
     @State private var pull: CGFloat = 0
+    @State private var swipe: CGFloat = 0
     @State private var shown = false
     @State private var closing = false
-    /// For people shown together: which of them each card shows.
+    /// For people shown together: which of them the card shows.
     @State private var chosen: [String: String] = [:]
 
     init(id: String, order: [[String]] = [], leading: CGFloat = 0, onShow: @escaping (String) -> Void = { _ in },
@@ -37,101 +39,135 @@ struct PersonView: View {
         self.onShow = onShow
         self.onClose = onClose
         let entry = order.first { $0.contains(id) }
-        _position = State(initialValue: entry?.first ?? id)
+        _current = State(initialValue: entry?.first ?? id)
         if let lead = entry?.first, lead != id { _chosen = State(initialValue: [lead: id]) }
     }
 
-    /// The cards: the list you came from, or just this person (with whoever’s shown with them).
-    private var entries: [[String]] {
-        order.contains { $0.contains(id) } ? order : [[id]]
+    private var members: [String] {
+        order.first { $0.first == current } ?? [current]
     }
 
-    /// Cards run edge to edge, with a gap so the ones beside stay out of sight until you swipe.
-    private static let gap: CGFloat = 16
-
-    private func closeCard() {
+    /// Down off the screen, or off to the right after a swipe.
+    private func closeCard(right: Bool = false, width: CGFloat = 0) {
         guard !closing else { return }
         closing = true
         withAnimation(.easeIn(duration: 0.22)) {
-            shown = false
-            pull = 0
+            if right { swipe = width } else { shown = false; pull = 0 }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { onClose() }
     }
 
     var body: some View {
-        let current = position ?? id
         GeometryReader { geo in
             let height = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+            let width = geo.size.width - leading
+            let away = max(pull / 300, swipe / max(width, 1))
             ZStack(alignment: .top) {
-                // The list stays visible above the card, a little dimmed; tap it to put the card away.
+                // The list stays visible beside the card, a little dimmed; tap it to put the card away.
                 // Not over the photos down the left, which stay tappable.
                 // (Padded after the tap is set up, so taps on the photos reach the list.)
-                Color.black.opacity(shown ? 0.14 * max(0, 1 - pull / 300) : 0)
+                Color.black.opacity(shown ? 0.14 * max(0, 1 - away) : 0)
                     .contentShape(Rectangle())
                     .onTapGesture { closeCard() }
                     .accessibilityLabel("Close")
                     .padding(.leading, leading)
                     .ignoresSafeArea()
-                ScrollView(.horizontal) {
-                    // The gap includes the room on the left, so the card before stays out of sight.
-                    LazyHStack(spacing: Self.gap + leading) {
-                        ForEach(entries.compactMap(\.first), id: \.self) { lead in
-                            ContactDetailView(
-                                id: chosen[lead] ?? lead,
-                                active: lead == current,
-                                onClose: { closeCard() },
-                                members: store.together[lead] ?? [],
-                                chosen: chosen[lead] ?? lead,
-                                onChoose: { chosen[lead] = $0 },
-                                topInset: geo.safeAreaInsets.top,
-                                onPull: { distance, released in
-                                    guard lead == current, !closing else { return }
-                                    if released && distance > 50 { closeCard() } else { pull = released ? 0 : distance }
-                                }
-                            )
-                            .contentMargins(.bottom, 40, for: .scrollContent)
-                            .background { ZStack { Theme.cardGround; Theme.grain.blendMode(.multiply).accessibilityHidden(true) } }
-                            // Runs to the top of the screen, rounded like it; the bottom runs off the screen.
-                            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44, style: .continuous))
-                            .overlay(
-                                UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44, style: .continuous)
-                                    .stroke(Theme.line, lineWidth: 0.5)
-                            )
-                            // A grabber, so it reads as something you can pull down.
-                            .overlay(alignment: .top) {
-                                Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 40, height: 5).padding(.top, max(8, geo.safeAreaInsets.top - 10))
-                                    .accessibilityHidden(true)
-                            }
-                            .shadow(color: Theme.shadow.opacity(0.16), radius: 20, y: -2)
-                            .containerRelativeFrame(.horizontal)
-                            // Pulled down from the top, the whole card follows your finger (its
-                            // contents hold still inside it).
-                            .offset(y: lead == current ? pull * 1.7 : 0)
+                ContactDetailView(
+                    id: chosen[current] ?? current,
+                    onClose: { closeCard() },
+                    members: members.compactMap { store.row($0) },
+                    chosen: chosen[current] ?? current,
+                    onChoose: { chosen[current] = $0 },
+                    topInset: geo.safeAreaInsets.top,
+                    onPull: { distance, released in
+                        guard !closing else { return }
+                        if released && distance > 50 { closeCard() } else { pull = released ? 0 : distance }
+                    }
+                )
+                // A fresh card for each person, from the top.
+                .id(current)
+                .contentMargins(.bottom, 40, for: .scrollContent)
+                .background { ZStack { Theme.cardGround; Theme.grain.blendMode(.multiply).accessibilityHidden(true) } }
+                // Runs to the top of the screen, rounded like it; the bottom runs off the screen.
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44, style: .continuous))
+                .overlay(
+                    UnevenRoundedRectangle(topLeadingRadius: 44, topTrailingRadius: 44, style: .continuous)
+                        .stroke(Theme.line, lineWidth: 0.5)
+                )
+                // A grabber, so it reads as something you can pull down.
+                .overlay(alignment: .top) {
+                    Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 40, height: 5).padding(.top, max(8, geo.safeAreaInsets.top - 10))
+                        .accessibilityHidden(true)
+                }
+                .shadow(color: Theme.shadow.opacity(0.16), radius: 20, y: -2)
+                // Swiped to the right, the card follows your finger; far or fast enough, it goes.
+                .gesture(SwipeAway(
+                    changed: { if !closing { swipe = $0 } },
+                    ended: { distance, speed in
+                        guard !closing else { return }
+                        if distance > width * 0.3 || speed > 700 {
+                            closeCard(right: true, width: width + 40)
+                        } else {
+                            withAnimation(.snappy) { swipe = 0 }
                         }
                     }
-                    .scrollTargetLayout()
-                }
-                .scrollTargetBehavior(.viewAligned)
-                .scrollPosition(id: $position)
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
+                ))
+                // Pulled down from the top, the whole card follows your finger (its contents hold still inside it).
+                .offset(x: swipe, y: pull * 1.7)
                 .padding(.leading, leading)
                 .ignoresSafeArea(edges: [.top, .bottom])
                 // Slides up from the bottom when it opens, and back down when it closes.
                 .offset(y: shown ? 0 : height)
             }
         }
-        .sensoryFeedback(.selection, trigger: position)
         .onChange(of: chosen[current] ?? current, initial: true) { _, shown in onShow(shown) }
-        // Tapping someone in the list while a card is open switches to them.
+        // Tapping someone in the list while the card is open shows them straight away.
         .onChange(of: id) { _, next in
             let entry = order.first { $0.contains(next) }
             let lead = entry?.first ?? next
             if lead != next { chosen[lead] = next }
-            withAnimation(.snappy) { position = lead }
+            current = lead
+            pull = 0
         }
+        .sensoryFeedback(.selection, trigger: current)
         .onAppear { withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { shown = true } }
+    }
+}
+
+/// A pan to the right that starts only when it’s clearly sideways, so scrolling up and down is untouched.
+/// (UIKit, since SwiftUI drags inside scroll views block scrolling on iOS 18.)
+struct SwipeAway: UIGestureRecognizerRepresentable {
+    let changed: (CGFloat) -> Void
+    /// How far it went, and how fast it was moving when you let go.
+    let ended: (CGFloat, CGFloat) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let p = g as? UIPanGestureRecognizer else { return false }
+            let v = p.velocity(in: p.view)
+            return v.x > 0 && v.x > abs(v.y) * 1.5
+        }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            other.view is UIScrollView
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let g = UIPanGestureRecognizer()
+        g.delegate = context.coordinator
+        return g
+    }
+
+    func handleUIGestureRecognizerAction(_ g: UIPanGestureRecognizer, context: Context) {
+        let x = max(0, g.translation(in: nil).x)
+        switch g.state {
+        case .changed: changed(x)
+        case .ended: ended(x, g.velocity(in: nil).x)
+        case .cancelled, .failed: ended(0, 0)
+        default: break
+        }
     }
 }
 

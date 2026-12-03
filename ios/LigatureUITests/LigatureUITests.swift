@@ -38,7 +38,7 @@ final class LigatureUITests: XCTestCase {
         tapRowOpensCard("ui-tap-notabs")
     }
 
-    func testSwipeBetweenContacts() {
+    func testSwipeRightClosesCard() {
         app.terminate()
         app.launchArguments = ["-demo", "-nopins"]
         app.launch()
@@ -47,24 +47,12 @@ final class LigatureUITests: XCTestCase {
         app.cells.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 3))
         sleep(1)
-        // The text fully on screen: the card you’re looking at (the neighbours only peek in).
-        let onScreen = { () -> Set<String> in
-            let frame = self.app.frame
-            return Set(self.app.staticTexts.allElementsBoundByIndex
-                .filter { $0.exists && frame.contains($0.frame) && $0.frame.width > 0 }
-                .map(\.label)
-                .filter { $0 != "Edit" })
-        }
-        let first = onScreen()
-        app.swipeLeft()
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)))
         sleep(2)
-        shot("ui-swipe-next")
-        let second = onScreen()
-        XCTAssertNotEqual(first, second, "swiping left didn’t change the card")
-        app.swipeRight()
-        sleep(2)
-        XCTAssertEqual(onScreen(), first, "swiping right didn’t go back")
-        XCTAssertTrue(app.buttons["Edit"].exists, "a swipe left the contact")
+        shot("ui-swipe-right")
+        XCTAssertFalse(app.buttons["Edit"].exists, "swiping the card right didn’t close it")
+        XCTAssertTrue(app.cells.firstMatch.exists, "the list didn’t come back")
     }
 
     func testSwipeDownClosesCard() {
