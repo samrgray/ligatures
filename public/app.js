@@ -290,6 +290,14 @@ function renderShell() {
     clearTimeout(hoverTimer);
     if (id && id !== S.selectedId && !seen.has(id)) hoverTimer = setTimeout(() => fetchDetail(id).catch(() => {}), 120);
   });
+  // The table: the line right of the names shows once columns scroll under them.
+  document.addEventListener(
+    'scroll',
+    (e) => {
+      if (e.target.id === 'grid-wrap') e.target.classList.toggle('scrolled-x', e.target.scrollLeft > 0);
+    },
+    true,
+  );
   // Over a map, the panel’s toolbar is see-through until you scroll.
   document.addEventListener(
     'scroll',

@@ -1,5 +1,5 @@
 :root {
-  --paper: #f6f4f2;
+  --paper: #fbf9f7; /* reads as #f7f5f3 under the grain */
   --bg: #ffffff;
   --logo: #401212;
   --sidebar: transparent;
@@ -28,7 +28,7 @@
   --row-line: #ededed;
   --drawer-shadow: -24px 0 60px rgb(0 0 0 / 0.08);
   --grain-alpha: 0.07;
-  --paper-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.3  0 0 0 0 0.3  0 0 0 0.05 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  --paper-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.6' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.3  0 0 0 0 0.3  0 0 0 0.12 -0.03'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
   /* The main card: white, a touch greyer toward the bottom. */
   --card-fill: linear-gradient(#ffffff, #fafafa);
   color-scheme: light;
@@ -214,7 +214,7 @@ body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; 
 .title-block { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .title-block h1 { margin: 0; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title-block .count { font-size: 12px; white-space: nowrap; }
-.search { height: 32px; width: 240px; border-radius: 8px; background: var(--field); display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--secondary); }
+.search { height: 32px; width: 240px; border-radius: 8px; background: var(--field); border: 1px solid var(--button-border); display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--secondary); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--text); }
 .search input::-webkit-search-cancel-button { cursor: pointer; }
 .sel-tools { display: flex; align-items: center; gap: 10px; font-size: 13px; }
@@ -257,7 +257,9 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .th-add svg { width: 15px; height: 15px; }
 .grid .c-check { position: sticky; left: 0; z-index: 1; padding: 0; text-align: center; }
 .grid .c-check input { display: block; margin: 0 auto; }
-.grid .c-name { position: sticky; left: 40px; z-index: 1; box-shadow: inset -1px 0 var(--row-line); }
+.grid .c-name { position: sticky; left: 40px; z-index: 1; }
+/* The line right of the names only once other columns slide under them. */
+.grid-wrap.scrolled-x .grid .c-name { box-shadow: inset -1px 0 var(--row-line); }
 .grid thead .c-check, .grid thead .c-name { z-index: 3; }
 .cell-open {
   display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 0; font: inherit; font-weight: 500; color: inherit;
@@ -1079,10 +1081,11 @@ body {
 }
 .btn.primary:hover { filter: none; background: color-mix(in srgb, var(--ink) 88%, var(--brand)); }
 .icon-btn { border-radius: 9px; }
-.seg { border-radius: 10px; background: var(--field); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.06); }
+/* Flat, like a text field: a grey well with a hairline edge; the chosen one plain white. */
+.seg { border-radius: 10px; background: var(--field); box-shadow: inset 0 0 0 1px var(--button-border); }
 .seg button { border-radius: 8px; }
-.seg button[aria-pressed='true'] { background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 1px var(--border); }
-.search { border-radius: 10px; box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.06); }
+.seg button[aria-pressed='true'] { background: var(--card); box-shadow: 0 0 0 1px var(--button-border); }
+.search { border-radius: 10px; }
 .input { border-radius: 10px; background: var(--card); }
 .pill { border-radius: 999px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent); }
 .banner { border-radius: 12px; border-color: var(--border); background: var(--field); }
