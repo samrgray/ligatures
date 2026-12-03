@@ -661,7 +661,7 @@ function renderSidebar() {
     }
 
     <div class="sidebar-end">
-    <div class="sidebar-row"><button class="link" data-action="settings">${ICON.gear}Settings…</button></div>
+    <div class="sidebar-row"><button class="link" data-action="settings">${ICON.gear}Settings…</button>${themeButton()}</div>
 
     ${
       DEMO
@@ -683,8 +683,6 @@ function renderSidebar() {
       </span>
     </div>`
     }
-
-    <div class="sidebar-row">${themeButton()}</div>
     </div>`;
 }
 
