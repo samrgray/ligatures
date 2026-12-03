@@ -171,7 +171,7 @@ body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; 
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-size: 16px; font-weight: 600; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 /* A faint line between the sections (contacts, lists, archived), halfway down the gap. */
-.sidebar > .nav + .nav { margin-top: -10px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--border) 75%, var(--secondary)); }
+.sidebar > .nav + .nav { margin-top: -10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .nav-h { font-size: 12px; font-weight: 600; color: var(--secondary); padding: 0 8px 4px; }
 .nav-item {
   display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 32px; padding: 0 8px;
@@ -181,6 +181,7 @@ body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; 
 .nav-item:hover { background: color-mix(in srgb, var(--nav-selected) 60%, transparent); }
 .nav-item[aria-current='true'] { background: var(--nav-selected); font-weight: 500; }
 .count { color: var(--secondary); font-variant-numeric: tabular-nums; font-weight: 400; }
+.nav .count { font-size: 12px; }
 .nav-add { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--accent); text-align: left; }
 .nav-add:hover { background: color-mix(in srgb, var(--nav-selected) 60%, transparent); }
 .nav-empty { padding: 0 8px; color: var(--secondary); font-size: 12px; }
@@ -1080,11 +1081,9 @@ body {
   text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; font-weight: 600; color: var(--secondary);
 }
 .nav-item { border-radius: 9px; transition: background 0.12s, box-shadow 0.12s; }
-.nav-item:hover { background: color-mix(in srgb, var(--card) 55%, transparent); }
-.nav-item[aria-current='true'] {
-  background: var(--card); font-weight: 500;
-  box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 12px rgb(0 0 0 / 0.05);
-}
+.nav-item:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+/* The list you’re on: a flat tint, no raised chip. */
+.nav-item[aria-current='true'] { background: color-mix(in srgb, var(--text) 7%, transparent); font-weight: 500; box-shadow: none; }
 
 /* Buttons: soft, slightly raised. */
 .btn {
