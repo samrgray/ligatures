@@ -1,7 +1,7 @@
 :root {
   --paper: #fbf9f7; /* reads as #f7f5f3 under the grain */
   --bg: #ffffff;
-  --logo: #401212;
+  --logo: #333333;
   --sidebar: transparent;
   --border: #e5e5e5;
   --text: #404040;
@@ -470,7 +470,7 @@ textarea.input.addr-street { min-height: 0; height: auto; resize: none; }
 .signin h1 { margin: 0; font-size: 22px; }
 /* The wordmark, drawn in the logo color (white in dark mode). */
 .logo { display: block; aspect-ratio: 255 / 64; background: var(--logo); -webkit-mask: url(/logo.svg) no-repeat center / contain; mask: url(/logo.svg) no-repeat center / contain; }
-.brand .logo { width: 92px; margin: 4px 0; }
+.brand .logo { width: 106px; margin: 4px 0; }
 .signin .logo { width: 150px; margin: 0 0 4px; }
 .signin p { margin: 0; color: var(--secondary); }
 .signin .btn.primary { height: 40px; justify-content: center; font-size: 15px; }
