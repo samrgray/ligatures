@@ -238,7 +238,7 @@ function renderShell() {
             <label class="sub-toggle" id="drafts-toggle" hidden title="Show drafts (only in Ligatures, not in Google Contacts)"><input type="checkbox" data-drafts-toggle> Drafts</label>
             <label class="sub-toggle" id="sub-toggle" hidden title="Also show people in this list’s sublists"><input type="checkbox" data-sub-toggle> Include sublists</label></div>
           <button type="button" class="icon-btn zoom-btn" id="zoom-btn" popovertarget="zoom-pop" title="Photo size" aria-label="Photo size" aria-haspopup="dialog" aria-expanded="false">
-            <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="6" r="3" fill="currentColor"/><path d="M2.5 15a5.5 5.5 0 0 1 11 0" fill="currentColor"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 9 15"/><path d="M12 3H3v18h18v-9"/><path d="M16 3h5v5"/><path d="M14 15H9v-5"/></svg>
           </button>
           <div class="menu zoom-pop" id="zoom-pop" popover data-anchor="zoom-btn" aria-label="Photo size">
             <label class="photo-zoom">
