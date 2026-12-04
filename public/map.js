@@ -742,7 +742,8 @@ let hero = null; // one small map, moved into each contact’s header as it’s 
  * three quarters of the way across (the left half is padding, so the centre lands there).
  */
 /** `above`: how much of the map runs above the header, so the place stays level with the photo. */
-export async function heroMap(host, point, dark, above = 0) {
+/** `focusY`: how far down the host the place goes (centred across it). */
+export async function heroMap(host, point, dark, focusY = host.clientHeight / 2) {
   const ml = await loadLib();
   const theme = dark ? 'dark' : 'light';
   if (!hero) {
@@ -762,7 +763,7 @@ export async function heroMap(host, point, dark, above = 0) {
   if (!host.isConnected) return;
   // Hidden until it’s fully drawn, labels and all, then shown at once (unless it’s already
   // showing this place, as when the same card is drawn again).
-  const at = `${point.lat},${point.lng},${point.precision},${theme},${above}`;
+  const at = `${point.lat},${point.lng},${point.precision},${theme},${focusY}`;
   const same = hero.at === at && hero.el.style.visibility !== 'hidden';
   hero.at = at;
   const shown = (hero.shown = {});
@@ -779,7 +780,7 @@ export async function heroMap(host, point, dark, above = 0) {
   hero.map.jumpTo({
     center: [point.lng, point.lat],
     zoom: HERO_ZOOM[point.precision] ?? 6.5,
-    padding: { left: host.clientWidth * 0.5, top: above, right: 0, bottom: 0 },
+    padding: { left: 0, right: 0, top: Math.max(0, 2 * focusY - host.clientHeight), bottom: Math.max(0, host.clientHeight - 2 * focusY) },
   });
   hero.map.triggerRepaint(); // so “idle” comes even if nothing moved
 }

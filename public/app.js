@@ -2696,19 +2696,24 @@ async function drawHeroMap(d) {
         : '';
   }
   try {
-    // At the top of the panel, the map runs right up behind the toolbar (the place stays level
-    // with their photo).
+    // At the top of the panel, the map runs right up behind the toolbar. The place sits
+    // centred across the card, halfway down from the toolbar’s buttons to their name.
     const panel = host.closest('#detail');
-    let above = 0;
+    const top = host.getBoundingClientRect().top;
+    let barBottom = top;
     if (panel && hero.parentElement?.firstElementChild === hero) {
-      const bar = panel.querySelector(':scope > .toolbar')?.offsetHeight ?? 53;
-      panel.style.setProperty('--bar-h', `${bar}px`);
+      const bar = panel.querySelector(':scope > .toolbar');
+      panel.style.setProperty('--bar-h', `${bar?.offsetHeight ?? 53}px`);
       panel.classList.add('map-top');
       panel.classList.toggle('scrolled', (panel.querySelector('.detail-body')?.scrollTop ?? 0) > 4);
-      above = host.clientHeight - hero.clientHeight;
+      const buttons = [...(bar?.querySelectorAll('.btn') ?? [])].map((b) => b.getBoundingClientRect().bottom);
+      if (buttons.length) barBottom = Math.max(...buttons);
     }
+    const nameTop = hero.querySelector('h1')?.getBoundingClientRect().top ?? top + host.clientHeight / 2;
+    const focusY = Math.round((barBottom + nameTop) / 2 - top);
+    host.style.setProperty('--dot-y', `${focusY}px`);
     const { heroMap } = await import('./map.js');
-    await heroMap(host, place.point, isDark(), above);
+    await heroMap(host, place.point, isDark(), focusY);
   } catch {
     host.hidden = true; // no map today; the header is fine without it
   }
