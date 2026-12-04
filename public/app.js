@@ -237,11 +237,16 @@ function renderShell() {
           <div class="title-block"><h1 id="view-title" class="sr">All Contacts</h1><span class="count" id="list-count" hidden></span>
             <label class="sub-toggle" id="drafts-toggle" hidden title="Show drafts (only in Ligatures, not in Google Contacts)"><input type="checkbox" data-drafts-toggle> Drafts</label>
             <label class="sub-toggle" id="sub-toggle" hidden title="Also show people in this list’s sublists"><input type="checkbox" data-sub-toggle> Include sublists</label></div>
-          <label class="photo-zoom" title="Photo size">
-            <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="6" r="3" fill="currentColor"/><path d="M2.5 15a5.5 5.5 0 0 1 11 0" fill="currentColor"/></svg>
-            <input type="range" id="photo-zoom" min="${PHOTO.min}" max="${PHOTO.max}" step="2" value="${S.photoSize}" aria-label="Photo size">
+          <button type="button" class="icon-btn zoom-btn" id="zoom-btn" popovertarget="zoom-pop" title="Photo size" aria-label="Photo size" aria-haspopup="dialog" aria-expanded="false">
             <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="6" r="3" fill="currentColor"/><path d="M2.5 15a5.5 5.5 0 0 1 11 0" fill="currentColor"/></svg>
-          </label>
+          </button>
+          <div class="menu zoom-pop" id="zoom-pop" popover data-anchor="zoom-btn" aria-label="Photo size">
+            <label class="photo-zoom">
+              <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="6" r="3" fill="currentColor"/><path d="M2.5 15a5.5 5.5 0 0 1 11 0" fill="currentColor"/></svg>
+              <input type="range" id="photo-zoom" min="${PHOTO.min}" max="${PHOTO.max}" step="2" value="${S.photoSize}" aria-label="Photo size">
+              <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="6" r="3" fill="currentColor"/><path d="M2.5 15a5.5 5.5 0 0 1 11 0" fill="currentColor"/></svg>
+            </label>
+          </div>
           <div class="seg layout-seg" role="group" aria-label="View as">
             <button type="button" data-layout="table" aria-pressed="${S.layout === 'table'}">Table</button>
             <button type="button" data-layout="map" aria-pressed="${S.layout === 'map'}">Map</button>
@@ -325,6 +330,8 @@ function renderShell() {
     if (!closeComposer()) e.preventDefault();
   });
   applyPhotoSize();
+  anchorMenu($('#zoom-pop'));
+  $('#zoom-pop').addEventListener('toggle', (e) => e.newState === 'open' && $('#photo-zoom').focus({ focusVisible: false }));
   $('#photo-zoom').addEventListener('input', (e) => setPhotoSize(Number(e.target.value), false));
   $('#photo-zoom').addEventListener('change', (e) => setPhotoSize(Number(e.target.value), true));
   $('#q').addEventListener('input', (e) => {
