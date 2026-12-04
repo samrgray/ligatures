@@ -26,6 +26,8 @@
   --card-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 30px rgb(0 0 0 / 0.05);
   --hover: #f7f7f7;
   --row-line: #ededed;
+  --check-off: #ececec;
+  --check-hover: #e2e2e2;
   --drawer-shadow: -24px 0 60px rgb(0 0 0 / 0.08);
   --grain-alpha: 0.07;
   --paper-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.6' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.3  0 0 0 0 0.3  0 0 0 0.12 -0.03'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
@@ -65,6 +67,8 @@
     --card-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 30px rgb(0 0 0 / 0.35);
     --hover: #292622;
     --row-line: #2e2a26;
+    --check-off: #36322d;
+    --check-hover: #423d37;
     --drawer-shadow: -24px 0 60px rgb(0 0 0 / 0.45);
     --grain-alpha: 0.09;
     color-scheme: dark;
@@ -101,6 +105,8 @@
   --card-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 30px rgb(0 0 0 / 0.35);
   --hover: #292622;
   --row-line: #2e2a26;
+  --check-off: #36322d;
+  --check-hover: #423d37;
   --drawer-shadow: -24px 0 60px rgb(0 0 0 / 0.45);
   --grain-alpha: 0.09;
   color-scheme: dark;
@@ -304,7 +310,18 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .grid tbody tr.open td { background: var(--accent); color: var(--accent-text); border-bottom-color: var(--accent); }
 .grid tbody tr.open td a { color: inherit; }
 .grid .empty-row td { height: 140px; text-align: center; color: var(--secondary); background: var(--bg); }
-input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+/* Checkboxes: a solid, light well; ticked, the accent with a white mark. */
+input[type='checkbox'] {
+  -webkit-appearance: none; appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border: 0; border-radius: 4px;
+  background: var(--check-off) center / 14px no-repeat; cursor: pointer; vertical-align: middle; transition: background-color 0.1s;
+}
+input[type='checkbox']:hover { background-color: var(--check-hover); }
+input[type='checkbox']:checked { background-color: var(--accent); background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 8.4l2.6 2.6L12 5.4' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>"); }
+input[type='checkbox']:indeterminate { background-color: var(--accent); background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4.5 8h7' stroke='white' stroke-width='2' stroke-linecap='round'/></svg>"); }
+input[type='checkbox']:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type='checkbox']:disabled { cursor: default; background-color: var(--field); }
+/* On the open (accent) row, a ticked box keeps a white edge. */
+.grid tr.open input[type='checkbox']:checked, .grid tr.open input[type='checkbox']:indeterminate { box-shadow: 0 0 0 1.5px #fff; }
 
 /* ---------------------------------------------------------------- detail panel */
 .drawer {
@@ -542,8 +559,6 @@ select.rv-addr { height: 30px; }
 .rv-msg { grid-column: 1 / -1; font-size: 13px; }
 .rv-msg summary { cursor: pointer; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-msg .preview-body { margin-top: 6px; padding: 10px 12px; background: var(--sidebar); border-radius: 8px; }
-input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
-
 progress.bar { -webkit-appearance: none; appearance: none; display: block; width: 100%; flex: 1; height: 4px; border: 0; border-radius: 2px; overflow: hidden; background: var(--field); }
 progress.bar::-webkit-progress-bar { background: var(--field); }
 progress.bar::-webkit-progress-value { background: var(--accent); }
