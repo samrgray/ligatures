@@ -234,7 +234,7 @@ function renderShell() {
       <main class="main">
         <div class="main-bar">
           <button type="button" class="icon-btn sidebar-btn" id="sidebar-btn" data-action="toggle-sidebar" aria-controls="sidebar">${ICON.sidebar}</button>
-          <div class="title-block"><h1 id="view-title">All Contacts</h1><span class="count" id="list-count"></span>
+          <div class="title-block"><h1 id="view-title" class="sr">All Contacts</h1><span class="count" id="list-count" hidden></span>
             <label class="sub-toggle" id="drafts-toggle" hidden title="Show drafts (only in Ligatures, not in Google Contacts)"><input type="checkbox" data-drafts-toggle> Drafts</label>
             <label class="sub-toggle" id="sub-toggle" hidden title="Also show people in this list’s sublists"><input type="checkbox" data-sub-toggle> Include sublists</label></div>
           <label class="photo-zoom" title="Photo size">

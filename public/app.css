@@ -231,7 +231,8 @@ body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; 
 
 /* ---------------------------------------------------------------- toolbar */
 .main-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); min-height: 57px; }
-.title-block { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+/* The list’s name and count aren’t shown (the sidebar says which list); the name stays for screen readers. */
+.title-block { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .title-block h1 { margin: 0; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title-block .count { font-size: 12px; white-space: nowrap; }
 .search { height: 32px; width: 240px; border-radius: 8px; background: var(--field); border: 1px solid var(--button-border); display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--secondary); }
