@@ -680,6 +680,7 @@ struct ContactsTable: View {
                             picking = nil
                         }
                         .bold()
+                        .accessibilityIdentifier("date-done")
                     }
                 }
         }

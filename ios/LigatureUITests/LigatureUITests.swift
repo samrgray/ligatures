@@ -19,6 +19,16 @@ final class LigatureUITests: XCTestCase {
         return f.width > 0 && f.height > 0 && app.frame.contains(CGPoint(x: f.midX, y: f.midY))
     }
 
+    /// A menu’s item: a menu item on newer iOS, a button on older.
+    private func tapMenuItem(_ label: String) {
+        let item = app.menuItems[label].firstMatch
+        let button = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        if item.waitForExistence(timeout: 3) { item.tap(); return }
+        if button.count > 0 { button.element(boundBy: button.count - 1).tap(); return }
+        print("NO MENU ITEM \(label):\n" + app.debugDescription.split(separator: "\n").suffix(80).joined(separator: "\n"))
+        XCTFail("no \(label) in the menu")
+    }
+
     private func shot(_ name: String) {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: shots.appendingPathComponent("\(name).png"))
     }
@@ -149,9 +159,7 @@ final class LigatureUITests: XCTestCase {
         shot("ui-place-map")
         app.buttons["Address: Home"].tap()
         // The menu’s Work: the newest “Work” on screen (the card behind may have one too).
-        let work = app.buttons.matching(NSPredicate(format: "label == %@", "Work"))
-        XCTAssertTrue(work.firstMatch.waitForExistence(timeout: 3), "no Work in the address menu")
-        work.element(boundBy: work.count - 1).tap()
+        tapMenuItem("Work")
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Morrison")).firstMatch.waitForExistence(timeout: 3),
                       "switching to Work didn’t show the work address")
         app.buttons["Close"].tap()
@@ -228,7 +236,9 @@ final class LigatureUITests: XCTestCase {
         shot("ui-edit-address")
         city.tap()
         city.typeText(" Hill")
-        app.buttons["edit-done"].firstMatch.tap()
+        let done = app.buttons["edit-done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "no Done in the editor")
+        done.tap()
         sleep(1)
         shot("ui-after-address")
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Hill")).firstMatch.waitForExistence(timeout: 3),
@@ -280,8 +290,9 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(restore.waitForExistence(timeout: 3), "archived card has no Restore")
         restore.tap()
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 3), "restored card isn’t editable")
-        let back = app.navigationBars.buttons.element(boundBy: 0)
+        let back = app.buttons["BackButton"].exists ? app.buttons["BackButton"].firstMatch : app.navigationBars.buttons["Archived"].firstMatch
         if back.exists, back.isHittable { back.tap() } else {
+            print("NO BACK BUTTON:\n" + app.debugDescription.split(separator: "\n").prefix(80).joined(separator: "\n"))
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
         }
@@ -299,7 +310,7 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(header.waitForExistence(timeout: 3), "the table didn’t show")
         shot("ui-table")
         // A field cell turns into a text box in place.
-        let cell = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Follow up")).firstMatch
+        let cell = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Follow up:")).firstMatch
         // Scroll sideways to the field’s column; the name column stays put.
         let visible = { cell.exists && self.app.frame.contains(CGPoint(x: cell.frame.midX, y: cell.frame.midY)) }
         for _ in 0..<4 where !visible() { app.swipeLeft(); sleep(1) }
@@ -308,7 +319,7 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(visible(), "couldn’t scroll to the field’s column")
         if visible() {
             cell.tap()
-            let done = app.navigationBars.buttons["Done"]
+            let done = app.buttons["date-done"].firstMatch
             XCTAssertTrue(done.waitForExistence(timeout: 3), "the date cell didn’t open a picker")
             done.tap()
             sleep(1)
