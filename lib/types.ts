@@ -15,6 +15,12 @@ export interface Env {
   GEOCODER_URL?: string;
   /** Contact for the geocoder’s User-Agent, as OpenStreetMap’s policy asks. */
   GEOCODER_CONTACT?: string;
+  /** Apple push (APNs) for reminders: the key’s ID, your team ID, and the .p8 key’s text. */
+  APNS_KEY_ID?: string;
+  APNS_TEAM_ID?: string;
+  APNS_KEY?: string;
+  /** The iOS app’s bundle ID. Defaults to com.samrgray.ligature. */
+  APNS_TOPIC?: string;
 }
 
 export interface UserRow {

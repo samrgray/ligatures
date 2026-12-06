@@ -248,6 +248,20 @@ const MIGRATIONS: string[][] = [
     )`,
     `CREATE INDEX IF NOT EXISTS reminders_user ON reminders(user_id, due_at)`,
   ],
+  [
+    // Push: sent_at is when the reminder’s notification went out from the server.
+    `ALTER TABLE reminders ADD COLUMN sent_at INTEGER`,
+    `CREATE INDEX IF NOT EXISTS reminders_due ON reminders(due_at) WHERE done_at IS NULL AND sent_at IS NULL`,
+    // Phones signed in to Ligatures that get reminders as push notifications (APNs device tokens).
+    `CREATE TABLE IF NOT EXISTS devices (
+      token TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      env TEXT NOT NULL DEFAULT 'production',
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS devices_user ON devices(user_id)`,
+  ],
 ];
 
 let ready: Promise<void> | null = null;

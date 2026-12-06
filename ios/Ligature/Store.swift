@@ -178,6 +178,9 @@ final class Store {
     }
 
     func signOut() async {
+        if !demo, let t = ReminderAlerts.deviceToken { let _: Empty? = try? await api.delete("/devices/\(t)") }
+        deviceRegistered = false
+        pushActive = false
         if !demo { let _: Empty? = try? await api.post("/auth/logout", [:]) }
         Keychain.delete("session")
         api.token = nil
@@ -947,13 +950,31 @@ final class Store {
         reminders.filter { $0.contactId == id && !$0.done }.sorted { $0.at < $1.at }
     }
 
+    /// The server sends reminders to this iPhone as pushes, so it doesn’t schedule its own.
+    @ObservationIgnored private var pushActive = false
+    @ObservationIgnored private var deviceRegistered = false
+
     func loadReminders() async {
-        if demo { return }
-        struct R: Decodable { let reminders: [Reminder] }
-        guard let r: R = try? await api.get("/reminders"), !demo else { return }
+        if demo || api.token == nil { return }
+        if !deviceRegistered { await registerDevice() }
+        struct R: Decodable { let reminders: [Reminder]; let push: Bool? }
+        let device = ReminderAlerts.deviceToken.map { "?device=\($0)" } ?? ""
+        guard let r: R = try? await api.get("/reminders\(device)"), !demo else { return }
         reminders = r.reminders
+        pushActive = r.push ?? false
         saveCache()
         await scheduleReminders()
+    }
+
+    /// Tell the server this iPhone’s push token, so reminders arrive even when the app’s closed.
+    func registerDevice(force: Bool = false) async {
+        guard !demo, api.token != nil, let token = ReminderAlerts.deviceToken, force || !deviceRegistered else { return }
+        #if DEBUG
+        let env = "development"
+        #else
+        let env = "production"
+        #endif
+        if let _: Empty = try? await api.post("/devices", ["token": token, "env": env]) { deviceRegistered = true }
     }
 
     /// Add a reminder, or change one. Returns false if it didn’t save.
@@ -1019,7 +1040,7 @@ final class Store {
     /// Line up this iPhone’s notifications with the open reminders. Demo reminders never notify.
     func scheduleReminders() async {
         if demo { return }
-        await ReminderAlerts.schedule(reminders.filter { !$0.done }) { [weak self] id in self?.row(id)?.displayName }
+        await ReminderAlerts.schedule(reminders.filter { !$0.done }, push: pushActive) { [weak self] id in self?.row(id)?.displayName }
     }
 
     // MARK: - Map

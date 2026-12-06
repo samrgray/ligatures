@@ -22,7 +22,8 @@ public/             web front end, no build step: app.js, app.css, map.js, messa
                     relations.js, theme.js, vendor/
 ios/                SwiftUI app; project.yml (XcodeGen), Ligature/, LigatureUITests/
 scripts/            mock-google.mjs (fake OAuth + People API), make-test-contacts.py
-.github/workflows/  ios.yml
+workers/reminders/  cron Worker (every minute) that sends due reminders as APNs pushes; shares D1
+.github/workflows/  ios.yml, reminders-worker.yml (deploys workers/reminders)
 ```
 
 ## Architecture rules

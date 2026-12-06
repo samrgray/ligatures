@@ -214,6 +214,13 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             archive > archive.log 2>&1 \
             || { grep -E "error:|Error|failed" archive.log | sort -u | head -20 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+          # An unsigned archive carries no entitlements, so give the app a stand-in signature with
+          # them; the export re-signs it and keeps what the profile allows (push, for reminders).
+          sed 's/<string>development<\/string>/<string>production<\/string>/' Ligature/Ligature.entitlements > "$RUNNER_TEMP/dist.entitlements"
+          APP="$RUNNER_TEMP/Ligature.xcarchive/Products/Applications/Ligature.app"
+          find "$APP/Frameworks" -maxdepth 1 \( -name "*.framework" -o -name "*.dylib" \) -exec codesign --force --sign - {} \; 2>/dev/null || true
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/dist.entitlements" "$APP" \
+            || echo "::warning::Couldn’t add the push entitlement; reminders won’t arrive as server pushes."
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

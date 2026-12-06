@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "isolatedModules": true
   },
-  "include": ["functions/**/*.ts", "lib/**/*.ts"]
+  "include": ["functions/**/*.ts", "lib/**/*.ts", "workers/**/*.ts"]
 }

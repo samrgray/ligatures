@@ -1,0 +1,17 @@
+# The reminders Worker: sends due reminders as push notifications, every minute.
+# Secrets (APNS_KEY_ID, APNS_TEAM_ID, APNS_KEY) are set by the deploy workflow from GitHub secrets.
+name = "ligature-reminders"
+main = "index.ts"
+compatibility_date = "2025-09-01"
+workers_dev = false
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+APNS_TOPIC = "com.samrgray.ligature"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ligature"
+database_id = "4249f71c-de5a-4115-8504-0fa1eba0a35f"

@@ -11,6 +11,7 @@ const SKIP_TABLES = new Set([
   'app_codes', // one-time iPhone sign-in codes
   'geocodes', // a cache of OpenStreetMap lookups, shared and rebuildable
   'meta', // schema version and rate-limit locks
+  'devices', // phones’ push tokens; they register again on their own
 ]);
 const SKIP_COLUMNS = new Set(['user_id', 'credentials_enc', 'sync_token']);
 

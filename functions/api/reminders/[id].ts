@@ -8,12 +8,17 @@ export const onRequestPatch: PagesFunction<Env, 'id', Data> = async ({ request, 
   const user = requireUser(data.user);
   const r = await getReminder(env, user.id, String(params.id));
   const body = await readJson<{ at?: unknown; note?: unknown; done?: unknown }>(request);
+  const at = r.due_at;
   if (body.at !== undefined) r.due_at = cleanAt(body.at);
   if (body.note !== undefined) r.note = cleanNote(body.note);
   if (body.done !== undefined) r.done_at = body.done ? (r.done_at ?? now()) : null;
   await env.DB
-    .prepare('UPDATE reminders SET due_at = ?3, note = ?4, done_at = ?5, updated_at = ?6 WHERE id = ?1 AND user_id = ?2')
-    .bind(r.id, user.id, r.due_at, r.note, r.done_at, now())
+    // A new time means a new notification.
+    .prepare(
+      `UPDATE reminders SET due_at = ?3, note = ?4, done_at = ?5, updated_at = ?6,
+       sent_at = CASE WHEN ?7 THEN NULL ELSE sent_at END WHERE id = ?1 AND user_id = ?2`,
+    )
+    .bind(r.id, user.id, r.due_at, r.note, r.done_at, now(), r.due_at !== at ? 1 : 0)
     .run();
   return json({ reminder: reminderJson(r) });
 };

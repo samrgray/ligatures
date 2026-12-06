@@ -1,0 +1,58 @@
+# Deploys the reminders Worker (workers/reminders), which sends due reminders as push
+# notifications every minute. Needs these repository secrets:
+#   CLOUDFLARE_API_TOKEN   a Cloudflare API token with “Edit Cloudflare Workers” and D1 edit
+#   CLOUDFLARE_ACCOUNT_ID  your Cloudflare account ID
+#   APNS_KEY_ID, APNS_KEY  an Apple Push Notifications key (Key ID, and the .p8 file’s text)
+#   APPLE_TEAM_ID          already set for TestFlight
+name: Reminders Worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - workers/**
+      - lib/**
+      - .github/workflows/reminders-worker.yml
+  workflow_dispatch:
+
+concurrency:
+  group: reminders-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check secrets
+        id: ready
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          KEY: ${{ secrets.APNS_KEY }}
+        run: |
+          if [ -z "$CF" ] || [ -z "$KEY" ]; then
+            echo "::notice::Reminders Worker not deployed: add CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, APNS_KEY_ID and APNS_KEY to the repository secrets."
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok
+        with:
+          node-version: 22
+      - name: Deploy
+        if: steps.ready.outputs.ok
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
+          APNS_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APNS_KEY: ${{ secrets.APNS_KEY }}
+        run: |
+          npm ci --no-audit --no-fund
+          cd workers/reminders
+          npx wrangler deploy
+          printf '%s' "$APNS_KEY_ID" | npx wrangler secret put APNS_KEY_ID
+          printf '%s' "$APNS_TEAM_ID" | npx wrangler secret put APNS_TEAM_ID
+          printf '%s' "$APNS_KEY" | npx wrangler secret put APNS_KEY

@@ -1,6 +1,7 @@
 import type { Data, Env } from '../../../lib/types';
 import { HttpError, json, now, readJson } from '../../../lib/http';
 import { requireUser } from '../../../lib/session';
+import { pushWorking } from '../../../lib/reminder-push';
 
 export interface ReminderRow {
   id: string;
@@ -28,8 +29,9 @@ export async function getReminder(env: Env, userId: string, id: string): Promise
   return r;
 }
 
-// GET /api/reminders → your reminders: all open ones, and ones done in the last 30 days.
-export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data }) => {
+// GET /api/reminders[?device=token] → your reminders: all open ones, and ones done in the last
+// 30 days. push: the server is sending them to that phone, so it needn’t schedule its own.
+export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, env, data }) => {
   const user = requireUser(data.user);
   const since = now() - 30 * 86400_000;
   const rows = (
@@ -38,7 +40,12 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
       .bind(user.id, since)
       .all<ReminderRow>()
   ).results;
-  return json({ reminders: rows.map(reminderJson) });
+  const token = new URL(request.url).searchParams.get('device')?.toLowerCase();
+  const push =
+    !!token &&
+    !!(await env.DB.prepare('SELECT 1 FROM devices WHERE token = ?1 AND user_id = ?2').bind(token, user.id).first()) &&
+    (await pushWorking(env));
+  return json({ reminders: rows.map(reminderJson), push });
 };
 
 // POST /api/reminders  { contactId, at, note? }

@@ -2,8 +2,10 @@ import Foundation
 import UIKit
 import UserNotifications
 
-/// Reminders become notifications scheduled on this iPhone. Each time reminders load or change,
-/// the pending ones are replaced with the open reminders still to come.
+/// Reminders reach this iPhone as push notifications sent by the server when they come due.
+/// Until the server’s push is confirmed working, they’re also scheduled here as local
+/// notifications: each time reminders load or change, the pending ones are replaced with the
+/// open reminders still to come.
 @MainActor
 enum ReminderAlerts {
     private static let prefix = "reminder-"
@@ -17,16 +19,37 @@ enum ReminderAlerts {
         switch status {
         case .authorized, .provisional, .ephemeral: return true
         case .denied: return false
-        default: return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        default:
+            let ok = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+            if ok { UIApplication.shared.registerForRemoteNotifications() }
+            return ok
         }
     }
 
-    static func schedule(_ reminders: [Reminder], name: (String) -> String?) async {
+    /// This iPhone’s push token, once iOS hands it over.
+    static var deviceToken: String? = UserDefaults.standard.string(forKey: "pushToken")
+
+    /// At launch: if notifications are allowed, ask iOS for the push token (it can change).
+    static func registerIfAllowed() async {
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        if [.authorized, .provisional, .ephemeral].contains(status) { UIApplication.shared.registerForRemoteNotifications() }
+    }
+
+    static func gotToken(_ token: String) {
+        let changed = token != deviceToken
+        deviceToken = token
+        UserDefaults.standard.set(token, forKey: "pushToken")
+        if let store { Task { await store.registerDevice(force: changed) } }
+    }
+
+    /// `push`: the server is sending them, so none are scheduled here.
+    static func schedule(_ reminders: [Reminder], push: Bool, name: (String) -> String?) async {
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         guard [.authorized, .provisional, .ephemeral].contains(status) else { return }
         let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
         center.removePendingNotificationRequests(withIdentifiers: pending)
+        if push { return }
         // Delivered ones for reminders since done or deleted come off Notification Center too.
         let open = Set(reminders.map { prefix + $0.id })
         let delivered = await center.deliveredNotifications().map(\.request.identifier).filter { $0.hasPrefix(prefix) && !open.contains($0) }
@@ -71,7 +94,17 @@ enum ReminderAlerts {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        Task { await ReminderAlerts.registerIfAllowed() }
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        let token = deviceToken.map { String(format: "%02x", $0) }.joined()
+        Task { @MainActor in ReminderAlerts.gotToken(token) }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        // No push (the simulator, say): reminders stay as notifications scheduled on the phone.
     }
 
     /// Show reminders even while the app is open.
