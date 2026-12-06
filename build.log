@@ -1,0 +1,1071 @@
+Command line invocation:
+    /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/xcodebuild -project Ligature.xcodeproj -scheme Ligature -configuration Debug -destination id=6258D2C3-165A-44AB-BB24-00C7C434F5C8 -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+
+Build settings from command line:
+    CODE_SIGNING_ALLOWED = NO
+
+Resolve Package Graph
+
+Fetching from https://github.com/maplibre/maplibre-gl-native-distribution
+
+2026-12-06 15:28:03.571 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Ultra 4 (49mm) (E67E53BC-9A06-4643-BD70-6A1ECAE16789) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Ultra-4-49mm: SimDeviceType : Apple Watch Ultra 4 (49mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Ultra-4-49mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157600>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.572 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch SE 3 (40mm) (29AF471F-64DF-4513-81E4-00ACC8570EF2) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-40mm: SimDeviceType : Apple Watch SE 3 (40mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-40mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157a00>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.573 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Series 12 (42mm) (9D4D8D16-33D1-45E3-865D-C38C4FA63B8D) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-42mm: SimDeviceType : Apple Watch Series 12 (42mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-42mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157400>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.573 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch SE 3 (44mm) (A0B9FB34-5993-450B-B226-8AD37DD5D584) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-44mm: SimDeviceType : Apple Watch SE 3 (44mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-44mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157800>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.574 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Series 12 (46mm) (EC430E7F-98D4-4E9E-83E9-967EBD463A35) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm: SimDeviceType : Apple Watch Series 12 (46mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157200>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.578 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch SE 3 (40mm) (29AF471F-64DF-4513-81E4-00ACC8570EF2) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-40mm: SimDeviceType : Apple Watch SE 3 (40mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-40mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157a00>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.578 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch SE 3 (40mm) (29AF471F-64DF-4513-81E4-00ACC8570EF2) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-40mm: SimDeviceType : Apple Watch SE 3 (40mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-40mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157a00>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.579 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch SE 3 (44mm) (A0B9FB34-5993-450B-B226-8AD37DD5D584) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-44mm: SimDeviceType : Apple Watch SE 3 (44mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-44mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157800>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.579 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch SE 3 (44mm) (A0B9FB34-5993-450B-B226-8AD37DD5D584) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-44mm: SimDeviceType : Apple Watch SE 3 (44mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-44mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157800>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.579 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Series 12 (42mm) (9D4D8D16-33D1-45E3-865D-C38C4FA63B8D) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-42mm: SimDeviceType : Apple Watch Series 12 (42mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-42mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157400>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.579 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Series 12 (42mm) (9D4D8D16-33D1-45E3-865D-C38C4FA63B8D) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-42mm: SimDeviceType : Apple Watch Series 12 (42mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-42mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157400>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.580 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Series 12 (46mm) (EC430E7F-98D4-4E9E-83E9-967EBD463A35) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm: SimDeviceType : Apple Watch Series 12 (46mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157200>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.580 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Series 12 (46mm) (EC430E7F-98D4-4E9E-83E9-967EBD463A35) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm: SimDeviceType : Apple Watch Series 12 (46mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157200>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.580 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Ultra 4 (49mm) (E67E53BC-9A06-4643-BD70-6A1ECAE16789) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Ultra-4-49mm: SimDeviceType : Apple Watch Ultra 4 (49mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Ultra-4-49mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157600>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.580 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Ultra 4 (49mm) (E67E53BC-9A06-4643-BD70-6A1ECAE16789) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Ultra-4-49mm: SimDeviceType : Apple Watch Ultra 4 (49mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Ultra-4-49mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157600>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.600 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch SE 3 (40mm) (29AF471F-64DF-4513-81E4-00ACC8570EF2) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-40mm: SimDeviceType : Apple Watch SE 3 (40mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-40mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157a00>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.603 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch SE 3 (40mm) (29AF471F-64DF-4513-81E4-00ACC8570EF2) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-40mm: SimDeviceType : Apple Watch SE 3 (40mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-40mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157a00>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.604 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch SE 3 (44mm) (A0B9FB34-5993-450B-B226-8AD37DD5D584) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-44mm: SimDeviceType : Apple Watch SE 3 (44mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-44mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157800>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.605 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch SE 3 (44mm) (A0B9FB34-5993-450B-B226-8AD37DD5D584) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-44mm: SimDeviceType : Apple Watch SE 3 (44mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-SE-3-44mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157800>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.605 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Series 12 (42mm) (9D4D8D16-33D1-45E3-865D-C38C4FA63B8D) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-42mm: SimDeviceType : Apple Watch Series 12 (42mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-42mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157400>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.605 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Series 12 (42mm) (9D4D8D16-33D1-45E3-865D-C38C4FA63B8D) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-42mm: SimDeviceType : Apple Watch Series 12 (42mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-42mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157400>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.606 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Series 12 (46mm) (EC430E7F-98D4-4E9E-83E9-967EBD463A35) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm: SimDeviceType : Apple Watch Series 12 (46mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157200>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.606 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Series 12 (46mm) (EC430E7F-98D4-4E9E-83E9-967EBD463A35) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm: SimDeviceType : Apple Watch Series 12 (46mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157200>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.607 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Ultra 4 (49mm) (E67E53BC-9A06-4643-BD70-6A1ECAE16789) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Ultra-4-49mm: SimDeviceType : Apple Watch Ultra 4 (49mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Ultra-4-49mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157600>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+2026-12-06 15:28:03.607 xcodebuild[7319:24387] [MT] DVTAssertions: Warning in DVTiOSFrameworks/IDEiOSSupportCore/DVTiPhoneSimulator.m:661
+Details:  SimDevice native architecture is nil. Device: SimDevice : Apple Watch Ultra 4 (49mm) (E67E53BC-9A06-4643-BD70-6A1ECAE16789) : state={ Shutdown } deviceType={ com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Ultra-4-49mm: SimDeviceType : Apple Watch Ultra 4 (49mm) (com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Ultra-4-49mm) } runtime={ com.apple.CoreSimulator.SimRuntime.watchOS-27-0: (null) }, supportedArches: (
+)
+Object:   <DVTiPhoneSimulator: 0x7662157600>
+Method:   -nativeArchitecture
+Thread:   <_NSMainThread: 0x104d64d70>{number = 1, name = main}
+Please file a bug at https://feedbackassistant.apple.com with this warning message and any useful information you can provide.
+Creating working copy of package ‘maplibre-gl-native-distribution’
+
+Checking out 6.31.0 of package ‘maplibre-gl-native-distribution’
+
+
+Resolved source packages:
+  MapLibre Native: https://github.com/maplibre/maplibre-gl-native-distribution @ 6.31.0
+
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (2 targets)
+    Target 'Ligature' in project 'Ligature'
+        ➜ Explicit dependency on target 'MapLibre-product' in project 'MapLibre Native'
+    Target 'MapLibre-product' in project 'MapLibre Native' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/actool --print-asset-tag-combinations --output-format xml1 /Users/runner/work/ligatures/ligatures/ios/AppIcon.icon /Users/runner/work/ligatures/ligatures/ios/Ligature/Assets.xcassets
+
+ExecuteExternalTool /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/actool --version --output-format xml1
+
+ExecuteExternalTool /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+Build description signature: 04ff8c3e2ec80dd56565d683889fbe89
+Build description path: /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/XCBuildData/04ff8c3e2ec80dd56565d683889fbe89.xcbuilddata
+CreateBuildDirectory /Users/runner/work/ligatures/ligatures/ios/build/ModuleCache.noindex
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ligatures/ligatures/ios/build/ModuleCache.noindex
+
+CreateBuildDirectory /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/runner/work/ligatures/ligatures/ios/build/CompilationCache.noindex
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ligatures/ligatures/ios/build/CompilationCache.noindex
+
+CreateBuildDirectory /Users/runner/work/ligatures/ligatures/ios/build/Build/Products
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ligatures/ligatures/ios/build/Build/Products
+
+CreateBuildDirectory /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex
+
+ClangStatCache /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk /Users/runner/work/ligatures/ligatures/ios/build/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1414ec6ff3c837c3a1760e1fb4ff3fe25.sdkstatcache
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -o /Users/runner/work/ligatures/ligatures/ios/build/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1414ec6ff3c837c3a1760e1fb4ff3fe25.sdkstatcache
+
+CreateBuildDirectory /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature-a3c0669800d5b0fc7dc9831458728ad4-VFS-iphonesimulator/all-product-headers.yaml
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature-a3c0669800d5b0fc7dc9831458728ad4-VFS-iphonesimulator/all-product-headers.yaml
+
+ProcessXCFramework /Users/runner/work/ligatures/ligatures/ios/build/SourcePackages/artifacts/maplibre-gl-native-distribution/MapLibre/MapLibre.xcframework /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/MapLibre.framework ios simulator
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-process-xcframework --xcframework /Users/runner/work/ligatures/ligatures/ios/build/SourcePackages/artifacts/maplibre-gl-native-distribution/MapLibre/MapLibre.xcframework --platform ios --environment simulator --library-identifier ios-arm64_x86_64-simulator --target-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator
+
+CreateBuildDirectory /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks
+
+CreateBuildDirectory /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/PrecompiledHeaders
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/PrecompiledHeaders
+
+CreateBuildDirectory /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/ExplicitPrecompiledModules
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+    cd /Users/runner/work/ligatures/ligatures/ios/Ligature.xcodeproj
+    builtin-create-build-directory /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/empty-Ligature.plist (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/empty-Ligature.plist
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature_const_extract_protocols.json (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.SwiftFileList (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.SwiftFileList
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.SwiftConstValuesFileList (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.LinkFileList (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-OutputFileMap.json (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-OutputFileMap.json
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature.hmap (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature.DependencyStaticMetadataFileList (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature.DependencyMetadataFileList (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-project-headers.hmap (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-own-target-headers.hmap (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-generated-files.hmap (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-all-target-headers.hmap (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-all-non-framework-target-headers.hmap (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-DebugDylibPath-normal-arm64.txt (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-DebugDylibPath-normal-arm64.txt
+
+WriteAuxiliaryFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-DebugDylibInstallName-normal-arm64.txt (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    write-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-DebugDylibInstallName-normal-arm64.txt
+
+MkDir /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Frameworks (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /bin/mkdir -p /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Frameworks
+
+MkDir /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /bin/mkdir -p /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+Ld /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/__preview.dylib normal (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios18.0-simulator -dynamiclib -isysroot /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -O0 -Xlinker -no_warn_duplicate_libraries -L/Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -F/Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -install_name @rpath/Ligature.debug.dylib -Xlinker -dead_strip -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature_dependency_info.dat -o /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/__preview.dylib
+
+MkDir /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_output/unthinned (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /bin/mkdir -p /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_output/unthinned
+
+MkDir /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_output/thinned (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /bin/mkdir -p /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_output/thinned
+
+GenerateAssetSymbols /Users/runner/work/ligatures/ligatures/ios/AppIcon.icon /Users/runner/work/ligatures/ligatures/ios/Ligature/Assets.xcassets (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/actool /Users/runner/work/ligatures/ligatures/ios/AppIcon.icon /Users/runner/work/ligatures/ligatures/ios/Ligature/Assets.xcassets --compile /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_dependencies --output-partial-info-plist /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_generated_info.plist --app-icon AppIcon --accent-color AccentColor --compress-pngs --enable-on-demand-resources YES --development-region en --target-device iphone --minimum-deployment-target 18.0 --platform iphonesimulator --bundle-identifier com.samrgray.ligature --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/GeneratedAssetSymbols.swift --generate-objc-asset-symbols /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/GeneratedAssetSymbols.h --generate-asset-symbol-index /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/* com.apple.actool.compilation-results */
+/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/GeneratedAssetSymbols.h
+/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/GeneratedAssetSymbols.swift
+
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-zoe.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-zoe.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-zoe.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-zane.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-zane.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-zane.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-wren.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-wren.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-wren.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-uma.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-uma.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-uma.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-sofia.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-sofia.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-sofia.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-rosa.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-rosa.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-rosa.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-paul.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-paul.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-paul.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-olivia.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-olivia.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-olivia.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-noah.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-noah.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-noah.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-nadia.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-nadia.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-nadia.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-marco.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-marco.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-marco.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-lena.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-lena.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-lena.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-jonah.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-jonah.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-jonah.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-imani.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-imani.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-imani.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-eli.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-eli.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-eli.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-ava.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-ava.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-ava.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/demo-aaron.jpg /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-aaron.jpg (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/DemoPhotos/demo-aaron.jpg /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/ZalandoSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/ZalandoSans-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/ZalandoSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/ZalandoSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/ZalandoSans-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/ZalandoSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/ZalandoSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/ZalandoSans-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/ZalandoSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/ZalandoSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/ZalandoSans-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/ZalandoSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/StrichpunktSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/StrichpunktSans-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/StrichpunktSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/StrichpunktSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/StrichpunktSans-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/StrichpunktSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/StrichpunktSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/StrichpunktSans-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/StrichpunktSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/StrichpunktSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/StrichpunktSans-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/StrichpunktSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/SchibstedGrotesk-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/SchibstedGrotesk-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/SchibstedGrotesk-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/SchibstedGrotesk-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/SchibstedGrotesk-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/SchibstedGrotesk-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/SchibstedGrotesk-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/SchibstedGrotesk-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/SchibstedGrotesk-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/SchibstedGrotesk-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/SchibstedGrotesk-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/SchibstedGrotesk-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/PublicSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/PublicSans-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/PublicSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/PublicSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/PublicSans-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/PublicSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/PublicSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/PublicSans-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/PublicSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/PublicSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/PublicSans-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/PublicSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/OFL.txt /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/OFL.txt (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/OFL.txt /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/MirandaSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/MirandaSans-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/MirandaSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/MirandaSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/MirandaSans-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/MirandaSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/MirandaSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/MirandaSans-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/MirandaSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/MirandaSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/MirandaSans-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/MirandaSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/LibreFranklin-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/LibreFranklin-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/LibreFranklin-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/LibreFranklin-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/LibreFranklin-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/LibreFranklin-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/LibreFranklin-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/LibreFranklin-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/LibreFranklin-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/LibreFranklin-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/LibreFranklin-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/LibreFranklin-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/InclusiveSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/InclusiveSans-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/InclusiveSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/InclusiveSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/InclusiveSans-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/InclusiveSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/InclusiveSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/InclusiveSans-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/InclusiveSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/InclusiveSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/InclusiveSans-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/InclusiveSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/HankenGrotesk-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/HankenGrotesk-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/HankenGrotesk-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/HankenGrotesk-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/HankenGrotesk-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/HankenGrotesk-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/HankenGrotesk-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/HankenGrotesk-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/HankenGrotesk-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/HankenGrotesk-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/HankenGrotesk-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/HankenGrotesk-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/GolosText-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/GolosText-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/GolosText-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/GolosText-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/GolosText-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/GolosText-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/GolosText-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/GolosText-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/GolosText-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/GolosText-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/GolosText-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/GolosText-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Geist-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Geist-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Geist-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Geist-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Geist-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Geist-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Geist-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Geist-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Geist-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Geist-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Geist-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Geist-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/FunnelSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/FunnelSans-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/FunnelSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/FunnelSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/FunnelSans-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/FunnelSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/FunnelSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/FunnelSans-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/FunnelSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/FunnelSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/FunnelSans-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/FunnelSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/DMSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/DMSans-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/DMSans-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/DMSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/DMSans-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/DMSans-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/DMSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/DMSans-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/DMSans-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/DMSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/DMSans-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/DMSans-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Commissioner-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Commissioner-SemiBold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Commissioner-SemiBold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Commissioner-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Commissioner-Regular.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Commissioner-Regular.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Commissioner-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Commissioner-Medium.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Commissioner-Medium.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+CpResource /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Commissioner-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Commissioner-Bold.ttf (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/ligatures/ligatures/ios/Ligature/Fonts/Commissioner-Bold.ttf /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+Copy /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Frameworks/MapLibre.framework /Users/runner/work/ligatures/ligatures/ios/build/SourcePackages/artifacts/maplibre-gl-native-distribution/MapLibre/MapLibre.xcframework/ios-arm64_x86_64-simulator/MapLibre.framework (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks -remove-static-executable /Users/runner/work/ligatures/ligatures/ios/build/SourcePackages/artifacts/maplibre-gl-native-distribution/MapLibre/MapLibre.xcframework/ios-arm64_x86_64-simulator/MapLibre.framework /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Frameworks
+
+CompileAssetCatalogVariant thinned /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app /Users/runner/work/ligatures/ligatures/ios/AppIcon.icon /Users/runner/work/ligatures/ligatures/ios/Ligature/Assets.xcassets (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/actool /Users/runner/work/ligatures/ligatures/ios/AppIcon.icon /Users/runner/work/ligatures/ligatures/ios/Ligature/Assets.xcassets --compile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_output/thinned --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_dependencies_thinned --output-partial-info-plist /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_generated_info.plist_thinned --app-icon AppIcon --accent-color AccentColor --compress-pngs --enable-on-demand-resources YES --filter-for-thinning-device-configuration iPhone19,4 --filter-for-device-os-version 27.2 --development-region en --target-device iphone --minimum-deployment-target 18.0 --platform iphonesimulator
+/* com.apple.actool.compilation-results */
+/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_generated_info.plist_thinned
+/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_output/thinned/AppIcon60x60@2x.png
+/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_output/thinned/AppIcon76x76@2x~ipad.png
+/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_output/thinned/Assets.car
+
+
+SwiftDriver Ligature normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftDriver -- /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Ligature -Onone @/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/ligatures/ligatures/ios/build/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -F /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/ligatures/ligatures/ios/build/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1414ec6ff3c837c3a1760e1fb4ff3fe25.sdkstatcache -output-file-map /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /Users/runner/work/ligatures/ligatures/ios/build/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-generated-files.hmap -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-own-target-headers.hmap -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-project-headers.hmap -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-Swift.h -working-directory /Users/runner/work/ligatures/ligatures/ios -experimental-emit-module-separately -disable-cmo
+
+LinkAssetCatalog /Users/runner/work/ligatures/ligatures/ios/AppIcon.icon /Users/runner/work/ligatures/ligatures/ios/Ligature/Assets.xcassets (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-linkAssetCatalog --thinned /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_output/thinned --thinned-dependencies /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_dependencies_thinned --thinned-info-plist-content /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_generated_info.plist_thinned --unthinned /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_output/unthinned --unthinned-dependencies /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_dependencies_unthinned --unthinned-info-plist-content /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_generated_info.plist_unthinned --output /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app --plist-output /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_generated_info.plist
+note: Emplaced /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/AppIcon60x60@2x.png (in target 'Ligature' from project 'Ligature')
+note: Emplaced /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Assets.car (in target 'Ligature' from project 'Ligature')
+note: Emplaced /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/AppIcon76x76@2x~ipad.png (in target 'Ligature' from project 'Ligature')
+
+ProcessInfoPlistFile /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Info.plist /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/empty-Ligature.plist (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-infoPlistUtility /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/empty-Ligature.plist -producttype com.apple.product-type.application -genpkginfo /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/PkgInfo -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/assetcatalog_generated_info.plist -scanforprivacyfile /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Frameworks/MapLibre.framework -o /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Info.plist
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_Builtin_stddef-6U1V9JOU4FRX0KHUWMECXQYB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_Builtin_stdbool-7VXLDTIU16GD1O2HGWDIMIX4F.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/ptrcheck-B56GS41SA7PFNSKIAP05JOP0S.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/ptrauth-9JVPMSK76KUW6E69AUNW7NG6B.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_AvailabilityInternal-2MHSH7HGG6W7F2GBGN13Q2130.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_SwiftConcurrencyShims-B1LBWLAJB8OZIWNF27GUKS58W.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/DeveloperToolsSupport-F4E073V3OJS346QWUZNTRN5AH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_Builtin_stdarg-7CD81RKCRSOJA6K8M3HLWXXVX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/SwiftShims-808C9DW85KABNFGZ2MOCVR15.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_Builtin_float-850QSHX2GK8I5TX84Y7R87U67.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_DarwinFoundation1-1N8FRZY9V5OM7SSE471HHEL91.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_DarwinFoundation2-8GZZXN1YITOTARXYKFKCWVUL2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/ExtensionFoundation-EWUI1S7ZM88S73R0MP7Z9DDXG.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_Builtin_limits-5O2IHVKKAUDQTXMU6BZ3NC2EZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/string_h-97DBQ8VF0GS8DMCA4FVHPC2WR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_Builtin_tgmath-EJP5H71V2GGIRP1HZRDT8JLLG.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_Builtin_stdint-3GS8ABDESQ1RLG8ZYY916P7QS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/sys_types-2BDO9QUG3YSCNLZUBI892BK0K.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_Builtin_stdatomic-1CTO9UJ2VR2GX6SCB94YSIIMZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_Builtin_intrinsics-AM50YTWXRGK43MUHNDGAYF24X.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_DarwinFoundation3-AET3I4L8DJM4TV845PVX76OL5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_Builtin_inttypes-UAT8JAN6WYJVJ8J0WJTIEY1R.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/Darwin-EB0QGLY7NG487CKRYASA4P99C.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/simd-5RELC6WFE1RZHCQW2LIH87N30.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/MachO-3L6H7M29NP1FXUG1SCM5RAZSZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/ObjectiveC-66V8QCJ5RE2V0MF203MNZ1YLX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/os_object-AZF9S9JBUWOHB6TXZKXTW9NOP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/Spatial-99RQ6JDYWLMJRMRVIDHERJKUP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/os_workgroup-4INTZ2NMBVW6O3A4WJ28PQDT7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/Dispatch-DQANRAZV0BKB70P22JN6PD4N0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreFoundation-CT0VQ0GBAGL81LVE3SMKCTASF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/XPC-5LBUF0ERU1KQLQB4WLHVVU57Z.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/dnssd-DOG569L4II3XKTK0BLJOB55U5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/os-2SQLR6W01A3M5FWPVNZ4ZRTFV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CFNetwork-8OQLJ6VEC3H7O2673PZS0JAO9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreAudioTypes-6OWNWHF2UYTXISVEBN99OCLTY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/Security-EKTNFMZKVED91HSRLP1N0AXIC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreGraphics-DAWJCP7YP466FBN6ISRJHQEBI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreAudio-DEHAK8B8Z5VT43LCFVCL2A42V.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/Foundation-BMN2N86ZD5MCUPTPSQTAD21B3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreText-4FHVVE3MIL64DLE1I152X7V2S.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/ImageIO-2TNQB2FGPBMGOAH0U7BCE74ID.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/IOSurface-31OO16G4A8PC0GTV4MU5AGJBR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/_LocationEssentials-ATAGYL9J7NFM8BM8PH3CI24CZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/Accessibility-5RKK7PN4HFDRNZVHQ16HC91KP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreTransferable-B57D4PZI2P9I1DMR5UC1RZA8O.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/ModelIO-5RXZAMXUDTUML515KBL3CKRC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/UserNotifications-BQTA8HQU3YC7LNWSI1B0G2BRX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/Metal-8XG9ZE3RB4ZWZYUJRD19IB9TI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreLocation-ET4OF47RO2AFMFEJLM8TEQL55.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/Network-6OX3IJIKS0NCC5DUCZY381UVC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/OpenGLES-6HQ4X93ZY09NUXAOG8CQ1UUQP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/DataDetection-4PJWRRJQL2DIBRW9ECB99AV3V.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/OSLog-5S1VQQYO1CEG47354NG5A36G4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/Symbols-95TJTB0NNO53YBDXTK11JAWRU.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreData-12PU4321QAJTIJ7877UIPN3WI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreVideo-5UP9WHQW4QXYWPWW89Z1Y65OL.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/LocalAuthentication-AALUTKA3WMTBK26LEBCVOA064.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/FileProvider-6X8HM75009OXI0JGG3FLJCR5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/UniformTypeIdentifiers-OP7CW1M8U9VFVH3OIY76H5J2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreMedia-BP1CK1IIA726TK3T6VJ0TGVP2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreImage-7PA0C7S5WVLE2S82YZ0PBEA9V.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/AVRouting-CAVAE78BEUM4OTTO3K2FONQSF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreMIDI-8N9URKN10BMD991IY7Q5BQ20F.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/VideoToolbox-1ZBQO566S30CVIKGE4CAZNSJQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CoreMotion-F2XVZXJLNCYTH18PN5CX02IAX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/CloudKit-BH5851R92YYB8MSPWJEV5SO8W.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/AudioToolbox-86MJC0FGCKIS09E8QPXFOLR0Y.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/UIUtilities-1OSP8I1NNSJI4J0CEAF5XADYH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/QuartzCore-2IJ0VXP01J3L0FNRFZJC85BLY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/AVFAudio-CZ6B3RLIITLQL4JJIPSJ3O55A.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/MediaToolbox-4TMRH2IML4RLTDWTWW5HAUP0N.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/UIKit-CIK1SU9H19C1NOOAUO6TCM6WS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/SwiftUICore-3J3KVOPTE5XWV2F87C8S0YDOY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/AVFoundation-AZ7HYJKERSIXA6WSDRUVVUB03.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/Photos-59QGKXPPHBU7ZNOS0DLJ9QFBT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/SwiftUI-EUPD0JT89MKK8ZO7R59ZOUMNT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/PhotosUI-32CCD4CUSD6ZDM6T36YZFJWCB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/MetalKit-CI9FU3F763DT5QOW2M79LBZU9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/MessageUI-4UFTX0XCAYHLNG8KRPA28L3VC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules/AuthenticationServices-76CSVEZZTAH0JCAVO946VK6HR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/MapLibre-1JKQLZ5XK5Z185T9VBH2220DT.pcm
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ Ligature (in target 'Ligature' from project 'Ligature')
+
+SwiftCompile normal arm64 (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    
+
+SwiftCompile normal arm64 Compiling\ API.swift,\ AlphabetScrubber.swift,\ ArchivedView.swift,\ Auth.swift,\ CardKit.swift,\ Common.swift,\ ComposerView.swift,\ ContactDetailView.swift,\ ContactEditView.swift,\ ContactsListView.swift,\ Demo.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/API.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/AlphabetScrubber.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ArchivedView.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Auth.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/CardKit.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/Common.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ComposerView.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ContactDetailView.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ContactEditView.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ContactsListView.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Demo.swift (in target 'Ligature' from project 'Ligature')
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/API.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile API.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/AlphabetScrubber.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile AlphabetScrubber.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ArchivedView.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile ArchivedView.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Auth.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile Auth.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/CardKit.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile CardKit.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/Common.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile Common.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ComposerView.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile ComposerView.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ContactDetailView.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile ContactDetailView.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ContactEditView.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile ContactEditView.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ContactsListView.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile ContactsListView.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Demo.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile Demo.swift
+
+SwiftCompile normal arm64 Compiling\ FieldsViews.swift,\ Keychain.swift,\ LigatureApp.swift,\ ListStyleViews.swift,\ ListsViews.swift,\ MapViews.swift,\ Mentions.swift,\ Messaging.swift,\ Models.swift,\ PhotoCropView.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/FieldsViews.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Keychain.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/LigatureApp.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ListStyleViews.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ListsViews.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/MapViews.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/Mentions.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Messaging.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Models.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/PhotoCropView.swift (in target 'Ligature' from project 'Ligature')
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/FieldsViews.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile FieldsViews.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Keychain.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile Keychain.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/LigatureApp.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile LigatureApp.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ListStyleViews.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile ListStyleViews.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ListsViews.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile ListsViews.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/MapViews.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile MapViews.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/Mentions.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile Mentions.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Messaging.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile Messaging.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Models.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile Models.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/PhotoCropView.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile PhotoCropView.swift
+
+SwiftCompile normal arm64 Compiling\ Relations.swift,\ RelationshipViews.swift,\ ReminderViews.swift,\ Reminders.swift,\ SettingsView.swift,\ SignInView.swift,\ Store.swift,\ TableViews.swift,\ Theme.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Relations.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/RelationshipViews.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ReminderViews.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Reminders.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/SettingsView.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/SignInView.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Store.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/TableViews.swift /Users/runner/work/ligatures/ligatures/ios/Ligature/Theme.swift /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'Ligature' from project 'Ligature')
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Relations.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile Relations.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/RelationshipViews.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile RelationshipViews.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/ReminderViews.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile ReminderViews.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Reminders.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile Reminders.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/SettingsView.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile SettingsView.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/SignInView.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile SignInView.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Store.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile Store.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Views/TableViews.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile TableViews.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/Ligature/Theme.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile Theme.swift
+
+SwiftCompile normal arm64 /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-SwiftPerFileCompile GeneratedAssetSymbols.swift
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for Ligature (in target 'Ligature' from project 'Ligature')
+
+SwiftDriver\ Compilation\ Requirements Ligature normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Ligature -Onone @/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/ligatures/ligatures/ios/build/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -F /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/ligatures/ligatures/ios/build/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1414ec6ff3c837c3a1760e1fb4ff3fe25.sdkstatcache -output-file-map /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /Users/runner/work/ligatures/ligatures/ios/build/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-generated-files.hmap -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-own-target-headers.hmap -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-project-headers.hmap -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-Swift.h -working-directory /Users/runner/work/ligatures/ligatures/ios -experimental-emit-module-separately -disable-cmo
+
+SwiftDriverJobDiscovery normal arm64 Compiling FieldsViews.swift, Keychain.swift, LigatureApp.swift, ListStyleViews.swift, ListsViews.swift, MapViews.swift, Mentions.swift, Messaging.swift, Models.swift, PhotoCropView.swift (in target 'Ligature' from project 'Ligature')
+
+SwiftMergeGeneratedHeaders /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/Ligature-Swift.h /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-Swift.h (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-Swift.h -o /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/Ligature-Swift.h
+
+Copy /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.swiftmodule (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.swiftmodule /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.swiftmodule/arm64-apple-ios-simulator.swiftdoc /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.swiftdoc (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.swiftdoc /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.swiftmodule/arm64-apple-ios-simulator.swiftdoc
+
+Copy /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.abi.json (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.abi.json /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.swiftsourceinfo (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.swiftsourceinfo /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+SwiftDriverJobDiscovery normal arm64 Compiling Relations.swift, RelationshipViews.swift, ReminderViews.swift, Reminders.swift, SettingsView.swift, SignInView.swift, Store.swift, TableViews.swift, Theme.swift, GeneratedAssetSymbols.swift (in target 'Ligature' from project 'Ligature')
+
+SwiftDriverJobDiscovery normal arm64 Compiling API.swift, AlphabetScrubber.swift, ArchivedView.swift, Auth.swift, CardKit.swift, Common.swift, ComposerView.swift, ContactDetailView.swift, ContactEditView.swift, ContactsListView.swift, Demo.swift (in target 'Ligature' from project 'Ligature')
+
+SwiftDriver\ Compilation Ligature normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-Swift-Compilation -- /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Ligature -Onone @/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/ligatures/ligatures/ios/build/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -F /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/ligatures/ligatures/ios/build/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1414ec6ff3c837c3a1760e1fb4ff3fe25.sdkstatcache -output-file-map /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /Users/runner/work/ligatures/ligatures/ios/build/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-generated-files.hmap -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-own-target-headers.hmap -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-project-headers.hmap -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature-Swift.h -working-directory /Users/runner/work/ligatures/ligatures/ios -experimental-emit-module-separately -disable-cmo
+
+Ld /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Ligature.debug.dylib normal (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios18.0-simulator -dynamiclib -isysroot /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -O0 -Xlinker -no_warn_duplicate_libraries -L/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -F/Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -filelist /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.LinkFileList -install_name @rpath/Ligature.debug.dylib -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.swiftmodule -Xlinker -alias -Xlinker _main -Xlinker ___debug_main_executable_dylib_entry_point -framework MapLibre -o /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Ligature.debug.dylib
+
+ConstructStubExecutorLinkFileList /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-ExecutorLinkFileList-normal-arm64.txt (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    construct-stub-executor-link-file-list /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Ligature.debug.dylib /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-ExecutorLinkFileList-normal-arm64.txt
+note: Using stub executor library with Swift entry point. (in target 'Ligature' from project 'Ligature')
+
+Ld /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Ligature normal (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios18.0-simulator -isysroot /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -O0 -Xlinker -no_warn_duplicate_libraries -L/Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -F/Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator -Xlinker -rpath -Xlinker @executable_path -Xlinker -rpath -Xlinker @executable_path/Frameworks -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-DebugDylibPath-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-DebugDylibInstallName-normal-arm64.txt -Xlinker -filelist -Xlinker /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature-ExecutorLinkFileList-normal-arm64.txt /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Ligature.debug.dylib -o /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Ligature
+
+CopySwiftLibs /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-swiftStdLibTool --copy --verbose --scan-executable /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Ligature.debug.dylib --scan-folder /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Frameworks --scan-folder /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/PlugIns --scan-folder /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/SystemExtensions --scan-folder /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.2.47.0.h35ctB/Metal.xctoolchain --toolchain /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+Ignoring --strip-bitcode because --sign was not passed
+
+ExtractAppIntentsMetadata (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.2.47.0.h35ctB/Metal.xctoolchain --module-name Ligature --sdk-root /Applications/Xcode_27.2.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk --xcode-version 27B52 --platform-family iOS --deployment-target 18.0 --bundle-identifier com.samrgray.ligature --output /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app --target-triple arm64-apple-ios18.0-simulator --binary-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Ligature --dependency-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature_dependency_info.dat --stringsdata-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.SwiftFileList --metadata-file-list /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Objects-normal/arm64/Ligature.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --no-app-shortcuts-localization
+2026-12-06 15:29:07.804 appintentsmetadataprocessor[9780:31333] Starting App Intents metadata extraction
+2026-12-06 15:29:07.820 appintentsmetadataprocessor[9780:31333] warning: Metadata extraction skipped, no AppIntents.framework dependency found
+
+AppIntentsSSUTraining (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Info.plist --temp-dir-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/ssu --bundle-id com.samrgray.ligature --product-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app --extracted-metadata-path /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Metadata.appintents --metadata-file-list /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/Ligature.build/Debug-iphonesimulator/Ligature.build/Ligature.DependencyMetadataFileList --source-file /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app/Info.plist --archive-ssu-assets
+2026-12-06 15:29:07.861 appintentsnltrainingprocessor[9781:31338] Parsing options for appintentsnltrainingprocessor
+2026-12-06 15:29:07.862 appintentsnltrainingprocessor[9781:31338] Starting AppIntents SSU YAML Generation
+2026-12-06 15:29:07.865 appintentsnltrainingprocessor[9781:31338] No AppShortcuts found - Skipping.
+
+RegisterExecutionPolicyException /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-RegisterExecutionPolicyException /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+Validate /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    builtin-validationUtility /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app -shallow-bundle -infoplist-subpath Info.plist
+
+Touch /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app (in target 'Ligature' from project 'Ligature')
+    cd /Users/runner/work/ligatures/ligatures/ios
+    /usr/bin/touch -c /Users/runner/work/ligatures/ligatures/ios/build/Build/Products/Debug-iphonesimulator/Ligature.app
+
+PruneExplicitPrecompiledModules /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /Users/runner/work/ligatures/ligatures/ios/build/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /Users/runner/work/ligatures/ligatures/ios/build/SDKExplicitPrecompiledModules
+
+** BUILD SUCCEEDED **
+
