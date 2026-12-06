@@ -322,6 +322,8 @@ struct ContactsTable: View {
 
     private func startColumnDrag(_ id: String, _ cols: [(def: TableColumnDef, width: CGFloat)]) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        // The held heading owns the finger: stop the table panning under it (edges still auto-scroll).
+        scrollBox.view?.panGestureRecognizer.isEnabled = false
         withAnimation(.snappy(duration: 0.18)) {
             colDrag = ColumnDrag(id: id, order: cols.map(\.def.id), startLeft: left(id, cols), startScroll: scrollNow)
         }
@@ -372,6 +374,7 @@ struct ContactsTable: View {
     }
 
     private func endColumnDrag() {
+        scrollBox.view?.panGestureRecognizer.isEnabled = true
         guard let d = colDrag else { return }
         let changed = d.order != columns.map(\.def.id)
         withAnimation(.snappy(duration: 0.2)) { colDrag = nil }
