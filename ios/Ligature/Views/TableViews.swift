@@ -427,30 +427,33 @@ struct ContactsTable: View {
                 .zIndex(1)
             ForEach(Array(cols.enumerated()), id: \.element.def.id) { i, col in
                 let held = colDrag?.id == col.def.id
-                Button { setSort(col.def.id) } label: {
-                    HStack(spacing: 3) {
-                        Text(col.def.label).lineLimit(1)
-                        // Checkbox columns: how many of the people shown are ticked.
-                        if case let .field(f) = col.def.kind, f.type == "checkbox" {
-                            Text("\(items.filter { $0.fields[f.id] == "1" }.count)")
-                                .font(.app(.caption2, .semibold))
-                                .monospacedDigit()
-                                .padding(.horizontal, 5)
-                                .background(Capsule().fill(Theme.paper))
-                                .padding(.leading, 2)
-                        }
-                        if sort.id == col.def.id {
-                            Image(systemName: sort.dir == "desc" ? "chevron.down" : "chevron.up").font(.app(.caption2, .bold))
-                        }
-                        Spacer(minLength: 0)
+                // A plain tap, not a Button: a Button keeps the touch, so the hold below never fired.
+                HStack(spacing: 3) {
+                    Text(col.def.label).lineLimit(1)
+                    // Checkbox columns: how many of the people shown are ticked.
+                    if case let .field(f) = col.def.kind, f.type == "checkbox" {
+                        Text("\(items.filter { $0.fields[f.id] == "1" }.count)")
+                            .font(.app(.caption2, .semibold))
+                            .monospacedDigit()
+                            .padding(.horizontal, 5)
+                            .background(Capsule().fill(Theme.paper))
+                            .padding(.leading, 2)
                     }
-                    .font(.app(.caption, .semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
-                    .frame(width: width(i, col.width), height: 30, alignment: .leading)
-                    .background(held ? Theme.selected : Theme.card)
+                    if sort.id == col.def.id {
+                        Image(systemName: sort.dir == "desc" ? "chevron.down" : "chevron.up").font(.app(.caption2, .bold))
+                    }
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
+                .font(.app(.caption, .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .frame(width: width(i, col.width), height: 30, alignment: .leading)
+                .background(held ? Theme.selected : Theme.card)
+                .contentShape(Rectangle())
+                .onTapGesture { setSort(col.def.id) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(col.def.label)
+                .accessibilityAddTraits(.isButton)
                 // Press and hold a heading, then drag it sideways to move the column. Name stays first.
                 .gesture(HoldToDrag(
                     enabled: col.def.id != "name" && !selecting,

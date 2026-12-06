@@ -167,6 +167,29 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Favorite coffee"].waitForExistence(timeout: 3), "the column isn’t in the table")
     }
 
+    func testDragColumnHeading() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-nopins"]
+        app.launch()
+        XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 5))
+        app.navigationBars.buttons["Layout"].tap()
+        app.buttons["Table"].tap()
+        let company = app.buttons["Company"]
+        let email = app.buttons["Email"].firstMatch
+        XCTAssertTrue(company.waitForExistence(timeout: 3), "the table didn’t show")
+        XCTAssertTrue(email.exists, "no Email column")
+        XCTAssertLessThan(company.frame.minX, email.frame.minX)
+        sleep(1)
+        // Hold Company, then drag it past Email.
+        let from = company.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let to = email.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: email.frame.width * 0.4, dy: 0))
+        from.press(forDuration: 0.8, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
+        sleep(1)
+        shot("ui-column-dragged")
+        XCTAssertGreaterThan(app.buttons["Company"].frame.minX, app.buttons["Email"].firstMatch.frame.minX,
+                             "dragging the Company heading didn’t move it past Email")
+    }
+
     func testTogetherRowOpensBoth() {
         app.terminate()
         app.launchArguments = ["-demo", "-nopins"]
