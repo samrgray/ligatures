@@ -1409,6 +1409,7 @@ function syncChecks() {
         ? `${head}<button type="button" class="btn" data-action="restore-selected">Restore</button>
            <button type="button" class="btn danger" data-action="forget-selected">Delete Forever…</button>`
         : `${head}<button type="button" class="btn" id="lists-sel-btn" data-action="lists-selected" aria-haspopup="menu">Lists${ICON.down}</button>
+           <button type="button" class="btn" data-action="export-selected">Export…</button>
            <button type="button" class="btn" data-action="archive-selected">Archive</button>
            <button type="button" class="btn danger" data-action="delete-selected">Delete…</button>`;
   }
@@ -5483,6 +5484,13 @@ document.addEventListener('click', async (e) => {
       return toggleCollapsed(t.dataset.account, t.dataset.id);
     case 'lp-new':
       return showPickerNewList();
+    case 'export-selected': {
+      // In the table’s order; anyone ticked but filtered out comes after.
+      const shown = visibleContacts().filter((c) => S.selected.has(c.id));
+      const rest = S.contacts.filter((c) => S.selected.has(c.id) && !shown.includes(c));
+      const { openExport } = await import('./export.js');
+      return openExport([...shown, ...rest], { toast });
+    }
     case 'archive-selected':
       return archiveAction('archive', [...S.selected]);
     case 'restore-selected':

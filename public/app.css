@@ -1296,3 +1296,12 @@ dialog.settings-dlg { width: min(760px, calc(100vw - 32px)); height: min(600px, 
 /* Just the icon here, and it doesn’t push its row apart. */
 .sidebar-row .theme-btn, .sync-line .theme-btn { margin-top: -5px; margin-bottom: -5px; border: 0; background: none; width: 26px; height: 26px; flex: none; }
 .sync-line .sync-now + .theme-btn { margin-left: 4px; }
+
+/* Export */
+dialog.export-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; }
+.export-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.export-opts fieldset { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.export-opts legend { margin-bottom: 8px; padding: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary); }
+.export-header { margin-top: 4px; }
+.export-preview { width: 100%; min-height: 160px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; white-space: pre; }
+@media (max-width: 520px) { .export-opts { grid-template-columns: 1fr; } }
