@@ -30,7 +30,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.screenshots
     # Xcode 27 (iOS 27 SDK), which App Store Connect requires from April 2027. macos-26 stops at Xcode 26.
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest Xcode
