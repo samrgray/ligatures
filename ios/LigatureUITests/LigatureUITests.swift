@@ -242,9 +242,8 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(city.waitForExistence(timeout: 3), "no address fields in the editor")
         shot("ui-edit-address")
         city.tap()
-        city.typeText(" Hill")
-        // Put the keyboard away: while it’s up, the editor’s toolbar buttons don’t show to the test.
-        app.navigationBars["Edit Contact"].staticTexts.firstMatch.tap()
+        // Return puts the keyboard away: while it’s up, the editor’s toolbar buttons may not show to the test.
+        city.typeText(" Hill\n")
         sleep(1)
         let done = element("edit-done")
         if !done.waitForExistence(timeout: 10) {
