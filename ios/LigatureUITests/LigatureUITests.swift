@@ -19,13 +19,19 @@ final class LigatureUITests: XCTestCase {
         return f.width > 0 && f.height > 0 && app.frame.contains(CGPoint(x: f.midX, y: f.midY))
     }
 
+    /// By identifier, whatever type it reports (toolbar buttons can read as pop-up buttons on newer iOS).
+    private func element(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
     /// A menu’s item: a menu item on newer iOS, a button on older.
     private func tapMenuItem(_ label: String) {
         let item = app.menuItems[label].firstMatch
+        if !item.exists { sleep(1) }
         let button = app.buttons.matching(NSPredicate(format: "label == %@", label))
         if item.waitForExistence(timeout: 3) { item.tap(); return }
         if button.count > 0 { button.element(boundBy: button.count - 1).tap(); return }
-        print("NO MENU ITEM \(label):\n" + app.debugDescription.split(separator: "\n").suffix(80).joined(separator: "\n"))
+        print("NO MENU ITEM \(label):\n" + app.debugDescription.split(separator: "\n").filter { $0.contains(label) || $0.contains("Menu") || $0.contains("Window") }.joined(separator: "\n"))
         XCTFail("no \(label) in the menu")
     }
 
@@ -157,7 +163,8 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Quarry Bend")).firstMatch.exists, "no home address")
         sleep(2)
         shot("ui-place-map")
-        app.buttons["Address: Home"].tap()
+        // The menu opens from its label, inside the labelled element.
+        app.buttons["Address: Home"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
         // The menu’s Work: the newest “Work” on screen (the card behind may have one too).
         tapMenuItem("Work")
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Morrison")).firstMatch.waitForExistence(timeout: 3),
@@ -236,7 +243,10 @@ final class LigatureUITests: XCTestCase {
         shot("ui-edit-address")
         city.tap()
         city.typeText(" Hill")
-        let done = app.buttons["edit-done"].firstMatch
+        let done = element("edit-done")
+        if !done.waitForExistence(timeout: 10) {
+            print("NO DONE:\n" + app.debugDescription.split(separator: "\n").filter { $0.contains("Done") || $0.contains("NavigationBar") || $0.contains("Button") && $0.contains("{{") && !$0.contains("label: '") }.prefix(40).joined(separator: "\n"))
+        }
         XCTAssertTrue(done.waitForExistence(timeout: 10), "no Done in the editor")
         done.tap()
         sleep(1)
@@ -319,7 +329,10 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(visible(), "couldn’t scroll to the field’s column")
         if visible() {
             cell.tap()
-            let done = app.buttons["date-done"].firstMatch
+            let done = element("date-done")
+            if !done.waitForExistence(timeout: 10) {
+                print("NO DONE:\n" + app.debugDescription.split(separator: "\n").filter { $0.contains("Done") || $0.contains("NavigationBar") || $0.contains("Button") && $0.contains("{{") && !$0.contains("label: '") }.prefix(40).joined(separator: "\n"))
+            }
             XCTAssertTrue(done.waitForExistence(timeout: 3), "the date cell didn’t open a picker")
             done.tap()
             sleep(1)
