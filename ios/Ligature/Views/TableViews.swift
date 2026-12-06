@@ -633,10 +633,13 @@ struct ContactsTable: View {
                 }
             } label: {
                 if f.type == "checkbox" {
-                    TriMark(value: c.fields[f.id] ?? "")
-                        .padding(.horizontal, 10)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                    // A clear fill, so a blank cell still takes the tap.
+                    ZStack(alignment: .leading) {
+                        Color.clear
+                        TriMark(value: c.fields[f.id] ?? "").padding(.horizontal, 10)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
                 } else {
                     textCell(def.value(c), numeric: def.numeric)
                 }
