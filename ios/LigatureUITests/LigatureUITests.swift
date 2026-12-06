@@ -164,7 +164,7 @@ final class LigatureUITests: XCTestCase {
         sleep(2)
         shot("ui-place-map")
         // The menu opens from its label, inside the labelled element.
-        app.buttons["Address: Home"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
+        app.buttons["Address: Home"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).press(forDuration: 0.6)
         // The menu’s Work: the newest “Work” on screen (the card behind may have one too).
         tapMenuItem("Work")
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Morrison")).firstMatch.waitForExistence(timeout: 3),
@@ -243,6 +243,9 @@ final class LigatureUITests: XCTestCase {
         shot("ui-edit-address")
         city.tap()
         city.typeText(" Hill")
+        // Put the keyboard away: while it’s up, the editor’s toolbar buttons don’t show to the test.
+        app.navigationBars["Edit Contact"].staticTexts.firstMatch.tap()
+        sleep(1)
         let done = element("edit-done")
         if !done.waitForExistence(timeout: 10) {
             print("NO DONE:\n" + app.debugDescription.split(separator: "\n").filter { $0.contains("Done") || $0.contains("NavigationBar") || $0.contains("Button") && $0.contains("{{") && !$0.contains("label: '") }.prefix(40).joined(separator: "\n"))
