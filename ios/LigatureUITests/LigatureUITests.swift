@@ -169,14 +169,12 @@ final class LigatureUITests: XCTestCase {
 
     func testDragColumnHeading() {
         app.terminate()
-        app.launchArguments = ["-demo", "-nopins"]
+        // Straight into the table: the Layout menu reads as a pop-up button, not a button, on newer iOS.
+        app.launchArguments = ["-demo", "-nopins", "-screen", "table"]
         app.launch()
-        XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 5))
-        app.navigationBars.buttons["Layout"].tap()
-        app.buttons["Table"].tap()
         let company = app.buttons["Company"]
         let email = app.buttons["Email"].firstMatch
-        XCTAssertTrue(company.waitForExistence(timeout: 3), "the table didn’t show")
+        XCTAssertTrue(company.waitForExistence(timeout: 8), "the table didn’t show")
         XCTAssertTrue(email.exists, "no Email column")
         XCTAssertLessThan(company.frame.minX, email.frame.minX)
         sleep(1)
