@@ -21,6 +21,10 @@ enum Theme {
     /// The warm accent: the app mark, drafts, small highlights.
     static let brand = dynamic(0xE2722F, 0xF08A4B)
     static let ink = dynamic(0x404040, 0xF1ECE5)
+    /// Yes / no / maybe fields: green, red and yellow, as on the web.
+    static let yes = dynamic(0x2F7D55, 0x4FC58A)
+    static let no = dynamic(0xC4314B, 0xFF6B81)
+    static let maybe = dynamic(0xA87C00, 0xF2C94C)
     static let shadow = Color(UIColor { t in t.userInterfaceStyle == .dark ? UIColor(red: 60 / 255, green: 40 / 255, blue: 20 / 255, alpha: 1) : .black })
 
     /// A tile of fine noise, made once.
@@ -153,5 +157,39 @@ extension Font {
     /// The chosen font at a fixed size, for text that has to fit a shape (initials, badges, the index).
     static func app(size: CGFloat, weight: Font.Weight = .regular) -> Font {
         .custom(AppFont.name(weight), fixedSize: size)
+    }
+}
+
+/// Yes / no / maybe fields (their type is still “checkbox”): “1” yes, “0” no, “?” maybe, “” not set.
+enum Tri {
+    /// Tapping goes yes → no → maybe → not set → yes.
+    static func next(_ v: String) -> String { ["": "1", "1": "0", "0": "?", "?": ""][v] ?? "1" }
+    static func label(_ v: String) -> String { ["1": "Yes", "0": "No", "?": "Maybe"][v] ?? "" }
+}
+
+/// A green ✓, red ✕ or yellow ?, on a tint of its color; nothing when not set.
+struct TriMark: View {
+    let value: String
+    var size: CGFloat = 22
+
+    var body: some View {
+        if let style {
+            let (symbol, color) = style
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.5, weight: .bold))
+                .foregroundStyle(color)
+                .frame(width: size, height: size)
+                .background(Circle().fill(color.mix(with: Theme.card, by: 0.84)))
+                .accessibilityLabel(Tri.label(value))
+        }
+    }
+
+    private var style: (String, Color)? {
+        switch value {
+        case "1": ("checkmark", Theme.yes)
+        case "0": ("xmark", Theme.no)
+        case "?": ("questionmark", Theme.maybe)
+        default: nil
+        }
     }
 }

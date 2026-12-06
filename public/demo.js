@@ -174,7 +174,7 @@ function search(c) {
     const f = fieldDef(id);
     if (!f) return '';
     if (f.listId && !card.groups.includes(f.listId)) return '';
-    return f.type === 'checkbox' ? (v === '1' ? f.label : '') : v;
+    return f.type === 'checkbox' ? (v === '1' ? f.label : '') : v; // only a yes is searchable
   });
   return [
     card.givenName, card.familyName, card.displayName, card.organization, card.title,

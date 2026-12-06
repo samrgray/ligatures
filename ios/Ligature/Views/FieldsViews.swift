@@ -10,7 +10,7 @@ enum FieldType: String, CaseIterable, Identifiable {
         case .longtext: "Long text"
         case .date: "Date"
         case .url: "Link"
-        case .checkbox: "Checkbox"
+        case .checkbox: "Yes / No / Maybe"
         }
     }
 }

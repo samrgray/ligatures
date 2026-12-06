@@ -138,10 +138,13 @@ struct ContactsTable: View {
             let w: CGFloat = f.type == "checkbox" ? 100 : f.type == "date" ? 130 : f.type == "longtext" ? 260 : 180
             cols.append(TableColumnDef(id: "f:\(f.id)", label: f.label, width: w, kind: .field(f), numeric: f.type == "date", value: { c in
                 let v = c.fields[f.id] ?? ""
-                if f.type == "checkbox" { return v == "1" ? "✓" : "" }
+                if f.type == "checkbox" { return Tri.label(v) }
                 if f.type == "date" { return Self.shortDay(v) }
                 return oneLine(v)
-            }, sortKey: { $0.fields[f.id] ?? "" }))
+            }, sortKey: f.type == "checkbox"
+                // Yes, then maybe, then no, then not set.
+                ? { ["1": "0", "?": "1", "0": "2"][$0.fields[f.id] ?? ""] ?? "3" }
+                : { $0.fields[f.id] ?? "" }))
         }
         return cols
     }
@@ -612,8 +615,8 @@ struct ContactsTable: View {
                 commit()
                 switch f.type {
                 case "checkbox":
-                    let on = c.fields[f.id] == "1"
-                    Task { await store.saveField(c.id, fieldId: f.id, value: on ? "" : "1") }
+                    let next = Tri.next(c.fields[f.id] ?? "")
+                    Task { await store.saveField(c.id, fieldId: f.id, value: next) }
                 case "date":
                     pickedDate = FieldEditor.day.date(from: c.fields[f.id] ?? "") ?? Date()
                     picking = ref
@@ -623,7 +626,14 @@ struct ContactsTable: View {
                     DispatchQueue.main.async { focused = true }
                 }
             } label: {
-                textCell(def.value(c), numeric: def.numeric)
+                if f.type == "checkbox" {
+                    TriMark(value: c.fields[f.id] ?? "")
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                } else {
+                    textCell(def.value(c), numeric: def.numeric)
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(f.label): \(def.value(c).isEmpty ? "empty" : def.value(c))")

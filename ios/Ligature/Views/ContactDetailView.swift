@@ -610,7 +610,7 @@ struct ContactDetailView: View {
     private func pastValue(_ f: FieldDef) -> String {
         let v = stored(f)
         switch f.type {
-        case "checkbox": return "Yes"
+        case "checkbox": return Tri.label(v)
         case "date": return FieldEditor.day.date(from: v)?.formatted(date: .abbreviated, time: .omitted) ?? v
         default: return v
         }
@@ -741,10 +741,28 @@ struct FieldEditor: View {
             }
             switch field.type {
             case "checkbox":
-                Toggle(isOn: Binding(get: { text == "1" }, set: { text = $0 ? "1" : ""; save() })) {
-                    Text(field.label)
+                // Yes / no / maybe: tap to go to the next.
+                Button {
+                    text = Tri.next(text)
+                    save()
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(field.label).foregroundStyle(Theme.ink)
+                        Spacer()
+                        if text.isEmpty {
+                            Text("Not set").foregroundStyle(.secondary)
+                        } else {
+                            Text(Tri.label(text)).foregroundStyle(.secondary)
+                            TriMark(value: text)
+                        }
+                    }
+                    .frame(minHeight: 30)
+                    .contentShape(Rectangle())
                 }
-                .toggleStyle(SoftToggleStyle())
+                .buttonStyle(.plain)
+                .sensoryFeedback(.selection, trigger: text)
+                .accessibilityValue(text.isEmpty ? "Not set" : Tri.label(text))
+                .accessibilityHint("Changes to the next of Yes, No, Maybe and Not set")
             case "date": dateEditor
             case "longtext":
                 TextField("Add", text: $text, axis: .vertical)

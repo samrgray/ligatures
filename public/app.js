@@ -1001,10 +1001,11 @@ function columnDefs(all = false) {
       w: f.type === 'checkbox' ? 100 : f.type === 'date' ? 130 : f.type === 'longtext' ? 260 : 180,
       text: (c) => {
         const v = c.fields?.[f.id] ?? '';
-        if (f.type === 'checkbox') return v === '1' ? '✓' : '';
+        if (f.type === 'checkbox') return triLabel(v);
         return f.type === 'date' ? shortDay(v) : oneLine(v);
       },
-      sort: (c) => c.fields?.[f.id] ?? '',
+      // Yes, then maybe, then no, then not set.
+      sort: f.type === 'checkbox' ? (c) => ({ 1: '0', '?': '1', 0: '2' })[c.fields?.[f.id] ?? ''] ?? '3' : (c) => c.fields?.[f.id] ?? '',
       href:
         f.type === 'url'
           ? (c) => {
@@ -1281,7 +1282,7 @@ function renderGrid() {
   const ind = (id) => (S.sort.id === id ? (S.sort.dir === 'asc' ? ICON.up : ICON.down) : '');
   // Checkbox columns: how many of the people shown are ticked.
   const ticked = (c) =>
-    c.field?.type === 'checkbox' ? `<span class="th-count" title="Ticked">${items.filter((x) => x.fields?.[c.field.id] === '1').length}</span>` : '';
+    c.field?.type === 'checkbox' ? `<span class="th-count" title="Yes">${items.filter((x) => x.fields?.[c.field.id] === '1').length}</span>` : '';
   const head = `<thead><tr>
       <th class="c-check" scope="col"><input type="checkbox" id="check-all" aria-label="Select everyone shown"></th>
       ${cols
@@ -1348,6 +1349,7 @@ function gridRow(c, j, members, cols) {
         const badges = contactLists(c.accountId, c.groups).map((g) => listBadge(c.accountId, g)).join('');
         return `<td class="editable lists-cell" data-lists="${h(c.id)}"${title}><span class="list-badges">${badges}</span></td>`;
       }
+      if (col.field?.type === 'checkbox') return `<td class="editable tri-cell" data-edit="${h(col.field.id)}">${triMark(c.fields?.[col.field.id] ?? '')}</td>`;
       if (col.field) return `<td class="editable${col.nums ? ' nums' : ''}" data-edit="${h(col.field.id)}"${title}>${inner}</td>`;
       return `<td class="${col.nums ? 'nums' : ''}"${title}>${inner}</td>`;
     })
@@ -2918,6 +2920,17 @@ function mapsUrl(point, written) {
   return `https://maps.apple.com/?q=${encodeURIComponent(query)}&ll=${point.lat},${point.lng}`;
 }
 
+// ---- yes / no / maybe fields (type “checkbox”): “1” yes, “0” no, “?” maybe, empty for not set.
+const TRI = { 1: ['yes', 'Yes', '✓'], 0: ['no', 'No', '✕'], '?': ['maybe', 'Maybe', '?'] };
+/** Tapping goes yes → no → maybe → not set → yes. */
+const nextTri = (v) => ({ '': '1', 1: '0', 0: '?', '?': '' })[v ?? ''] ?? '1';
+const triLabel = (v) => TRI[v]?.[1] ?? '';
+/** A green ✓, red ✕ or yellow ?. */
+function triMark(v) {
+  const t = TRI[v];
+  return t ? `<span class="tri tri-${t[0]}" role="img" aria-label="${t[1]}">${t[2]}</span>` : '';
+}
+
 function renderDetailSoon() {
   clearTimeout(detailTimer);
   detailTimer = setTimeout(() => {
@@ -2925,10 +2938,13 @@ function renderDetailSoon() {
   }, 50);
 }
 
+/** The detail panel’s yes / no / maybe button: the mark and its word. */
+const triTriple = (v) => (TRI[v] ? `${triMark(v)}<span>${triLabel(v)}</span>` : '<span class="muted">Not set</span>');
+
 function ownFieldInput(f, value) {
   const id = `own-${f.id}`;
   if (f.type === 'checkbox') {
-    return `<input type="checkbox" id="${id}" class="own-input own-check" data-field="${h(f.id)}"${value === '1' ? ' checked' : ''}>`;
+    return `<button type="button" id="${id}" class="own-tri" data-field="${h(f.id)}" value="${h(value)}" title="Click to change">${triTriple(value)}</button>`;
   }
   const common = `id="${id}" class="own-input" data-field="${h(f.id)}" autocomplete="off"`;
   if (f.type === 'longtext') return `<textarea ${common} rows="1" placeholder="Add">${h(value)}</textarea>`;
@@ -3087,7 +3103,7 @@ function ownFieldRow(f) {
 }
 
 function pastValue(f, v) {
-  if (f.type === 'checkbox') return 'Yes';
+  if (f.type === 'checkbox') return triMark(v) + ' ' + triLabel(v);
   if (f.type === 'date') return h(shortDay(v));
   if (f.type === 'url') return `<a href="${h(/^https?:\/\//i.test(v) ? v : `https://${v}`)}" target="_blank" rel="noopener noreferrer">${h(v)}</a>`;
   return h(v);
@@ -4251,7 +4267,7 @@ const FIELD_TYPES = [
   ['longtext', 'Long text'],
   ['date', 'Date'],
   ['url', 'Link'],
-  ['checkbox', 'Checkbox'],
+  ['checkbox', 'Yes / No / Maybe'],
 ];
 
 function fieldTypeSelect(value, attrs) {
@@ -5062,12 +5078,12 @@ function gridClick(e) {
   }
   const editable = t.closest('td[data-edit]');
   if (editable && fieldById(editable.dataset.edit)?.type === 'checkbox' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
-    // A checkbox column toggles in place.
+    // A yes / no / maybe column changes in place: yes → no → maybe → not set.
     const row = S.contacts.find((c) => c.id === id);
     if (!row) return true;
     const fieldId = editable.dataset.edit;
     const original = row.fields?.[fieldId] ?? '';
-    const value = original === '1' ? '' : '1';
+    const value = nextTri(original);
     row.fields = { ...(row.fields || {}) };
     if (value) row.fields[fieldId] = value;
     else delete row.fields[fieldId];
@@ -5284,6 +5300,14 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('#compose-dlg')) {
     const t = e.target.closest('[data-action], [data-seg]');
     if (t && (await composerClick(t))) e.preventDefault();
+    return;
+  }
+  const tri = e.target.closest('button.own-tri');
+  if (tri) {
+    tri.value = nextTri(tri.value);
+    tri.innerHTML = triTriple(tri.value);
+    queueFieldSave(tri, true);
+    setTimeout(renderDetailSoon, 300); // the Signal button follows On Signal
     return;
   }
   if (e.target.closest('#columns-dlg') && columnsClick(e)) return;

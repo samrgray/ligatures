@@ -20,6 +20,7 @@
   --mark: #a8a8a8;
   --ok: #2f7d55;
   --warn: #b4530f;
+  --maybe: #a87c00;
   --danger: #c4314b;
   --button-border: #dedede;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 18px 50px rgb(0 0 0 / 0.12);
@@ -61,6 +62,7 @@
     --mark: #6d645b;
     --ok: #4fc58a;
     --warn: #ff9f43;
+    --maybe: #f2c94c;
     --danger: #ff6b81;
     --button-border: #3d3832;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 18px 50px rgb(0 0 0 / 0.5);
@@ -99,6 +101,7 @@
   --mark: #6d645b;
   --ok: #4fc58a;
   --warn: #ff9f43;
+  --maybe: #f2c94c;
   --danger: #ff6b81;
   --button-border: #3d3832;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 18px 50px rgb(0 0 0 / 0.5);
@@ -996,7 +999,14 @@ dialog.rem-dlg { width: min(440px, calc(100vw - 32px)); }
 .map-pin { z-index: 4; }
 .show-names .face.grouped .face-name { display: none; }
 .face:hover .face-name, .show-names .face.grouped:hover .face-name { display: block; }
-.own-input.own-check { width: 16px; height: 16px; min-height: 0; margin: 8px 0 0; padding: 0; }
+/* Yes / no / maybe: a green ✓, red ✕ or yellow ?. */
+.tri { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 10px; font-size: 12px; font-weight: 700; line-height: 1; }
+.tri-yes { background: color-mix(in srgb, var(--ok) 16%, var(--bg)); color: var(--ok); }
+.tri-no { background: color-mix(in srgb, var(--danger) 14%, var(--bg)); color: var(--danger); }
+.tri-maybe { background: color-mix(in srgb, var(--maybe) 22%, var(--bg)); color: var(--maybe); }
+.grid td.tri-cell { cursor: pointer; user-select: none; }
+.own-tri { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 10px 0 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; user-select: none; }
+.own-tri:hover { border-color: var(--secondary); }
 
 details.past > summary { cursor: pointer; list-style: none; }
 details.past > summary::-webkit-details-marker { display: none; }
