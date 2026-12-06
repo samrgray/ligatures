@@ -120,7 +120,7 @@ struct ContactEditView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if saving { ProgressView() } else { Button("Done") { Task { await save() } }.bold() }
+                    if saving { ProgressView() } else { Button("Done") { Task { await save() } }.bold().accessibilityIdentifier("edit-done") }
                 }
             }
             .disabled(saving)

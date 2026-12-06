@@ -12,6 +12,13 @@ final class LigatureUITests: XCTestCase {
         app.launch()
     }
 
+    /// On screen, not just in the hierarchy (off-screen elements can report odd frames).
+    private func onScreen(_ e: XCUIElement) -> Bool {
+        guard e.exists else { return false }
+        let f = e.frame
+        return f.width > 0 && f.height > 0 && app.frame.contains(CGPoint(x: f.midX, y: f.midY))
+    }
+
     private func shot(_ name: String) {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: shots.appendingPathComponent("\(name).png"))
     }
@@ -98,10 +105,11 @@ final class LigatureUITests: XCTestCase {
         row.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 40, dy: 0)).press(forDuration: 0.8)
         sleep(1)
         XCTAssertTrue(app.staticTexts["1 Selected"].waitForExistence(timeout: 3), "holding the photo didn’t start selecting")
-        app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Ashby")).firstMatch.tap()
+        // Only the tick selects; the row itself still opens the card.
+        app.buttons["Select Will Ashby"].firstMatch.tap()
         sleep(1)
         shot("ui-select")
-        XCTAssertTrue(app.staticTexts["2 Selected"].waitForExistence(timeout: 3), "Select mode didn’t tick the row")
+        XCTAssertTrue(app.staticTexts["2 Selected"].waitForExistence(timeout: 3), "tapping a tick didn’t tick the row")
         XCTAssertFalse(app.buttons["Edit"].exists, "Select mode opened the contact instead")
     }
 
@@ -114,14 +122,17 @@ final class LigatureUITests: XCTestCase {
         photo.press(forDuration: 0.8)
         sleep(1)
         XCTAssertTrue(app.staticTexts["1 Selected"].waitForExistence(timeout: 3), "holding the photo didn’t start selecting")
-        app.buttons["Will Ashby"].firstMatch.tap()
+        app.buttons["Select Will Ashby"].firstMatch.tap()
         sleep(1)
         shot("ui-table-select")
-        XCTAssertTrue(app.staticTexts["2 Selected"].waitForExistence(timeout: 3), "tapping a row didn’t tick it")
+        XCTAssertTrue(app.staticTexts["2 Selected"].waitForExistence(timeout: 3), "tapping a tick didn’t tick the row")
         XCTAssertFalse(app.buttons["Edit"].exists, "Select mode opened the contact instead")
     }
 
     func testTappingTheHeaderMapOpensTheFullMap() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-nopins"]
+        app.launch()
         let row = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Ava Chen")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
@@ -137,8 +148,10 @@ final class LigatureUITests: XCTestCase {
         sleep(2)
         shot("ui-place-map")
         app.buttons["Address: Home"].tap()
-        // The menu’s Work, not the pinned Work list tab behind the map.
-        app.collectionViews.buttons["Work"].firstMatch.tap()
+        // The menu’s Work: the newest “Work” on screen (the card behind may have one too).
+        let work = app.buttons.matching(NSPredicate(format: "label == %@", "Work"))
+        XCTAssertTrue(work.firstMatch.waitForExistence(timeout: 3), "no Work in the address menu")
+        work.element(boundBy: work.count - 1).tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Morrison")).firstMatch.waitForExistence(timeout: 3),
                       "switching to Work didn’t show the work address")
         app.buttons["Close"].tap()
@@ -151,8 +164,9 @@ final class LigatureUITests: XCTestCase {
         app.buttons["Table"].tap()
         // The “+” after the last column opens Columns, where a new field becomes a column in one go.
         let plus = app.buttons["Add a Column"]
-        for _ in 0..<5 where !plus.isHittable { app.swipeLeft() }
-        XCTAssertTrue(plus.waitForExistence(timeout: 3), "no + after the last column")
+        XCTAssertTrue(plus.waitForExistence(timeout: 5), "no + after the last column")
+        for _ in 0..<6 where !onScreen(plus) { app.swipeLeft(); sleep(1) }
+        XCTAssertTrue(onScreen(plus), "couldn’t scroll to the + after the last column")
         plus.tap()
         XCTAssertTrue(app.buttons["New Field"].waitForExistence(timeout: 3), "no New Field in Columns")
         app.buttons["New Field"].tap()
@@ -192,8 +206,9 @@ final class LigatureUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-demo", "-nopins"]
         app.launch()
-        let row = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Rosa Alvarez & Zoe Abernathy")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "no row for the couple")
+        // Each has their own row, next to each other; Rosa’s opens a card that switches to Zoe.
+        let row = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Rosa Alvarez")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "no row for Rosa")
         row.tap()
         let zoe = app.buttons["Zoe"]
         XCTAssertTrue(zoe.waitForExistence(timeout: 3), "no switcher between the two")
@@ -213,7 +228,7 @@ final class LigatureUITests: XCTestCase {
         shot("ui-edit-address")
         city.tap()
         city.typeText(" Hill")
-        app.buttons["Done"].firstMatch.tap()
+        app.buttons["edit-done"].firstMatch.tap()
         sleep(1)
         shot("ui-after-address")
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Hill")).firstMatch.waitForExistence(timeout: 3),
@@ -222,7 +237,7 @@ final class LigatureUITests: XCTestCase {
 
     func testMapShowsPeople() {
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 5))
-        app.navigationBars.buttons["Layout"].tap()
+        app.buttons["Layout"].tap()
         app.buttons["Map"].tap()
         let status = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "on the map")).firstMatch
         XCTAssertTrue(status.waitForExistence(timeout: 5), "map didn’t show")
@@ -242,7 +257,7 @@ final class LigatureUITests: XCTestCase {
         sleep(2)
         shot("ui-map-pin")
         app.buttons["map-type-work"].tap()
-        app.navigationBars.buttons["Layout"].tap()
+        app.buttons["Layout"].tap()
         app.buttons["List"].tap()
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 3), "list didn’t come back")
     }
@@ -265,7 +280,11 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(restore.waitForExistence(timeout: 3), "archived card has no Restore")
         restore.tap()
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 3), "restored card isn’t editable")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let back = app.navigationBars.buttons.element(boundBy: 0)
+        if back.exists, back.isHittable { back.tap() } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        }
         XCTAssertTrue(app.staticTexts["No Archived Contacts"].waitForExistence(timeout: 3), "restore didn’t empty the archive")
     }
 
@@ -274,7 +293,7 @@ final class LigatureUITests: XCTestCase {
         app.launchArguments = ["-demo", "-nopins"]
         app.launch()
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 5))
-        app.navigationBars.buttons["Layout"].tap()
+        app.buttons["Layout"].tap()
         app.buttons["Table"].tap()
         let header = app.buttons["Company"]
         XCTAssertTrue(header.waitForExistence(timeout: 3), "the table didn’t show")
