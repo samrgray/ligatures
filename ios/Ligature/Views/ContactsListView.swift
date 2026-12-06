@@ -105,6 +105,7 @@ struct ContactsListView: View {
     @State private var selection = Set<String>()
     @State private var compose: ComposeTarget?
     @State private var bulkLists: ComposeTarget?
+    @State private var exporting: ComposeTarget?
     @State private var tabDrag: TabDragState?
     @State private var chipFrames: [ListFilter: CGRect] = [:]
     @State private var stripPosition = ScrollPosition()
@@ -341,6 +342,9 @@ struct ContactsListView: View {
                         }
                         .disabled(selection.isEmpty)
                         Spacer()
+                        Button("Export") { exporting = ComposeTarget(ids: selectedIDs) }
+                            .disabled(selection.isEmpty)
+                        Spacer()
                         Button(selection.isEmpty ? "Message" : "Message \(selectedIDs.count)") { compose = ComposeTarget(ids: selectedIDs) }
                             .bold()
                             .disabled(selection.isEmpty)
@@ -455,6 +459,9 @@ struct ContactsListView: View {
         .sheet(isPresented: $showFields) { FieldsView() }
         .sheet(item: $compose) { t in
             ComposerView(ids: t.ids) { endSelecting() }
+        }
+        .sheet(item: $exporting) { t in
+            ExportView(people: t.ids.compactMap { id in store.contacts.first { $0.id == id } })
         }
         .sheet(item: $bulkLists) { t in
             let account = store.contacts.first { t.ids.contains($0.id) }?.accountId ?? ""
