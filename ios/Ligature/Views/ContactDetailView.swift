@@ -24,6 +24,7 @@ struct ContactDetailView: View {
     /// The photo zooms out of its place on the card when you open it, and back when you close it with the button.
     @Namespace private var photoZoom
     @State private var editingRelationship: RelationshipEditTarget?
+    @State private var editingReminder: ReminderEditTarget?
 
     private var row: ContactRow? { store.row(id) }
     private var archived: ContactDetail.Archived? { detail?.archived }
@@ -60,6 +61,7 @@ struct ContactDetailView: View {
                     } else {
                         if let row { listsSection(row) }
                         if row != nil { RelationshipsSection(id: id, editing: $editingRelationship) }
+                        if row != nil { RemindersSection(id: id, editing: $editingReminder) }
                     }
                     yourFields
                     if !pastFields.isEmpty { pastSection }
@@ -115,6 +117,9 @@ struct ContactDetailView: View {
         }
         .sheet(item: $editingRelationship) { t in
             RelationshipEditor(me: t.me, existing: t.existing)
+        }
+        .sheet(item: $editingReminder) { t in
+            ReminderEditor(contactId: t.contactId, existing: t.existing)
         }
         .fullScreenCover(isPresented: $showPhoto) {
             PhotoViewer(url: detail?.card.photoUrl ?? row?.photoUrl ?? "")

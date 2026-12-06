@@ -3,6 +3,8 @@ import SwiftUI
 @main
 struct LigatureApp: App {
     @State private var store = Store()
+    /// Shows reminders’ notifications, and opens the contact when one is tapped.
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
         // Contact photos come back often; keep them around between launches.
@@ -17,7 +19,10 @@ struct LigatureApp: App {
             RootView()
                 .font(.app(.body))
                 .environment(store)
-                .task { await store.boot() }
+                .task {
+                    ReminderAlerts.store = store
+                    await store.boot()
+                }
         }
     }
 }
@@ -44,7 +49,13 @@ struct RootView: View {
         .preferredColorScheme(Appearance(rawValue: appearance)?.scheme)
         // Check Google when you come back after a minute away, and every five minutes while open.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await store.checkIfStale(60) } }
+            if phase == .active {
+                Task {
+                    await store.checkIfStale(60)
+                    // Reminders added on the web get their notifications here.
+                    await store.loadReminders()
+                }
+            }
         }
         .task {
             while !Task.isCancelled {

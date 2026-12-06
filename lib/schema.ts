@@ -233,6 +233,21 @@ const MIGRATIONS: string[][] = [
     `CREATE INDEX IF NOT EXISTS mentions_user ON mentions(user_id)`,
     `CREATE INDEX IF NOT EXISTS mentions_target ON mentions(target_id)`,
   ],
+  [
+    // Reminders about a contact: when (ms since epoch) and a note. The iOS app turns the open
+    // ones into notifications on the phone. done_at is set once you’ve dealt with it.
+    `CREATE TABLE IF NOT EXISTS reminders (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+      due_at INTEGER NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      done_at INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS reminders_user ON reminders(user_id, due_at)`,
+  ],
 ];
 
 let ready: Promise<void> | null = null;

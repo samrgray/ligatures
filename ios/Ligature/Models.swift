@@ -389,3 +389,15 @@ struct PhotoOriginal: Decodable {
     let image: String
     let crop: PhotoCrop?
 }
+
+/// A reminder about a contact, kept only in Ligatures. This iPhone turns the open ones into notifications.
+struct Reminder: Codable, Identifiable, Hashable {
+    let id: String
+    let contactId: String
+    /// Milliseconds since 1970.
+    var at: Double
+    var note: String
+    var done: Bool
+
+    var date: Date { Date(timeIntervalSince1970: at / 1000) }
+}

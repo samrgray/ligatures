@@ -138,6 +138,7 @@ function seed() {
       { id: 'demo-r2', a: 'demo-0', b: 'demo-5', kind: 'parent', label: '', combined: false },
     ],
     pins: [{ id: 'demo-pin', label: 'Washington Park', address: 'Washington Park, Portland, OR', lat: 45.51, lng: -122.716 }],
+    reminders: [{ id: 'demo-rem', contactId: 'demo-0', at: soon(), note: 'Ask how the move went', done: false }],
     prefs: {
       pinnedLists: ['contactGroups/starred', 'contactGroups/book', 'contactGroups/neighbors', 'contactGroups/work'].map((id) => ({ accountId: ACCOUNT, id })),
       listStyles: DEMO_STYLES.map((x) => ({ accountId: ACCOUNT, ...x })),
@@ -145,6 +146,14 @@ function seed() {
     syncedAt: Date.now(),
     n: 0,
   };
+}
+
+// Two days out at 9 AM, so the demo always has an upcoming reminder.
+function soon() {
+  const d = new Date();
+  d.setDate(d.getDate() + 2);
+  d.setHours(9, 0, 0, 0);
+  return d.getTime();
 }
 
 function address(label, street, city, region, postalCode, country = '') {
@@ -451,6 +460,25 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       return { points: mapPoints(), failed: [], pending: 0 };
     case 'POST map':
       return { points: mapPoints(), failed: [], pending: 0 };
+    case 'GET reminders':
+      return { reminders: copy(D.reminders).sort((x, y) => x.at - y.at) };
+    case 'POST reminders': {
+      if (!D.contacts.some((c) => c.id === b.contactId)) throw new DemoError(404, 'Contact not found.');
+      const r = { id: uid(), contactId: b.contactId, at: Number(b.at), note: String(b.note ?? '').trim(), done: false };
+      D.reminders.push(r);
+      return { reminder: copy(r) };
+    }
+    case 'PATCH reminders': {
+      const r = D.reminders.find((x) => x.id === id);
+      if (!r) throw new DemoError(404, 'That reminder is gone.');
+      if (b.at !== undefined) r.at = Number(b.at);
+      if (b.note !== undefined) r.note = String(b.note).trim();
+      if (b.done !== undefined) r.done = !!b.done;
+      return { reminder: copy(r) };
+    }
+    case 'DELETE reminders':
+      D.reminders = D.reminders.filter((x) => x.id !== id);
+      return { ok: true };
     case 'GET pins':
       return { pins: copy(D.pins) };
     case 'POST pins': {

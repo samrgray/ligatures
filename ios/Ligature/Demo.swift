@@ -86,6 +86,8 @@ extension Store {
             Relationship(id: "demo-r1", a: "demo-0", b: "demo-2", kind: "spouse", label: "", combined: true),
             Relationship(id: "demo-r2", a: "demo-0", b: "demo-5", kind: "parent", label: "", combined: false),
         ]
+        let inTwoDays = Calendar.current.date(byAdding: .day, value: 2, to: Calendar.current.startOfDay(for: .now))!.addingTimeInterval(9 * 3600)
+        reminders = [Reminder(id: "demo-rem", contactId: "demo-0", at: inTwoDays.timeIntervalSince1970 * 1000, note: "Ask how the move went", done: false)]
         listStyles = [
             ListStyle(accountId: "demo", id: "contactGroups/starred", color: "yellow", emoji: "⭐"),
             ListStyle(accountId: "demo", id: "contactGroups/book", color: "purple", emoji: "📚"),

@@ -11,6 +11,7 @@ const S = {
   session: null,
   contacts: [],
   relationships: [], // { id, a, b, kind, label, combined }
+  reminders: [], // { id, contactId, at, note, done }
   archived: [], // archived contacts, shown only in the Archived view
   filter: { type: 'all' }, // { type: 'all' } | { type: 'account', id } | { type: 'group', accountId, id }
   query: '',
@@ -277,6 +278,7 @@ function renderShell() {
     <dialog id="list-style-dlg" class="list-style-dlg" aria-labelledby="list-style-title"></dialog>
     <dialog id="photo-dlg" class="photo-dlg" aria-label="Photo"></dialog>
     <dialog id="rel-dlg" class="rel-dlg" aria-labelledby="rel-title"></dialog>
+    <dialog id="rem-dlg" class="rem-dlg" aria-labelledby="rem-title"></dialog>
     <dialog id="compose-dlg" class="compose-dlg" aria-labelledby="compose-title"></dialog>
     <dialog id="add-dlg" class="add-dlg" aria-labelledby="add-title"></dialog>`;
   $('#detail').inert = true;
@@ -288,6 +290,12 @@ function renderShell() {
     saveRelationship();
   });
   $('#rel-dlg').addEventListener('input', (e) => RD && relDialogInput(e.target));
+  $('#rem-dlg').addEventListener('close', () => (RM = null));
+  $('#rem-dlg').addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveReminder();
+  });
+  $('#rem-dlg').addEventListener('input', (e) => RM && remDialogInput(e.target));
   addEventListener('resize', fitDetailBar);
   // The sync status’s tip: to the right of the text, its bottom level with the line’s.
   const placeSyncTip = (e) => {
@@ -511,8 +519,13 @@ function setTheme(theme) {
 
 async function loadContacts() {
   try {
-    const [{ contacts, relationships }, archive] = await Promise.all([api('/contacts'), api('/archive')]);
+    const [{ contacts, relationships }, archive, rem] = await Promise.all([
+      api('/contacts'),
+      api('/archive'),
+      api('/reminders').catch(() => null),
+    ]);
     S.contacts = contacts;
+    if (rem) S.reminders = rem.reminders;
     S.archived = archive.contacts;
     S.relationships = relationships ?? [];
     mapView?.invalidate();
@@ -3021,6 +3034,8 @@ function renderDetail() {
 
       ${d.archived ? '' : relationshipsSection(d.id)}
 
+      ${d.archived ? '' : remindersSection(d.id)}
+
       <section class="own" aria-labelledby="own-h">
         <div class="own-h">
           <h2 id="own-h">Your fields</h2>
@@ -3170,6 +3185,224 @@ function relationshipsSection(id) {
       ${rows.length ? `<dl class="props">${rows.join('')}</dl>` : ''}
       <div><button type="button" class="link" data-action="add-rel">${ICON.plus} Add relationship</button></div>
     </section>`;
+}
+
+// ---------------------------------------------------------------- reminders
+
+const DAY = 86400000;
+const atHour = (d, hour) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour).getTime();
+const timeText = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+/** “Today at 9:00 AM”, “Thursday at 6:00 PM”, “Tue, Jan 6 at 9:00 AM”. */
+function whenText(at, now = new Date()) {
+  const d = new Date(at);
+  const days = Math.round((atHour(d, 12) - atHour(now, 12)) / DAY);
+  let day;
+  if (days === 0) day = 'Today';
+  else if (days === 1) day = 'Tomorrow';
+  else if (days === -1) day = 'Yesterday';
+  else if (days > 1 && days < 7) day = d.toLocaleDateString([], { weekday: 'long' });
+  else
+    day = d.toLocaleDateString([], {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+    });
+  return `${day} at ${timeText(at)}`;
+}
+
+/** Quick picks for a reminder’s time, relative to now. */
+function reminderPresets(now = new Date()) {
+  const out = [];
+  const hour = new Date(now.getTime() + 3600000);
+  hour.setMinutes(Math.ceil(hour.getMinutes() / 5) * 5, 0, 0);
+  out.push({ id: 'hour', label: 'In an hour', at: hour.getTime() });
+  if (now.getHours() < 17) out.push({ id: 'evening', label: 'This evening', at: atHour(now, 18) });
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  out.push({ id: 'tomorrow', label: 'Tomorrow', at: atHour(tomorrow, 9) });
+  const day = now.getDay();
+  if (day >= 1 && day <= 4) {
+    const sat = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (6 - day));
+    out.push({ id: 'weekend', label: 'This weekend', at: atHour(sat, 9) });
+  }
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (((8 - day) % 7) || 7));
+  out.push({ id: 'week', label: 'Next week', at: atHour(mon, 9) });
+  const month = new Date(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  if (month.getDate() !== now.getDate()) month.setDate(0); // Jan 31 → Feb 28
+  out.push({ id: 'month', label: 'In a month', at: atHour(month, 9) });
+  return out;
+}
+
+function remindersFor(id) {
+  return S.reminders.filter((r) => r.contactId === id && !r.done).sort((a, b) => a.at - b.at);
+}
+
+function remindersSection(id) {
+  const now = Date.now();
+  const rows = remindersFor(id).map(
+    (r) => `<li class="rem-row${r.at <= now ? ' due' : ''}">
+        <input type="checkbox" data-rem-done="${h(r.id)}" aria-label="Mark done" title="Mark done">
+        <button type="button" class="rem-body" data-rem-edit="${h(r.id)}">
+          <span class="rem-when">${h(whenText(r.at))}</span>
+          ${r.note ? `<span class="rem-note">${h(r.note)}</span>` : ''}
+        </button>
+      </li>`,
+  );
+  return `<section class="own rems" aria-labelledby="rems-h">
+      <div class="own-h">
+        <h2 id="rems-h">Reminders</h2>
+        <p>Notifies you on iPhone.</p>
+      </div>
+      ${rows.length ? `<ul class="rem-list">${rows.join('')}</ul>` : ''}
+      <div><button type="button" class="link" data-action="add-rem">${ICON.plus} Add reminder</button></div>
+    </section>`;
+}
+
+let RM = null; // reminder dialog: { contactId, remId?, at, preset, note, busy }
+
+function openRemDialog(remId) {
+  const contactId = S.detail?.id;
+  if (!contactId) return;
+  const r = remId && S.reminders.find((x) => x.id === remId);
+  const first = reminderPresets()[0];
+  RM = r
+    ? { contactId, remId, at: r.at, preset: 'custom', note: r.note }
+    : { contactId, at: first.at, preset: first.id, note: '' };
+  renderRemDialog();
+  $('#rem-dlg').showModal();
+  $('#rem-note').focus();
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const dateValue = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const timeValue = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+
+function renderRemDialog() {
+  const dlg = $('#rem-dlg');
+  if (!dlg || !RM) return;
+  const c = contactById(RM.contactId) ?? S.detail;
+  const presets = reminderPresets();
+  const at = new Date(RM.at);
+  const custom = RM.preset === 'custom';
+  dlg.innerHTML = `<form class="dlg rem-form" id="rem-form">
+      <h2 id="rem-title">${RM.remId ? 'Edit Reminder' : 'Remind Me'}<span class="muted">${h(c?.displayName || 'No name')}</span></h2>
+      <div class="rem-presets" role="group" aria-label="When">
+        ${presets
+          .map(
+            (p) => `<button type="button" data-rem-preset="${p.id}" aria-pressed="${RM.preset === p.id}">
+              <span>${h(p.label)}</span><span class="muted">${h(presetSub(p.at))}</span></button>`,
+          )
+          .join('')}
+        <button type="button" data-rem-preset="custom" aria-pressed="${custom}"><span>Custom</span><span class="muted">Pick a date and time</span></button>
+      </div>
+      ${
+        custom
+          ? `<div class="rem-custom">
+              <label class="f">Date<input class="input" type="date" id="rem-date" value="${dateValue(at)}" required></label>
+              <label class="f">Time<input class="input" type="time" id="rem-time" value="${timeValue(at)}" required></label>
+            </div>`
+          : ''
+      }
+      <p class="rem-summary" id="rem-summary">${h(whenText(RM.at))}</p>
+      <label class="f">Note<textarea class="input" id="rem-note" rows="3" maxlength="2000" placeholder="What’s it about?">${h(RM.note)}</textarea></label>
+      <div class="dlg-foot">
+        ${RM.remId ? '<button type="button" class="btn danger" data-action="rem-remove">Delete</button><span class="grow"></span>' : ''}
+        <button type="button" class="btn" data-action="rem-cancel">Cancel</button>
+        <button type="submit" class="btn primary"${RM.busy ? ' disabled' : ''}>${RM.remId ? 'Save' : 'Add'}</button>
+      </div>
+    </form>`;
+}
+
+/** “Mon 9:00 AM” under a preset, or just the time when it’s today. */
+function presetSub(at) {
+  const d = new Date(at);
+  const today = dateValue(d) === dateValue(new Date());
+  return today ? timeText(at) : `${d.toLocaleDateString([], { weekday: 'short' })} ${timeText(at)}`;
+}
+
+function remDialogInput(t) {
+  if (t.id === 'rem-note') RM.note = t.value;
+  else if (t.id === 'rem-date' || t.id === 'rem-time') {
+    const date = $('#rem-date').value;
+    const time = $('#rem-time').value;
+    if (!date || !time) return;
+    const [y, m, d] = date.split('-').map(Number);
+    const [hh, mm] = time.split(':').map(Number);
+    RM.at = new Date(y, m - 1, d, hh, mm).getTime();
+    $('#rem-summary').textContent = whenText(RM.at);
+  }
+}
+
+function remDialogClick(e) {
+  const p = e.target.closest('[data-rem-preset]');
+  if (p) {
+    RM.preset = p.dataset.remPreset;
+    const hit = reminderPresets().find((x) => x.id === RM.preset);
+    if (hit) RM.at = hit.at;
+    renderRemDialog();
+    (RM.preset === 'custom' ? $('#rem-date') : $(`[data-rem-preset="${RM.preset}"]`))?.focus();
+    return true;
+  }
+  const a = e.target.closest('[data-action]')?.dataset.action;
+  if (a === 'rem-cancel') $('#rem-dlg').close();
+  else if (a === 'rem-remove') removeReminder();
+  else return false;
+  return true;
+}
+
+async function saveReminder() {
+  if (!RM || RM.busy) return;
+  RM.busy = true;
+  const body = { at: RM.at, note: RM.note.trim() };
+  try {
+    const { reminder } = RM.remId
+      ? await api(`/reminders/${encodeURIComponent(RM.remId)}`, { method: 'PATCH', body })
+      : await api('/reminders', { method: 'POST', body: { ...body, contactId: RM.contactId } });
+    S.reminders = S.reminders.filter((r) => r.id !== reminder.id).concat(reminder);
+    $('#rem-dlg').close();
+    remindersChanged();
+  } catch (e) {
+    RM.busy = false;
+    renderRemDialog();
+    handleError(e);
+  }
+}
+
+async function removeReminder() {
+  if (!RM?.remId || RM.busy) return;
+  const id = RM.remId;
+  RM.busy = true;
+  try {
+    await api(`/reminders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  } catch (e) {
+    if (e.status !== 404) {
+      RM.busy = false;
+      return handleError(e);
+    }
+  }
+  S.reminders = S.reminders.filter((r) => r.id !== id);
+  $('#rem-dlg').close();
+  remindersChanged();
+}
+
+async function markReminderDone(id, box) {
+  const r = S.reminders.find((x) => x.id === id);
+  if (!r) return;
+  box.closest('.rem-row')?.classList.add('done');
+  try {
+    const { reminder } = await api(`/reminders/${encodeURIComponent(id)}`, { method: 'PATCH', body: { done: true } });
+    Object.assign(r, reminder);
+  } catch (e) {
+    box.checked = false;
+    box.closest('.rem-row')?.classList.remove('done');
+    return handleError(e);
+  }
+  setTimeout(remindersChanged, 600);
+}
+
+function remindersChanged() {
+  if (S.mode === 'view') renderDetail();
 }
 
 let RD = null; // relationship dialog: { me, relId?, other?, role, label, together, touched, query, busy }
@@ -5055,6 +5288,11 @@ document.addEventListener('click', async (e) => {
   }
   if (e.target.closest('#columns-dlg') && columnsClick(e)) return;
   if (e.target.closest('#rel-dlg')) return RD && relDialogClick(e);
+  if (e.target.closest('#rem-dlg')) return RM && remDialogClick(e);
+  const remDone = e.target.closest('[data-rem-done]');
+  if (remDone) return markReminderDone(remDone.dataset.remDone, remDone);
+  const remEdit = e.target.closest('[data-rem-edit]');
+  if (remEdit) return openRemDialog(remEdit.dataset.remEdit);
   const sw = e.target.closest('[data-switch]');
   if (sw) return select(sw.dataset.switch);
   const relEdit = e.target.closest('[data-rel-edit]');
@@ -5085,6 +5323,8 @@ document.addEventListener('click', async (e) => {
       return sync();
     case 'add-rel':
       return openRelDialog();
+    case 'add-rem':
+      return openRemDialog();
     case 'shortcuts':
       return openSettings('shortcuts');
     case 'font':

@@ -16,6 +16,9 @@ final class Store {
     var fields: [FieldDef] = []
     var contacts: [ContactRow] = []
     var relationships: [Relationship] = []
+    var reminders: [Reminder] = []
+    /// A contact to open, from tapping a reminder’s notification. The contacts list opens it.
+    var openRequest: String?
     /// Archived contacts: out of Google, kept here to restore.
     var archived: [ContactRow] = []
     var mapPoints: [MapPoint] = []
@@ -109,6 +112,7 @@ final class Store {
         contacts = []
         details = [:]
         relationships = []
+        reminders = []
         archived = []
         mapPoints = []
         mapFailed = []
@@ -183,6 +187,8 @@ final class Store {
         listOrder = []
         contacts = []
         details = [:]
+        reminders = []
+        ReminderAlerts.clear()
         clearCache()
         phase = .signedOut
     }
@@ -238,6 +244,7 @@ final class Store {
             contacts = c.contacts
             relationships = c.relationships ?? []
             if let a: ContactsResponse = try? await api.get("/archive"), !demo { archived = a.contacts }
+            await loadReminders()
             lastSynced = accounts.compactMap(\.lastSyncedAt).max().map { Date(timeIntervalSince1970: $0 / 1000) }
             phase = .ready
             saveCache()
@@ -933,6 +940,88 @@ final class Store {
         saveCache()
     }
 
+    // MARK: - Reminders (kept only in Ligatures; notifications come from this iPhone)
+
+    /// Open reminders about someone, soonest first.
+    func reminders(of id: String) -> [Reminder] {
+        reminders.filter { $0.contactId == id && !$0.done }.sorted { $0.at < $1.at }
+    }
+
+    func loadReminders() async {
+        if demo { return }
+        struct R: Decodable { let reminders: [Reminder] }
+        guard let r: R = try? await api.get("/reminders"), !demo else { return }
+        reminders = r.reminders
+        saveCache()
+        await scheduleReminders()
+    }
+
+    /// Add a reminder, or change one. Returns false if it didn’t save.
+    func saveReminder(contactId: String, at date: Date, note: String, replacing old: Reminder?) async -> Bool {
+        let at = (date.timeIntervalSince1970 * 1000).rounded()
+        let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            let saved: Reminder
+            if demo {
+                saved = Reminder(id: old?.id ?? UUID().uuidString, contactId: contactId, at: at, note: text, done: false)
+            } else {
+                struct R: Decodable { let reminder: Reminder }
+                let body: [String: Any] = ["at": Int64(at), "note": text]
+                let r: R = old == nil
+                    ? try await api.post("/reminders", body.merging(["contactId": contactId]) { a, _ in a })
+                    : try await api.patch("/reminders/\(old!.id)", body)
+                saved = r.reminder
+            }
+            reminders.removeAll { $0.id == saved.id }
+            reminders.append(saved)
+            saveCache()
+            if !demo, !(await ReminderAlerts.allowed()) {
+                alert("Notifications are off", "Turn on notifications for Ligatures in Settings to be reminded on this iPhone.")
+            }
+            await scheduleReminders()
+            return true
+        } catch {
+            handle(error)
+            return false
+        }
+    }
+
+    func completeReminder(_ r: Reminder) async {
+        if !demo {
+            do {
+                let _: Empty = try await api.patch("/reminders/\(r.id)", ["done": true])
+            } catch let e as APIError where e.status == 404 {
+                // Already gone.
+            } catch {
+                return handle(error)
+            }
+        }
+        if let i = reminders.firstIndex(where: { $0.id == r.id }) { reminders[i].done = true }
+        saveCache()
+        await scheduleReminders()
+    }
+
+    func removeReminder(_ r: Reminder) async {
+        if !demo {
+            do {
+                let _: Empty = try await api.delete("/reminders/\(r.id)")
+            } catch let e as APIError where e.status == 404 {
+                // Already gone.
+            } catch {
+                return handle(error)
+            }
+        }
+        reminders.removeAll { $0.id == r.id }
+        saveCache()
+        await scheduleReminders()
+    }
+
+    /// Line up this iPhone’s notifications with the open reminders. Demo reminders never notify.
+    func scheduleReminders() async {
+        if demo { return }
+        await ReminderAlerts.schedule(reminders.filter { !$0.done }) { [weak self] id in self?.row(id)?.displayName }
+    }
+
     // MARK: - Map
 
     /// Fetch where everyone is, then look up the rest a few at a time while `keepGoing` holds.
@@ -1122,6 +1211,7 @@ final class Store {
         var listStyles: [ListStyle]?
         var relationships: [Relationship]?
         var archived: [ContactRow]?
+        var reminders: [Reminder]?
     }
 
     private var cacheURL: URL {
@@ -1132,7 +1222,7 @@ final class Store {
 
     private func saveCache() {
         guard !demo else { return }
-        let cache = Cache(accounts: accounts, fields: fields, contacts: contacts, details: details, pinned: pinned, listOrder: listOrder, listParents: listParents, listStyles: listStyles, relationships: relationships, archived: archived)
+        let cache = Cache(accounts: accounts, fields: fields, contacts: contacts, details: details, pinned: pinned, listOrder: listOrder, listParents: listParents, listStyles: listStyles, relationships: relationships, archived: archived, reminders: reminders)
         if let data = try? JSONEncoder().encode(cache) {
             try? data.write(to: cacheURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
@@ -1150,6 +1240,7 @@ final class Store {
         listStyles = c.listStyles ?? []
         relationships = c.relationships ?? []
         archived = c.archived ?? []
+        reminders = c.reminders ?? []
         return !contacts.isEmpty
     }
 
