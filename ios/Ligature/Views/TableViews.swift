@@ -43,6 +43,8 @@ struct ContactsTable: View {
     @State private var listsFor: ContactRow?
     @State private var scrollBox = ScrollBox()
     @State private var colDrag: ColumnDrag?
+    /// A column edge held and being dragged: its live width.
+    @State private var resize: ColumnResize?
     /// A heading held and let go without moving: its menu.
     @State private var columnMenu: TableColumnDef?
     @State private var editingField: FieldsView.FieldTarget?
@@ -61,6 +63,12 @@ struct ContactsTable: View {
         var fingerX: CGFloat = 0
         /// Dragged at all; if not, letting go opens the column’s menu.
         var moved = false
+    }
+
+    struct ColumnResize {
+        let id: String
+        let startWidth: CGFloat
+        var width: CGFloat
     }
 
     /// The table’s UIKit scroll view, once found.
@@ -225,7 +233,8 @@ struct ContactsTable: View {
 
     /// The columns as shown: while one is being dragged, in the order it’s making.
     private var shownColumns: [(def: TableColumnDef, width: CGFloat)] {
-        let cols = columns
+        var cols = columns
+        if let r = resize, let i = cols.firstIndex(where: { $0.def.id == r.id }) { cols[i].width = r.width }
         guard let d = colDrag else { return cols }
         return d.order.compactMap { id in cols.first { $0.def.id == id } }
     }
@@ -389,6 +398,81 @@ struct ContactsTable: View {
         Task { await store.saveViewPrefs(key, p) }
     }
 
+    // MARK: Resizing columns
+    // Hold the edge between two headings, then drag. Double-tap it to go back to the usual width.
+    // Widths are shared with the web.
+
+    /// The narrowest a column goes (as on the web; Name keeps room for a name).
+    private func minWidth(_ id: String) -> CGFloat { id == "name" ? 136 : 60 }
+
+    private func startResize(_ id: String, _ w: CGFloat) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        scrollBox.view?.panGestureRecognizer.isEnabled = false
+        resize = ColumnResize(id: id, startWidth: w, width: w)
+    }
+
+    private func dragResize(_ dx: CGFloat) {
+        guard var r = resize else { return }
+        let w = min(640, max(minWidth(r.id), (r.startWidth + dx).rounded()))
+        if (w == minWidth(r.id)) != (r.width == minWidth(r.id)) { UISelectionFeedbackGenerator().selectionChanged() }
+        r.width = w
+        resize = r
+    }
+
+    private func endResize() {
+        scrollBox.view?.panGestureRecognizer.isEnabled = true
+        guard let r = resize else { return }
+        resize = nil
+        guard r.width != r.startWidth else { return }
+        saveWidth(r.id, r.width)
+    }
+
+    /// nil: back to the column’s usual width.
+    private func saveWidth(_ id: String, _ w: CGFloat?) {
+        var p = prefs
+        let widths = p.columns ?? []
+        p.columns = columns.map { c in
+            ColumnPref(id: c.def.id, w: c.def.id == id ? w.map { Double($0) } : widths.first { $0.id == c.def.id }?.w)
+        }
+        Task { await store.saveViewPrefs(key, p) }
+    }
+
+    /// Invisible grips on the right edge of each heading, over the header.
+    private func resizeHandles(_ cols: [(def: TableColumnDef, width: CGFloat)]) -> some View {
+        struct Edge: Identifiable { let id: String; let x: CGFloat; let width: CGFloat }
+        var edges: [Edge] = []
+        var x = photoColumn
+        for (i, c) in cols.enumerated() {
+            x += width(i, c.width)
+            edges.append(Edge(id: c.def.id, x: x, width: c.width))
+        }
+        return ZStack(alignment: .topLeading) {
+            ForEach(edges) { e in
+                let active = resize?.id == e.id
+                Rectangle()
+                    .fill(Color.accentColor)
+                    .frame(width: 2, height: active ? 30 : 0)
+                    .frame(width: 22, height: 30)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(.snappy(duration: 0.2)) { saveWidth(e.id, nil) }
+                    }
+                    .gesture(HoldToDrag(
+                        enabled: !selecting && colDrag == nil,
+                        began: { startResize(e.id, e.width) },
+                        changed: { dx in dragResize(dx) },
+                        ended: { endResize() }
+                    ))
+                    .accessibilityHidden(true)
+                    .offset(x: e.x - 11)
+                    // Not under the photos, which stay put while the rest scrolls.
+                    .allowsHitTesting(e.x - 11 > scrollX + photoColumn)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: 30, alignment: .topLeading)
+    }
+
     /// Holding a column near either edge scrolls the table that way.
     private func autoScrollColumns() async {
         while colDrag != nil {
@@ -478,6 +562,7 @@ struct ContactsTable: View {
             .accessibilityLabel("Add a Column")
         }
         .background(Theme.card)
+        .overlay(alignment: .topLeading) { if colDrag == nil { resizeHandles(cols) } }
         .overlay(alignment: .bottom) { Divider() }
     }
 
