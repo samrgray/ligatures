@@ -269,6 +269,7 @@ function renderShell() {
         <div class="content">
           <div class="grid-wrap" id="grid-wrap"${S.layout === 'map' ? ' hidden' : ''}><table class="grid" id="grid"></table></div>
           <div class="map-wrap" id="map-wrap"${S.layout === 'map' ? '' : ' hidden'}></div>
+          <div class="rem-view" id="rem-view" hidden></div>
         </div>
         <aside class="drawer" id="detail" aria-label="Contact details"></aside>
       </main>
@@ -297,6 +298,12 @@ function renderShell() {
   });
   $('#rem-dlg').addEventListener('input', (e) => RM && remDialogInput(e.target));
   addEventListener('resize', fitDetailBar);
+  // Reminders move from Today to Overdue as time passes.
+  setInterval(() => {
+    if (inReminders() && !RM && !document.hidden) renderRemView();
+    const nav = document.querySelector('.nav-item[data-filter="reminders"]');
+    if (nav) nav.innerHTML = `<span>Reminders</span>${remCount()}`;
+  }, 60_000);
   // The sync status’s tip: to the right of the text, its bottom level with the line’s.
   const placeSyncTip = (e) => {
     const wrap = e.target.closest?.('.sync-line .tip-wrap');
@@ -593,6 +600,7 @@ function visibleEntries() {
 }
 
 const inArchive = () => S.filter.type === 'archive';
+const inReminders = () => S.filter.type === 'reminders';
 
 function matchingContacts() {
   const q = S.query.trim().toLowerCase();
@@ -647,6 +655,10 @@ function renderSidebar() {
       ${DEMO || accounts.length ? '' : `<a class="nav-add" href="/api/auth/google/start?link=1">${ICON.plus} Add Google Account</a>`}
     </nav>`
     }
+
+    <nav class="nav" aria-label="Reminders">
+      <button class="nav-item" data-filter="reminders" aria-current="${f.type === 'reminders'}"><span>Reminders</span>${remCount()}</button>
+    </nav>
 
     <nav class="nav" aria-label="Lists">
       <div class="nav-h-row"><div class="nav-h">Lists</div>${
@@ -1254,6 +1266,11 @@ document.addEventListener('pointerdown', (e) => {
 });
 
 function renderGrid() {
+  const app = $('.app');
+  app?.classList.toggle('rem-mode', inReminders());
+  const rv = $('#rem-view');
+  if (rv) rv.hidden = !inReminders();
+  if (inReminders()) return renderRemView();
   syncViewPrefs();
   const table = $('#grid');
   if (!table) return;
@@ -1424,6 +1441,9 @@ function syncChecks() {
 }
 
 function markOpen() {
+  for (const b of document.querySelectorAll('#rem-view [data-open-rem]')) {
+    b.closest('.rem-row').classList.toggle('open', !!S.drawer && b.dataset.openRem === S.selectedId);
+  }
   for (const tr of bodyRows()) {
     const on = S.drawer && tr.dataset.id === S.selectedId;
     tr.classList.toggle('open', on);
@@ -1447,6 +1467,7 @@ const urlPart = encodeURIComponent;
 function urlFor(filter = S.filter, contactId = S.drawer && S.mode !== 'new' ? S.selectedId : null) {
   let path = '';
   if (filter.type === 'archive') path = '/archive';
+  else if (filter.type === 'reminders') path = '/reminders';
   else if (filter.type === 'account') path = `/account/${urlPart(filter.id)}`;
   else if (filter.type === 'group') {
     const list = filter.id.startsWith(LIST_PREFIX) ? filter.id.slice(LIST_PREFIX.length) : filter.id;
@@ -1471,6 +1492,9 @@ function readUrl() {
   if (parts[0] === 'archive') {
     filter = { type: 'archive' };
     i = 1;
+  } else if (parts[0] === 'reminders') {
+    filter = { type: 'reminders' };
+    i = 1;
   } else if (parts[0] === 'account' && parts[1]) {
     filter = { type: 'account', id: parts[1] };
     i = 2;
@@ -1492,7 +1516,7 @@ function syncUrl(push) {
   const url = urlFor();
   const c = S.drawer && S.mode !== 'new' ? (S.detail?.id === S.selectedId ? S.detail.card : contactById(S.selectedId)) : null;
   const name = c?.displayName || (c ? [c.givenName, c.familyName].filter(Boolean).join(' ') : '');
-  document.title = [name, S.filter.type === 'archive' ? 'Archived' : viewTitle(), 'Ligatures'].filter(Boolean).join(' – ');
+  document.title = [name, S.filter.type === 'archive' ? 'Archived' : inReminders() ? 'Reminders' : viewTitle(), 'Ligatures'].filter(Boolean).join(' – ');
   if (url === location.pathname) return;
   if (push) history.pushState(null, '', url);
   else history.replaceState(null, '', url);
@@ -3276,10 +3300,82 @@ function remindersSection(id) {
     </section>`;
 }
 
+/** The sidebar’s count: open reminders, in red when some are overdue. */
+function remCount() {
+  const open = S.reminders.filter((r) => !r.done && contactById(r.contactId));
+  if (!open.length) return '';
+  const due = open.some((r) => r.at <= Date.now());
+  return `<span class="count${due ? ' rem-due-count' : ''}">${open.length}</span>`;
+}
+
+/** Open reminders in sections: Overdue, Today, Tomorrow, This Week, Later. */
+function reminderSections(list, now = new Date()) {
+  const start = atHour(now, 0);
+  const sections = [
+    { title: 'Overdue', until: now.getTime(), dayless: false },
+    { title: 'Today', until: start + DAY, dayless: true },
+    { title: 'Tomorrow', until: start + 2 * DAY, dayless: true },
+    { title: 'This Week', until: start + 7 * DAY, dayless: false },
+    { title: 'Later', until: Infinity, dayless: false },
+  ].map((x) => ({ ...x, items: [] }));
+  for (const r of [...list].sort((a, b) => a.at - b.at)) {
+    sections.find((x, i) => (i === 0 ? r.at <= x.until : r.at < x.until)).items.push(r);
+  }
+  return sections.filter((x) => x.items.length);
+}
+
+/** The Reminders page: everyone’s open reminders, soonest first. */
+function renderRemView() {
+  const el = $('#rem-view');
+  if (!el) return;
+  $('#view-title').textContent = 'Reminders';
+  const q = S.query.trim().toLowerCase();
+  const words = q ? q.split(/\s+/) : [];
+  const open = S.reminders.filter((r) => {
+    if (r.done) return false;
+    const c = contactById(r.contactId);
+    if (!c) return false;
+    return words.every((w) => c.search.includes(w) || r.note.toLowerCase().includes(w));
+  });
+  if (!open.length) {
+    el.innerHTML = `<div class="rem-empty">${
+      q ? 'No matches.' : '<p>No reminders.</p><p class="muted">Add one from a contact’s card.</p>'
+    }</div>`;
+    return;
+  }
+  const now = Date.now();
+  el.innerHTML = `<div class="rem-page">${reminderSections(open)
+    .map(
+      (sec) => `<section class="rem-sec${sec.title === 'Overdue' ? ' overdue' : ''}" aria-label="${sec.title}">
+        <h2>${sec.title}<span class="count">${sec.items.length}</span></h2>
+        <ul class="rem-list">${sec.items
+          .map((r) => {
+            const c = contactById(r.contactId);
+            const av = c.photoUrl ? `<img src="${h(thumb(c.photoUrl))}" alt="" referrerpolicy="no-referrer">` : h(initials(c));
+            const open = S.drawer && S.selectedId === c.id;
+            return `<li class="rem-row rem-item${r.at <= now ? ' due' : ''}${open ? ' open' : ''}">
+              <input type="checkbox" data-rem-done="${h(r.id)}" aria-label="Mark done" title="Mark done">
+              <button type="button" class="rem-person" data-open-rem="${h(c.id)}">
+                <span class="mini-av" aria-hidden="true">${av}</span>
+                <span class="rem-text">
+                  <span class="rem-line"><span class="cell-name">${h(c.displayName || 'No name')}</span><span class="rem-when">${h(
+                    sec.dayless ? timeText(r.at) : whenText(r.at),
+                  )}</span></span>
+                  ${r.note ? `<span class="rem-note">${h(r.note)}</span>` : ''}
+                </span>
+              </button>
+              <button type="button" class="icon-btn rem-edit" data-rem-edit-any="${h(r.id)}" aria-label="Edit reminder" title="Edit">${ICON.more}</button>
+            </li>`;
+          })
+          .join('')}</ul>
+      </section>`,
+    )
+    .join('')}</div>`;
+}
+
 let RM = null; // reminder dialog: { contactId, remId?, at, preset, note, busy }
 
-function openRemDialog(remId) {
-  const contactId = S.detail?.id;
+function openRemDialog(remId, contactId = S.detail?.id) {
   if (!contactId) return;
   const r = remId && S.reminders.find((x) => x.id === remId);
   const first = reminderPresets()[0];
@@ -3419,6 +3515,8 @@ async function markReminderDone(id, box) {
 }
 
 function remindersChanged() {
+  renderSidebar();
+  if (inReminders()) renderRemView();
   if (S.mode === 'view') renderDetail();
 }
 
@@ -5316,6 +5414,13 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('#rem-dlg')) return RM && remDialogClick(e);
   const remDone = e.target.closest('[data-rem-done]');
   if (remDone) return markReminderDone(remDone.dataset.remDone, remDone);
+  const remAny = e.target.closest('[data-rem-edit-any]');
+  if (remAny) {
+    const r = S.reminders.find((x) => x.id === remAny.dataset.remEditAny);
+    return r && openRemDialog(r.id, r.contactId);
+  }
+  const remOpen = e.target.closest('[data-open-rem]');
+  if (remOpen) return select(remOpen.dataset.openRem);
   const remEdit = e.target.closest('[data-rem-edit]');
   if (remEdit) return openRemDialog(remEdit.dataset.remEdit);
   const sw = e.target.closest('[data-switch]');
@@ -5337,7 +5442,7 @@ document.addEventListener('click', async (e) => {
 
   if (t.dataset.filter) {
     const type = t.dataset.filter;
-    S.filter = type === 'all' || type === 'archive' ? { type } : type === 'account' ? { type, id: t.dataset.id } : { type, id: t.dataset.id, accountId: t.dataset.account };
+    S.filter = type === 'all' || type === 'archive' || type === 'reminders' ? { type } : type === 'account' ? { type, id: t.dataset.id } : { type, id: t.dataset.id, accountId: t.dataset.account };
     showFilter();
     syncUrl(true);
     return;

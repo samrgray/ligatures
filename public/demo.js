@@ -138,7 +138,12 @@ function seed() {
       { id: 'demo-r2', a: 'demo-0', b: 'demo-5', kind: 'parent', label: '', combined: false },
     ],
     pins: [{ id: 'demo-pin', label: 'Washington Park', address: 'Washington Park, Portland, OR', lat: 45.51, lng: -122.716 }],
-    reminders: [{ id: 'demo-rem', contactId: 'demo-0', at: soon(), note: 'Ask how the move went', done: false }],
+    reminders: [
+      { id: 'demo-rem', contactId: 'demo-0', at: soon(2, 9), note: 'Ask how the move went', done: false },
+      { id: 'demo-rem2', contactId: 'demo-3', at: soon(0, -1), note: 'Send the book club pick', done: false },
+      { id: 'demo-rem3', contactId: 'demo-7', at: soon(1, 18), note: '', done: false },
+      { id: 'demo-rem4', contactId: 'demo-11', at: soon(16, 10), note: 'Birthday dinner: book a table', done: false },
+    ],
     prefs: {
       pinnedLists: ['contactGroups/starred', 'contactGroups/book', 'contactGroups/neighbors', 'contactGroups/work'].map((id) => ({ accountId: ACCOUNT, id })),
       listStyles: DEMO_STYLES.map((x) => ({ accountId: ACCOUNT, ...x })),
@@ -148,11 +153,12 @@ function seed() {
   };
 }
 
-// Two days out at 9 AM, so the demo always has an upcoming reminder.
-function soon() {
+// Demo reminders, relative to today: `days` out at `hour` (or `hour` hours ago when negative).
+function soon(days, hour) {
+  if (hour < 0) return Date.now() + hour * 3600000;
   const d = new Date();
-  d.setDate(d.getDate() + 2);
-  d.setHours(9, 0, 0, 0);
+  d.setDate(d.getDate() + days);
+  d.setHours(hour, 0, 0, 0);
   return d.getTime();
 }
 

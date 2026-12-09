@@ -182,3 +182,130 @@ struct ReminderEditor: View {
         }
     }
 }
+
+/// Everyone’s open reminders, soonest first: Overdue, Today, Tomorrow, This Week, Later.
+struct RemindersListView: View {
+    /// Opens someone’s card (the sheet closes first).
+    var open: (String) -> Void
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing: ReminderEditTarget?
+    @State private var ticked: Set<String> = []
+
+    private struct RemGroup: Identifiable {
+        let id: String
+        /// Today and Tomorrow show just the time.
+        let timeOnly: Bool
+        var items: [Reminder]
+    }
+
+    private func groups(now: Date) -> [RemGroup] {
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: now)
+        func day(_ n: Int) -> Date { cal.date(byAdding: .day, value: n, to: start)! }
+        var out = [RemGroup(id: "Overdue", timeOnly: false, items: []), RemGroup(id: "Today", timeOnly: true, items: []),
+                   RemGroup(id: "Tomorrow", timeOnly: true, items: []), RemGroup(id: "This Week", timeOnly: false, items: []),
+                   RemGroup(id: "Later", timeOnly: false, items: [])]
+        let known = Set(store.contacts.map(\.id))
+        for r in store.reminders.filter({ !$0.done && known.contains($0.contactId) }).sorted(by: { $0.at < $1.at }) {
+            let d = r.date
+            let i = d <= now ? 0 : d < day(1) ? 1 : d < day(2) ? 2 : d < day(7) ? 3 : 4
+            out[i].items.append(r)
+        }
+        return out.filter { !$0.items.isEmpty }
+    }
+
+    var body: some View {
+        NavigationStack {
+            TimelineView(.everyMinute) { context in
+                let sections = groups(now: context.date)
+                List {
+                    ForEach(sections) { g in
+                        Section {
+                            ForEach(g.items) { r in row(r, timeOnly: g.timeOnly, now: context.date) }
+                        } header: {
+                            Text(g.id).foregroundStyle(g.id == "Overdue" ? Color.red : Color.secondary)
+                        }
+                    }
+                }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
+                .background(Theme.paper)
+                .overlay {
+                    if sections.isEmpty {
+                        ContentUnavailableView("No Reminders", systemImage: "bell", description: Text("Add one from a contact’s card."))
+                    }
+                }
+            }
+            .navigationTitle("Reminders")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .sheet(item: $editing) { t in ReminderEditor(contactId: t.contactId, existing: t.existing) }
+        }
+    }
+
+    private func row(_ r: Reminder, timeOnly: Bool, now: Date) -> some View {
+        let person = store.row(r.contactId)
+        let isDone = ticked.contains(r.id)
+        return HStack(spacing: 12) {
+            Button { complete(r) } label: {
+                Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.app(.title3))
+                    .foregroundStyle(isDone ? Color.accentColor : Color.secondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Mark done")
+            Button {
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { open(r.contactId) }
+            } label: {
+                HStack(spacing: 10) {
+                    Avatar(url: person?.photoUrl ?? "", initials: person?.initials ?? "?", size: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(person?.displayName ?? "No Name").font(.app(.body, .medium)).lineLimit(1)
+                            Text(timeOnly ? r.date.formatted(date: .omitted, time: .shortened) : Reminder.whenText(r.date, now: now))
+                                .font(.app(.subheadline))
+                                .foregroundStyle(r.date <= now && !isDone ? Color.red : Color.secondary)
+                                .lineLimit(1)
+                        }
+                        if !r.note.isEmpty {
+                            Text(r.note).font(.app(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                    .strikethrough(isDone)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) { Task { await store.removeReminder(r) } } label: { Label("Delete", systemImage: "trash") }
+            Button { editing = ReminderEditTarget(contactId: r.contactId, existing: r) } label: { Label("Edit", systemImage: "pencil") }
+        }
+        .swipeActions(edge: .leading) {
+            Button { complete(r) } label: { Label("Done", systemImage: "checkmark") }.tint(.green)
+        }
+        .contextMenu {
+            Button { editing = ReminderEditTarget(contactId: r.contactId, existing: r) } label: { Label("Edit", systemImage: "pencil") }
+            Button { complete(r) } label: { Label("Mark Done", systemImage: "checkmark") }
+            Button(role: .destructive) { Task { await store.removeReminder(r) } } label: { Label("Delete", systemImage: "trash") }
+        }
+    }
+
+    private func complete(_ r: Reminder) {
+        guard !ticked.contains(r.id) else { return }
+        ticked.insert(r.id)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Task {
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            await store.completeReminder(r)
+            ticked.remove(r.id)
+        }
+    }
+}

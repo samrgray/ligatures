@@ -86,8 +86,17 @@ extension Store {
             Relationship(id: "demo-r1", a: "demo-0", b: "demo-2", kind: "spouse", label: "", combined: true),
             Relationship(id: "demo-r2", a: "demo-0", b: "demo-5", kind: "parent", label: "", combined: false),
         ]
-        let inTwoDays = Calendar.current.date(byAdding: .day, value: 2, to: Calendar.current.startOfDay(for: .now))!.addingTimeInterval(9 * 3600)
-        reminders = [Reminder(id: "demo-rem", contactId: "demo-0", at: inTwoDays.timeIntervalSince1970 * 1000, note: "Ask how the move went", done: false)]
+        func at(_ days: Int, _ hour: Int) -> Double {
+            if hour < 0 { return (Date.now.timeIntervalSince1970 + Double(hour) * 3600) * 1000 }
+            let d = Calendar.current.date(byAdding: .day, value: days, to: Calendar.current.startOfDay(for: .now))!
+            return d.addingTimeInterval(Double(hour) * 3600).timeIntervalSince1970 * 1000
+        }
+        reminders = [
+            Reminder(id: "demo-rem", contactId: "demo-0", at: at(2, 9), note: "Ask how the move went", done: false),
+            Reminder(id: "demo-rem2", contactId: "demo-3", at: at(0, -1), note: "Send the book club pick", done: false),
+            Reminder(id: "demo-rem3", contactId: "demo-7", at: at(1, 18), note: "", done: false),
+            Reminder(id: "demo-rem4", contactId: "demo-11", at: at(16, 10), note: "Birthday dinner: book a table", done: false),
+        ]
         listStyles = [
             ListStyle(accountId: "demo", id: "contactGroups/starred", color: "yellow", emoji: "⭐"),
             ListStyle(accountId: "demo", id: "contactGroups/book", color: "purple", emoji: "📚"),

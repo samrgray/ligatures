@@ -99,6 +99,7 @@ struct ContactsListView: View {
         return 20 + CGFloat(photoSize) + 12 + (selecting ? 40 : 0)
     }
     @State private var showNew = false
+    @State private var showReminders = false
     @State private var showSettings = false
     @State private var showLists = false
     @State private var editMode: EditMode = .inactive
@@ -380,6 +381,15 @@ struct ContactsListView: View {
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
+                        let overdue = store.reminders.contains { !$0.done && $0.date <= .now && store.row($0.contactId) != nil }
+                        Button { showReminders = true } label: {
+                            Image(systemName: overdue ? "bell.badge" : "bell")
+                                .symbolRenderingMode(overdue ? .palette : .monochrome)
+                                .foregroundStyle(Color.red, Color.accentColor)
+                        }
+                        .accessibilityLabel(overdue ? "Reminders, some overdue" : "Reminders")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button { startSearching() } label: { Image(systemName: "magnifyingglass") }
                             .accessibilityLabel("Search")
                     }
@@ -410,6 +420,7 @@ struct ContactsListView: View {
             }
         }
         .sheet(isPresented: $showSettings, onDismiss: { store.applyFont() }) { SettingsView() }
+        .sheet(isPresented: $showReminders) { RemindersListView { open($0) } }
         .sheet(isPresented: $showLists) { ManageListsView() }
         .confirmationDialog(tabMenu?.list.name ?? "", isPresented: Binding(get: { tabMenu != nil }, set: { if !$0 { tabMenu = nil } }),
                             titleVisibility: .visible, presenting: tabMenu) { e in
@@ -1020,6 +1031,7 @@ struct ContactsListView: View {
         let ava = store.contacts.first { $0.givenName == "Ava" }?.id ?? store.contacts.first?.id
         switch screen {
         case "detail", "edit", "lists", "fields": if let ava { open(ava) }
+        case "reminders": showReminders = true
         case "together", "relate": open("demo-0")
         case "select":
             editMode = .active

@@ -1305,3 +1305,31 @@ dialog.export-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100d
 .export-header { margin-top: 4px; }
 .export-preview { width: 100%; min-height: 160px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; white-space: pre; }
 @media (max-width: 520px) { .export-opts { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- Reminders page */
+.rem-mode .grid-wrap, .rem-mode .map-wrap, .rem-mode .layout-seg, .rem-mode .zoom-btn,
+.rem-mode .bar-actions, .rem-mode .sel-tools, .rem-mode .sub-toggle { display: none !important; }
+.rem-view { flex: 1; min-width: 0; overflow: auto; }
+.rem-view[hidden] { display: none; }
+.rem-page { max-width: 760px; padding: 8px 24px 48px; display: flex; flex-direction: column; gap: 24px; }
+.rem-sec h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--secondary); }
+.rem-sec h2 .count { font-weight: 400; letter-spacing: 0; }
+.rem-sec.overdue h2 { color: var(--danger); }
+.rem-item { align-items: center; gap: 12px; padding: 6px 8px; margin: 0 -8px; border-radius: 10px; }
+.rem-item input { margin-top: 0; }
+.rem-item:hover, .rem-item.open { background: var(--hover); }
+.rem-person { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; color: var(--text); }
+.rem-person .mini-av { width: 32px; height: 32px; border-radius: 50%; font-size: 12px; flex: none; }
+.rem-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rem-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.rem-line .cell-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rem-item .rem-when { flex: none; font-weight: 400; color: var(--secondary); }
+.rem-item.due .rem-when { color: var(--danger); }
+.rem-item .rem-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rem-item .rem-edit { flex: none; visibility: hidden; }
+.rem-item:hover .rem-edit, .rem-item .rem-edit:focus-visible { visibility: visible; }
+@media (hover: none) { .rem-item .rem-edit { visibility: visible; } }
+.rem-empty { padding: 48px 24px; text-align: center; color: var(--secondary); }
+.rem-empty p { margin: 0 0 4px; }
+.rem-empty p:first-child { color: var(--text); font-weight: 500; }
+.nav-item .rem-due-count { color: var(--danger); }
