@@ -258,6 +258,7 @@ function renderShell() {
             <input id="q" type="search" placeholder="Search" autocomplete="off" spellcheck="false" value="${h(S.query)}">
           </div>
           <span class="grow"></span>
+          <button type="button" class="btn primary new-rem-btn" data-action="new-rem">New Reminder</button>
           <span class="sel-tools" id="sel-tools"></span>
           <div class="bar-actions">
             <button type="button" class="btn" data-action="columns">${ICON.columns} Columns</button>
@@ -297,6 +298,12 @@ function renderShell() {
     saveReminder();
   });
   $('#rem-dlg').addEventListener('input', (e) => RM && remDialogInput(e.target));
+  $('#rem-dlg').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target.id !== 'rem-q') return;
+    e.preventDefault();
+    const first = $('#rem-results [data-rem-pick]');
+    if (first) remPick(first.dataset.remPick);
+  });
   addEventListener('resize', fitDetailBar);
   // Reminders move from Today to Overdue as time passes.
   setInterval(() => {
@@ -3339,7 +3346,7 @@ function renderRemView() {
   });
   if (!open.length) {
     el.innerHTML = `<div class="rem-empty">${
-      q ? 'No matches.' : '<p>No reminders.</p><p class="muted">Add one from a contact’s card.</p>'
+      q ? 'No matches.' : '<p>No reminders.</p><p class="muted">Add one with New Reminder, or from a contact’s card.</p>'
     }</div>`;
     return;
   }
@@ -3375,16 +3382,65 @@ function renderRemView() {
 
 let RM = null; // reminder dialog: { contactId, remId?, at, preset, note, busy }
 
+/** With no contact: a new reminder for people you choose (one reminder each). */
 function openRemDialog(remId, contactId = S.detail?.id) {
-  if (!contactId) return;
   const r = remId && S.reminders.find((x) => x.id === remId);
   const first = reminderPresets()[0];
   RM = r
     ? { contactId, remId, at: r.at, preset: 'custom', note: r.note }
-    : { contactId, at: first.at, preset: first.id, note: '' };
+    : contactId
+      ? { contactId, at: first.at, preset: first.id, note: '' }
+      : { pick: true, contactIds: [], query: '', at: first.at, preset: first.id, note: '' };
   renderRemDialog();
   $('#rem-dlg').showModal();
-  $('#rem-note').focus();
+  ($('#rem-q') ?? $('#rem-note')).focus();
+}
+
+function remPeople() {
+  return RM.contactIds
+    .map((id) => contactById(id))
+    .filter(Boolean)
+    .map(
+      (c) => `<span class="rem-chip"><span class="mini-av" aria-hidden="true">${
+        c.photoUrl ? `<img src="${h(thumb(c.photoUrl))}" alt="" referrerpolicy="no-referrer">` : h(initials(c))
+      }</span>${h(c.displayName || 'No name')}<button type="button" data-rem-unpick="${h(c.id)}" aria-label="Remove ${h(c.displayName || 'contact')}">${ICON.x}</button></span>`,
+    )
+    .join('');
+}
+
+function remResults() {
+  const q = RM.query.trim().toLowerCase();
+  if (!q) return '';
+  const words = q.split(/\s+/);
+  const matches = S.contacts.filter((c) => !RM.contactIds.includes(c.id) && words.every((w) => c.search.includes(w))).slice(0, 8);
+  if (!matches.length) return '<div class="menu-empty">No matches.</div>';
+  return matches
+    .map((c) => {
+      const av = c.photoUrl ? `<img src="${h(thumb(c.photoUrl))}" alt="" referrerpolicy="no-referrer">` : h(initials(c));
+      const sub = [c.organization, c.email].filter(Boolean)[0] ?? '';
+      return `<button type="button" role="option" data-rem-pick="${h(c.id)}"><span class="mini-av" aria-hidden="true">${av}</span><span class="cell-name">${h(c.displayName || 'No name')}</span>${
+        sub ? `<span class="muted">${h(sub)}</span>` : ''
+      }</button>`;
+    })
+    .join('');
+}
+
+/** After picking or removing someone: the chips, matches and Add button, without redrawing the search box. */
+function syncRemPeople() {
+  $('#rem-people').innerHTML = remPeople();
+  $('#rem-results').innerHTML = remResults();
+  const n = RM.contactIds.length;
+  const add = $('#rem-dlg button[type=submit]');
+  add.disabled = !n || !!RM.busy;
+  add.textContent = n > 1 ? `Add ${n}` : 'Add';
+}
+
+function remPick(id) {
+  if (!RM.contactIds.includes(id)) RM.contactIds.push(id);
+  RM.query = '';
+  $('#rem-q').value = '';
+  syncRemPeople();
+  $('#rem-q').focus();
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -3394,12 +3450,22 @@ const timeValue = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 function renderRemDialog() {
   const dlg = $('#rem-dlg');
   if (!dlg || !RM) return;
-  const c = contactById(RM.contactId) ?? S.detail;
+  const c = RM.pick ? null : (contactById(RM.contactId) ?? S.detail);
   const presets = reminderPresets();
   const at = new Date(RM.at);
   const custom = RM.preset === 'custom';
+  const n = RM.pick ? RM.contactIds.length : 1;
   dlg.innerHTML = `<form class="dlg rem-form" id="rem-form">
-      <h2 id="rem-title">${RM.remId ? 'Edit Reminder' : 'Remind Me'}<span class="muted">${h(c?.displayName || 'No name')}</span></h2>
+      ${
+        RM.pick
+          ? `<h2 id="rem-title">New Reminder</h2>
+            <div class="f">${n > 1 ? 'People' : 'Person'}
+              <div class="rem-people" id="rem-people">${remPeople()}</div>
+              <input class="input" id="rem-q" type="search" placeholder="Search contacts" autocomplete="off" spellcheck="false" aria-label="Add a person" value="${h(RM.query)}">
+              <div class="rel-results" id="rem-results" role="listbox" aria-label="Matches">${remResults()}</div>
+            </div>`
+          : `<h2 id="rem-title">${RM.remId ? 'Edit Reminder' : 'Remind Me'}<span class="muted">${h(c?.displayName || 'No name')}</span></h2>`
+      }
       <div class="rem-presets" role="group" aria-label="When">
         ${presets
           .map(
@@ -3422,7 +3488,7 @@ function renderRemDialog() {
       <div class="dlg-foot">
         ${RM.remId ? '<button type="button" class="btn danger" data-action="rem-remove">Delete</button><span class="grow"></span>' : ''}
         <button type="button" class="btn" data-action="rem-cancel">Cancel</button>
-        <button type="submit" class="btn primary"${RM.busy ? ' disabled' : ''}>${RM.remId ? 'Save' : 'Add'}</button>
+        <button type="submit" class="btn primary"${RM.busy || !n ? ' disabled' : ''}>${RM.remId ? 'Save' : n > 1 ? `Add ${n}` : 'Add'}</button>
       </div>
     </form>`;
 }
@@ -3435,7 +3501,10 @@ function presetSub(at) {
 }
 
 function remDialogInput(t) {
-  if (t.id === 'rem-note') RM.note = t.value;
+  if (t.id === 'rem-q') {
+    RM.query = t.value;
+    $('#rem-results').innerHTML = remResults();
+  } else if (t.id === 'rem-note') RM.note = t.value;
   else if (t.id === 'rem-date' || t.id === 'rem-time') {
     const date = $('#rem-date').value;
     const time = $('#rem-time').value;
@@ -3448,6 +3517,18 @@ function remDialogInput(t) {
 }
 
 function remDialogClick(e) {
+  const pick = e.target.closest('[data-rem-pick]');
+  if (pick) {
+    remPick(pick.dataset.remPick);
+    return true;
+  }
+  const unpick = e.target.closest('[data-rem-unpick]');
+  if (unpick) {
+    RM.contactIds = RM.contactIds.filter((id) => id !== unpick.dataset.remUnpick);
+    syncRemPeople();
+    $('#rem-q').focus();
+    return true;
+  }
   const p = e.target.closest('[data-rem-preset]');
   if (p) {
     RM.preset = p.dataset.remPreset;
@@ -3469,15 +3550,23 @@ async function saveReminder() {
   RM.busy = true;
   const body = { at: RM.at, note: RM.note.trim() };
   try {
-    const { reminder } = RM.remId
-      ? await api(`/reminders/${encodeURIComponent(RM.remId)}`, { method: 'PATCH', body })
-      : await api('/reminders', { method: 'POST', body: { ...body, contactId: RM.contactId } });
-    S.reminders = S.reminders.filter((r) => r.id !== reminder.id).concat(reminder);
+    if (RM.remId) {
+      const { reminder } = await api(`/reminders/${encodeURIComponent(RM.remId)}`, { method: 'PATCH', body });
+      S.reminders = S.reminders.filter((r) => r.id !== reminder.id).concat(reminder);
+    } else {
+      // One reminder for each person, so each can be done or snoozed on its own.
+      for (const contactId of RM.pick ? [...RM.contactIds] : [RM.contactId]) {
+        const { reminder } = await api('/reminders', { method: 'POST', body: { ...body, contactId } });
+        S.reminders.push(reminder);
+        if (RM.pick) RM.contactIds = RM.contactIds.filter((id) => id !== contactId);
+      }
+    }
     $('#rem-dlg').close();
     remindersChanged();
   } catch (e) {
     RM.busy = false;
     renderRemDialog();
+    remindersChanged();
     handleError(e);
   }
 }
@@ -5455,6 +5544,8 @@ document.addEventListener('click', async (e) => {
       return openRelDialog();
     case 'add-rem':
       return openRemDialog();
+    case 'new-rem':
+      return openRemDialog(null, null);
     case 'shortcuts':
       return openSettings('shortcuts');
     case 'font':

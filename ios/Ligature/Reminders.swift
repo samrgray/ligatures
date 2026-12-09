@@ -84,6 +84,7 @@ enum ReminderAlerts {
     static let doneAction = "REMINDER_DONE"
     static let snoozeHourAction = "REMINDER_SNOOZE_HOUR"
     static let snoozeTomorrowAction = "REMINDER_SNOOZE_TOMORROW"
+    static let snoozeCustomAction = "REMINDER_SNOOZE_CUSTOM"
 
     /// The buttons under a reminder’s notification (hold it, or swipe down on it).
     static func registerActions() {
@@ -91,6 +92,8 @@ enum ReminderAlerts {
             UNNotificationAction(identifier: doneAction, title: "Done", options: [], icon: UNNotificationActionIcon(systemImageName: "checkmark")),
             UNNotificationAction(identifier: snoozeHourAction, title: "Snooze 1 Hour", options: [], icon: UNNotificationActionIcon(systemImageName: "clock")),
             UNNotificationAction(identifier: snoozeTomorrowAction, title: "Tomorrow Morning", options: [], icon: UNNotificationActionIcon(systemImageName: "sunrise")),
+            // Opens the app to pick any time.
+            UNNotificationAction(identifier: snoozeCustomAction, title: "Snooze…", options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "calendar.badge.clock")),
         ]
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: category, actions: actions, intentIdentifiers: [], options: []),
@@ -128,9 +131,20 @@ enum ReminderAlerts {
     // MARK: Tapping a notification opens the contact
 
     static weak var store: Store? {
-        didSet { if let id = waiting { open(id) } }
+        didSet {
+            if let id = waiting { open(id) }
+            if let id = waitingSnooze { snooze(id) }
+        }
     }
     private static var waiting: String?
+    private static var waitingSnooze: String?
+
+    /// Snooze… : the app opens to choose a new time for this reminder.
+    static func snooze(_ reminderId: String) {
+        guard let store else { waitingSnooze = reminderId; return }
+        waitingSnooze = nil
+        store.snoozeRequest = reminderId
+    }
 
     static func open(_ contactId: String) {
         guard let store else { waiting = contactId; return }
@@ -173,6 +187,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             if let reminderId { await ReminderAlerts.act(on: reminderId, done: true, content: request.content) }
         case ReminderAlerts.snoozeHourAction:
             if let reminderId { await ReminderAlerts.act(on: reminderId, snoozeTo: .now.addingTimeInterval(3600), content: request.content) }
+        case ReminderAlerts.snoozeCustomAction:
+            if let reminderId { await MainActor.run { ReminderAlerts.snooze(reminderId) } }
         case ReminderAlerts.snoozeTomorrowAction:
             let tomorrow = await MainActor.run { ReminderPreset.all().first { $0.id == "tomorrow" }!.date }
             if let reminderId { await ReminderAlerts.act(on: reminderId, snoozeTo: tomorrow, content: request.content) }

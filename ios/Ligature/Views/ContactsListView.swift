@@ -100,6 +100,7 @@ struct ContactsListView: View {
     }
     @State private var showNew = false
     @State private var showReminders = false
+    @State private var snoozing: ReminderEditTarget?
     @State private var showSettings = false
     @State private var showLists = false
     @State private var editMode: EditMode = .inactive
@@ -421,6 +422,18 @@ struct ContactsListView: View {
         }
         .sheet(isPresented: $showSettings, onDismiss: { store.applyFont() }) { SettingsView() }
         .sheet(isPresented: $showReminders) { RemindersListView { open($0) } }
+        .sheet(item: $snoozing) { t in ReminderEditor(contactId: t.contactId, existing: t.existing, snoozing: true) }
+        // Snooze… on a notification: choose the new time here.
+        .onChange(of: store.snoozeRequest, initial: true) { _, id in
+            guard let id else { return }
+            store.snoozeRequest = nil
+            Task {
+                if !store.reminders.contains(where: { $0.id == id }) { await store.loadReminders() }
+                guard let r = store.reminders.first(where: { $0.id == id }) else { return }
+                showReminders = false
+                snoozing = ReminderEditTarget(contactId: r.contactId, existing: r, snoozing: true)
+            }
+        }
         .sheet(isPresented: $showLists) { ManageListsView() }
         .confirmationDialog(tabMenu?.list.name ?? "", isPresented: Binding(get: { tabMenu != nil }, set: { if !$0 { tabMenu = nil } }),
                             titleVisibility: .visible, presenting: tabMenu) { e in

@@ -19,6 +19,8 @@ final class Store {
     var reminders: [Reminder] = []
     /// A contact to open, from tapping a reminder’s notification. The contacts list opens it.
     var openRequest: String?
+    /// A reminder to pick a new time for, from a notification’s Snooze… button.
+    var snoozeRequest: String?
     /// Archived contacts: out of Google, kept here to restore.
     var archived: [ContactRow] = []
     var mapPoints: [MapPoint] = []
