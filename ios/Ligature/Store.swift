@@ -962,6 +962,15 @@ final class Store {
         guard let r: R = try? await api.get("/reminders\(device)"), !demo else { return }
         reminders = r.reminders
         pushActive = r.push ?? false
+        ReminderAlerts.pushActive = pushActive
+        saveCache()
+        await scheduleReminders()
+    }
+
+    /// A reminder changed from outside the app’s screens (a notification’s button).
+    func applyReminder(_ r: Reminder) async {
+        reminders.removeAll { $0.id == r.id }
+        reminders.append(r)
         saveCache()
         await scheduleReminders()
     }

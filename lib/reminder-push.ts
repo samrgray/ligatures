@@ -53,6 +53,8 @@ export async function sendDueReminders(env: Env): Promise<{ sent: number; failed
         alert: { title: r.display_name || 'Reminder', body: r.note || 'Reminder' },
         sound: 'default',
         'thread-id': r.contact_id,
+        // Done and Snooze buttons, set up by the app.
+        category: 'REMINDER',
       },
       contactId: r.contact_id,
       reminderId: r.id,

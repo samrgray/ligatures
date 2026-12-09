@@ -62,7 +62,8 @@ enum ReminderAlerts {
             content.body = r.note.isEmpty ? "Reminder" : r.note
             content.sound = .default
             content.threadIdentifier = r.contactId
-            content.userInfo = ["contactId": r.contactId]
+            content.userInfo = ["contactId": r.contactId, "reminderId": r.id]
+            content.categoryIdentifier = category
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: r.date)
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: prefix + r.id, content: content, trigger: trigger))
@@ -74,6 +75,53 @@ enum ReminderAlerts {
         Task {
             let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
             center.removePendingNotificationRequests(withIdentifiers: ids)
+        }
+    }
+
+    // MARK: Done and Snooze, from the notification itself
+
+    static let category = "REMINDER"
+    static let doneAction = "REMINDER_DONE"
+    static let snoozeHourAction = "REMINDER_SNOOZE_HOUR"
+    static let snoozeTomorrowAction = "REMINDER_SNOOZE_TOMORROW"
+
+    /// The buttons under a reminder’s notification (hold it, or swipe down on it).
+    static func registerActions() {
+        let actions = [
+            UNNotificationAction(identifier: doneAction, title: "Done", options: [], icon: UNNotificationActionIcon(systemImageName: "checkmark")),
+            UNNotificationAction(identifier: snoozeHourAction, title: "Snooze 1 Hour", options: [], icon: UNNotificationActionIcon(systemImageName: "clock")),
+            UNNotificationAction(identifier: snoozeTomorrowAction, title: "Tomorrow Morning", options: [], icon: UNNotificationActionIcon(systemImageName: "sunrise")),
+        ]
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: category, actions: actions, intentIdentifiers: [], options: []),
+        ])
+    }
+
+    /// Whether the server was last seen sending reminders as pushes (kept for when the app
+    /// wakes in the background to handle a button, before anything has loaded).
+    static var pushActive: Bool {
+        get { UserDefaults.standard.bool(forKey: "pushActive") }
+        set { UserDefaults.standard.set(newValue, forKey: "pushActive") }
+    }
+
+    /// Mark done, or move to a new time, straight from a notification. The app may not be open,
+    /// so this talks to the server directly, then brings the app’s copy up to date if it’s running.
+    static func act(on reminderId: String, done: Bool = false, snoozeTo date: Date? = nil, content: UNNotificationContent) async {
+        let server = UserDefaults.standard.string(forKey: "server") ?? Store.defaultServer
+        guard let token = Keychain.read("session"), let url = URL(string: server) else { return }
+        let api = API(baseURL: url, token: token)
+        var body: [String: Any] = [:]
+        if done { body["done"] = true }
+        if let date { body["at"] = Int64((date.timeIntervalSince1970 * 1000).rounded()) }
+        struct R: Decodable { let reminder: Reminder }
+        guard let r: R = try? await api.patch("/reminders/\(reminderId)", body) else { return }
+        if let store, !store.demo {
+            await store.applyReminder(r.reminder)
+        } else if let date, !pushActive {
+            // Not running and the server isn’t pushing: schedule the snoozed one here.
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: prefix + reminderId, content: content, trigger: trigger))
         }
     }
 
@@ -94,7 +142,10 @@ enum ReminderAlerts {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        Task { await ReminderAlerts.registerIfAllowed() }
+        Task { @MainActor in
+            ReminderAlerts.registerActions()
+            await ReminderAlerts.registerIfAllowed()
+        }
         return true
     }
 
@@ -113,8 +164,22 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let id = response.notification.request.content.userInfo["contactId"] as? String else { return }
-        await MainActor.run { ReminderAlerts.open(id) }
+        let request = response.notification.request
+        let info = request.content.userInfo
+        let reminderId = info["reminderId"] as? String
+            ?? (request.identifier.hasPrefix("reminder-") ? String(request.identifier.dropFirst("reminder-".count)) : nil)
+        switch response.actionIdentifier {
+        case ReminderAlerts.doneAction:
+            if let reminderId { await ReminderAlerts.act(on: reminderId, done: true, content: request.content) }
+        case ReminderAlerts.snoozeHourAction:
+            if let reminderId { await ReminderAlerts.act(on: reminderId, snoozeTo: .now.addingTimeInterval(3600), content: request.content) }
+        case ReminderAlerts.snoozeTomorrowAction:
+            let tomorrow = await MainActor.run { ReminderPreset.all().first { $0.id == "tomorrow" }!.date }
+            if let reminderId { await ReminderAlerts.act(on: reminderId, snoozeTo: tomorrow, content: request.content) }
+        default:
+            guard let id = info["contactId"] as? String else { return }
+            await MainActor.run { ReminderAlerts.open(id) }
+        }
     }
 }
 
