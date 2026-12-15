@@ -241,54 +241,7 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
   }
 
   const stmts: D1PreparedStatement[] = [];
-  if (merges.length) {
-    const j = JSON.stringify(merges);
-    // Carry the merged contact’s own fields over, without overwriting the survivor’s.
-    stmts.push(
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO field_values (contact_id, field_id, user_id, value, updated_at)
-           SELECT json_extract(j.value, '$.into'), fv.field_id, fv.user_id, fv.value, fv.updated_at
-           FROM field_values fv JOIN json_each(?1) j ON fv.contact_id = json_extract(j.value, '$.id')`,
-        )
-        .bind(j),
-      // And the recording of their name, if the survivor has none.
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO pronunciations (contact_id, user_id, audio, type, seconds, updated_at)
-           SELECT json_extract(j.value, '$.into'), pr.user_id, pr.audio, pr.type, pr.seconds, pr.updated_at
-           FROM pronunciations pr JOIN json_each(?1) j ON pr.contact_id = json_extract(j.value, '$.id')`,
-        )
-        .bind(j),
-      db
-        .prepare(
-          `UPDATE contacts SET
-             merged_into = (SELECT json_extract(value, '$.into') FROM json_each(?1) WHERE json_extract(value, '$.id') = contacts.id),
-             deleted_at = ?2, updated_at = ?2
-           WHERE account_id = ?3 AND id IN (SELECT json_extract(value, '$.id') FROM json_each(?1))`,
-        )
-        .bind(j, t, account.id),
-      // Message history moves to the surviving contact too.
-      db
-        .prepare(
-          `UPDATE interactions SET
-             contact_id = (SELECT json_extract(value, '$.into') FROM json_each(?1) WHERE json_extract(value, '$.id') = interactions.contact_id)
-           WHERE contact_id IN (SELECT json_extract(value, '$.id') FROM json_each(?1))`,
-        )
-        .bind(j),
-      // So do relationships. One that now points from a contact to itself goes.
-      ...(['a_id', 'b_id'] as const).map((col) =>
-        db
-          .prepare(
-            `UPDATE relationships SET
-               ${col} = (SELECT json_extract(value, '$.into') FROM json_each(?1) WHERE json_extract(value, '$.id') = relationships.${col})
-             WHERE ${col} IN (SELECT json_extract(value, '$.id') FROM json_each(?1))`,
-          )
-          .bind(j),
-      ),
-      db.prepare('DELETE FROM relationships WHERE a_id = b_id AND user_id = ?1').bind(user.id),
-    );
-  }
+  if (merges.length) stmts.push(...mergeLocalData(db, user.id, merges, t));
   if (deletes.length) {
     stmts.push(
       db
@@ -357,6 +310,58 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
   }
 
   return { accountId: account.id, full: result.full, changed: upserts.length, removed: deletes.length, merged: merges.length, linked };
+}
+
+/**
+ * Statements that fold contacts into others in Ligature: each `id` is marked as merged into
+ * `into`, and its own fields (where the survivor has none), name recording, messages,
+ * relationships, reminders and @-mentions move over. Used when Google merged contacts and when
+ * you merge them here.
+ */
+export function mergeLocalData(db: D1Database, userId: string, merges: { id: string; into: string }[], t: number): D1PreparedStatement[] {
+  const j = JSON.stringify(merges);
+  const into = (table: string, col: string) =>
+    `(SELECT json_extract(value, '$.into') FROM json_each(?1) WHERE json_extract(value, '$.id') = ${table}.${col})`;
+  const from = `(SELECT json_extract(value, '$.id') FROM json_each(?1))`;
+  return [
+    // Carry the merged contact’s own fields over, without overwriting the survivor’s.
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO field_values (contact_id, field_id, user_id, value, updated_at)
+         SELECT json_extract(j.value, '$.into'), fv.field_id, fv.user_id, fv.value, fv.updated_at
+         FROM field_values fv JOIN json_each(?1) j ON fv.contact_id = json_extract(j.value, '$.id')`,
+      )
+      .bind(j),
+    // And the recording of their name, if the survivor has none.
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO pronunciations (contact_id, user_id, audio, type, seconds, updated_at)
+         SELECT json_extract(j.value, '$.into'), pr.user_id, pr.audio, pr.type, pr.seconds, pr.updated_at
+         FROM pronunciations pr JOIN json_each(?1) j ON pr.contact_id = json_extract(j.value, '$.id')`,
+      )
+      .bind(j),
+    db
+      .prepare(`UPDATE contacts SET merged_into = ${into('contacts', 'id')}, deleted_at = ?2, updated_at = ?2 WHERE user_id = ?3 AND id IN ${from}`)
+      .bind(j, t, userId),
+    // Message history, reminders and the @-mentions in their notes move to the surviving contact too.
+    db.prepare(`UPDATE interactions SET contact_id = ${into('interactions', 'contact_id')} WHERE contact_id IN ${from}`).bind(j),
+    db.prepare(`UPDATE reminders SET contact_id = ${into('reminders', 'contact_id')}, updated_at = ?2 WHERE contact_id IN ${from}`).bind(j, t),
+    db.prepare(`UPDATE OR IGNORE mentions SET contact_id = ${into('mentions', 'contact_id')} WHERE contact_id IN ${from}`).bind(j),
+    // So do relationships. One that now points from a contact to itself goes, as does a repeat.
+    ...(['a_id', 'b_id'] as const).map((col) =>
+      db.prepare(`UPDATE relationships SET ${col} = ${into('relationships', col)} WHERE ${col} IN ${from}`).bind(j),
+    ),
+    db.prepare('DELETE FROM relationships WHERE a_id = b_id AND user_id = ?1').bind(userId),
+    db
+      .prepare(
+        `DELETE FROM relationships WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM relationships o
+           WHERE o.user_id = ?1 AND o.kind = relationships.kind
+             AND (o.created_at < relationships.created_at OR (o.created_at = relationships.created_at AND o.id < relationships.id))
+             AND ((o.a_id = relationships.a_id AND o.b_id = relationships.b_id)
+               OR (o.kind NOT IN ('parent', 'manager') AND o.a_id = relationships.b_id AND o.b_id = relationships.a_id)))`,
+      )
+      .bind(userId),
+  ];
 }
 
 function chunkBySize<T>(items: T[], maxBytes: number): T[][] {

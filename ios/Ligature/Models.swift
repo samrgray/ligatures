@@ -352,6 +352,62 @@ struct DeleteResult: Decodable {
     let missing: [String]
 }
 
+/// What merging some people would do: where they differ, and what the merged contact gets.
+struct MergePreview: Decodable {
+    struct Person: Decodable {
+        let id: String
+        let etag: String?
+        let name: String
+        let draft: Bool
+        let photo: String
+    }
+    struct Option: Decodable, Hashable {
+        /// Which person it comes from (−1: notes from everyone).
+        let index: Int
+        let text: String
+        var photo: String? = nil
+    }
+    struct Choice: Decodable, Identifiable {
+        let key: String
+        let label: String
+        let options: [Option]
+        let `default`: Int
+        var id: String { key }
+    }
+    struct Combined: Decodable {
+        var phones: [String] = []
+        var emails: [String] = []
+        var addresses: [String] = []
+        var urls: [String] = []
+        var lists: [String] = []
+    }
+    /// The person who stays (by position).
+    let keep: Int
+    let people: [Person]
+    let choices: [Choice]
+    let combined: Combined
+
+    /// For the demo: names to choose from, and their phones and emails combined.
+    static func demo(_ rows: [ContactRow]) -> MergePreview {
+        var options: [Option] = []
+        for (i, r) in rows.enumerated() where !r.displayName.isEmpty && !options.contains(where: { $0.text == r.displayName }) {
+            options.append(Option(index: i, text: r.displayName))
+        }
+        let uniq = { (xs: [String]) in xs.filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } } }
+        return MergePreview(
+            keep: 0,
+            people: rows.map { Person(id: $0.id, etag: nil, name: $0.displayName, draft: $0.isDraft, photo: $0.photoUrl) },
+            choices: options.count > 1 ? [Choice(key: "name", label: "Name", options: options, default: 0)] : [],
+            combined: Combined(phones: uniq(rows.map(\.phone)), emails: uniq(rows.map(\.email))))
+    }
+}
+
+struct MergeResult: Decodable {
+    let id: String
+    let merged: [String]
+    let changed: [String]
+}
+
 extension ContactRow {
     /// What the list sorts and groups by.
     func sortKey(byFirst: Bool) -> String {

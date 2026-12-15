@@ -109,6 +109,7 @@ struct ContactsListView: View {
     @State private var compose: ComposeTarget?
     @State private var bulkLists: ComposeTarget?
     @State private var exporting: ComposeTarget?
+    @State private var merging: ComposeTarget?
     @State private var tabDrag: TabDragState?
     @State private var chipFrames: [ListFilter: CGRect] = [:]
     @State private var stripPosition = ScrollPosition()
@@ -336,6 +337,9 @@ struct ContactsListView: View {
                         Button("Lists") { bulkLists = ComposeTarget(ids: selectedIDs) }
                             .disabled(selection.isEmpty)
                         Spacer()
+                        Button("Merge") { merging = ComposeTarget(ids: selectedIDs) }
+                            .disabled(!(2...10).contains(selectedIDs.count) || Set(selectedIDs.compactMap { id in store.contacts.first { $0.id == id }?.accountId }).count > 1)
+                        Spacer()
                         Button("Archive") {
                             let ids = selectedIDs
                             Task {
@@ -508,6 +512,12 @@ struct ContactsListView: View {
         }
         .sheet(item: $exporting) { t in
             ExportView(people: t.ids.compactMap { id in store.contacts.first { $0.id == id } })
+        }
+        .sheet(item: $merging) { t in
+            MergeView(ids: t.ids) { id in
+                endSelecting()
+                if store.row(id) != nil { open(id) }
+            }
         }
         .sheet(item: $bulkLists) { t in
             let account = store.contacts.first { t.ids.contains($0.id) }?.accountId ?? ""

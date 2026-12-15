@@ -1,5 +1,5 @@
 import type { Address, Card, CardEdit, Env, Group, Labeled } from '../types';
-import type { CachedContact, Provider, ProviderContact, ProviderCtx, SyncResult } from './types';
+import type { CachedContact, MergePick, Provider, ProviderContact, ProviderCtx, SyncResult } from './types';
 import { decryptJson, encryptJson } from '../crypto';
 import { HttpError, now } from '../http';
 
@@ -441,6 +441,72 @@ function newPerson(edit: CardEdit): Record<string, unknown> {
   return person;
 }
 
+// Merging: which fields come whole from one chosen contact, and which are combined.
+const PICKED: Record<string, keyof MergePick> = { names: 'name', organizations: 'organization', birthdays: 'birthday', biographies: 'notes' };
+/** Only ever one of these on a contact. */
+const SINGLE = ['genders'];
+
+/** What makes two entries of a field the same thing, so a merge keeps only one. */
+function sameKey(field: string, item: Record<string, unknown>): string {
+  const low = (v: unknown) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  switch (field) {
+    case 'phoneNumbers': {
+      const d = String(item.value ?? '').replace(/\D/g, '');
+      return d.length >= 10 ? d.slice(-10) : d || low(item.value);
+    }
+    case 'emailAddresses':
+    case 'urls':
+    case 'nicknames':
+      return low(item.value);
+    case 'addresses':
+      return low(item.formattedValue || [item.streetAddress, item.city, item.region, item.postalCode, item.country].filter(Boolean).join(' ')).replace(/[,.]/g, '');
+    case 'events':
+      return `${low(item.type)}|${JSON.stringify(item.date ?? null)}`;
+    case 'relations':
+      return `${low(item.type)}|${low(item.person)}`;
+    case 'memberships':
+      return String((item.contactGroupMembership as { contactGroupResourceName?: string } | undefined)?.contactGroupResourceName ?? '');
+    default:
+      return JSON.stringify(writable(item));
+  }
+}
+
+function mergePeople(raws: unknown[], pick: MergePick): GooglePerson {
+  const people = raws as (GooglePerson & Record<string, unknown>)[];
+  const out: Record<string, unknown> = { ...people[0] };
+  for (const field of [...WRITABLE, 'memberships']) {
+    if (field === 'clientData') continue; // the surviving contact keeps its own link
+    const lists = people.map((p) => (Array.isArray(p[field]) ? (p[field] as Record<string, unknown>[]) : []));
+    let merged: Record<string, unknown>[];
+    if (PICKED[field]) {
+      const i = pick[PICKED[field]];
+      if (field === 'biographies' && i === -1) {
+        const notes = [...new Set(lists.map((l) => String(l[0]?.value ?? '').trim()).filter(Boolean))];
+        merged = notes.length ? [{ value: notes.join('\n\n'), contentType: 'TEXT_PLAIN' }] : [];
+      } else {
+        // The chosen contact’s value; if it has none, whoever has one.
+        merged = (lists[i]?.length ? lists[i] : lists.find((l) => l.length)) ?? [];
+        if (field === 'names' || field === 'birthdays') merged = merged.slice(0, 1);
+      }
+    } else if (SINGLE.includes(field)) {
+      merged = (lists.find((l) => l.length) ?? []).slice(0, 1);
+    } else {
+      const seen = new Set<string>();
+      merged = [];
+      for (const item of lists.flat()) {
+        const k = sameKey(field, item);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        merged.push(item);
+      }
+    }
+    if (field === 'names') merged = merged.map(({ unstructuredName, ...rest }) => (void unstructuredName, rest));
+    if (merged.length) out[field] = merged.map((x) => writable(x) as Record<string, unknown>);
+    else delete out[field];
+  }
+  return out as unknown as GooglePerson;
+}
+
 export const google: Provider = {
   id: 'google',
   name: 'Google',
@@ -577,6 +643,35 @@ export const google: Provider = {
       groupError(e);
     }
     return missing;
+  },
+
+  mergeRaw(raws, pick) {
+    return mergePeople(raws, pick);
+  },
+
+  async writeMerged(ctx, contact, raw) {
+    const before = contact.raw as Record<string, unknown>;
+    const after = raw as Record<string, unknown>;
+    const body: Record<string, unknown> = { etag: contact.etag };
+    const fields: string[] = [];
+    for (const f of WRITABLE) {
+      if (f === 'clientData') continue;
+      const a = JSON.stringify(((before[f] as unknown[]) ?? []).map(writable));
+      const b = JSON.stringify(((after[f] as unknown[]) ?? []).map(writable));
+      if (a === b) continue;
+      body[f] = after[f] ?? [];
+      fields.push(f);
+    }
+    if (!fields.length) return toContact(contact.raw as GooglePerson);
+    try {
+      const q = new URLSearchParams({ updatePersonFields: fields.join(','), personFields: PERSON_FIELDS });
+      return toContact(await api<GooglePerson>(ctx, `/v1/${contact.providerContactId}:updateContact?${q}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }));
+    } catch (e) {
+      toHttpError(e);
+    }
   },
 
   async getMany(ctx, ids) {

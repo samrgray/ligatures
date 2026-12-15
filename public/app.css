@@ -1424,3 +1424,21 @@ textarea.bulk-cell { padding-top: 6px; min-width: 160px; }
 .bulk-list .input { flex: 1; min-width: 200px; max-width: 320px; height: 32px; }
 .bulk-list .input:disabled { color: color-mix(in srgb, var(--text) 40%, var(--bg)); }
 .bulk .dlg-foot .grow { flex: 1; }
+
+/* ---------------------------------------------------------------- merging people */
+dialog.merge-dlg { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; }
+.merge-choice { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.merge-choice legend, .merge-legend { margin-bottom: 4px; padding: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary); }
+.merge-opt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; cursor: pointer; }
+.merge-opt:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.merge-opt input { margin: 0; flex: none; }
+.merge-opt .mini-av { width: 32px; height: 32px; border-radius: 50%; flex: none; }
+.merge-text { min-width: 0; overflow-wrap: anywhere; }
+.merge-opt.long { align-items: flex-start; }
+.merge-opt.long input { margin-top: 3px; }
+.merge-opt.long .merge-text { white-space: pre-wrap; max-height: 4.5em; overflow: hidden; font-size: 13px; }
+.merge-combined { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13px; }
+.merge-row { display: contents; }
+.merge-combined dt { color: var(--secondary); }
+.merge-combined dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.dlg p.merge-note { color: var(--text); }

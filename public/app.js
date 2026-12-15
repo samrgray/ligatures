@@ -1448,6 +1448,7 @@ function syncChecks() {
         ? `${head}<button type="button" class="btn" data-action="restore-selected">Restore</button>
            <button type="button" class="btn danger" data-action="forget-selected">Delete Forever…</button>`
         : `${head}<button type="button" class="btn" id="lists-sel-btn" data-action="lists-selected" aria-haspopup="menu">Lists${ICON.down}</button>
+           ${n >= 2 && n <= 10 ? '<button type="button" class="btn" data-action="merge-selected">Merge…</button>' : ''}
            <button type="button" class="btn" data-action="export-selected">Export…</button>
            <button type="button" class="btn" data-action="archive-selected">Archive</button>
            <button type="button" class="btn danger" data-action="delete-selected">Delete…</button>`;
@@ -5881,6 +5882,21 @@ document.addEventListener('click', async (e) => {
       const rest = S.contacts.filter((c) => S.selected.has(c.id) && !shown.includes(c));
       const { openExport } = await import('./export.js');
       return openExport([...shown, ...rest], { toast });
+    }
+    case 'merge-selected': {
+      // In the table’s order, so the first one shown leads where nothing else decides.
+      const ids = sortContacts(S.contacts.filter((c) => S.selected.has(c.id))).map((c) => c.id);
+      const { openMerge } = await import('./merge.js');
+      return openMerge(ids, {
+        api,
+        toast,
+        done: async (r) => {
+          S.selected.clear();
+          await loadContacts();
+          syncChecks();
+          select(r.id);
+        },
+      });
     }
     case 'archive-selected':
       return archiveAction('archive', [...S.selected]);

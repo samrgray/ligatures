@@ -23,6 +23,15 @@ export interface SyncResult {
   groups: Group[];
 }
 
+/** Which contact (by position) each single-valued part of a merge comes from. */
+export interface MergePick {
+  name: number;
+  organization: number;
+  birthday: number;
+  /** −1 keeps every contact’s notes. */
+  notes: number;
+}
+
 export interface ProviderCtx {
   env: Env;
   db: D1Database;
@@ -67,6 +76,15 @@ export interface Provider {
   editDraft(raw: unknown, edit: CardEdit): unknown;
   setDraftPhoto(raw: unknown, jpegBase64: string | null): unknown;
   setDraftGroups(raw: unknown, groupIds: string[]): unknown;
+  /**
+   * Several contacts as one, in the provider’s shape: every distinct phone, email, address and
+   * so on from all of them (the first contact’s first), and the name, organization, birthday and
+   * notes from the contact `pick` says (notes −1: all of them, one after another). Lists are
+   * combined too. Nothing is written.
+   */
+  mergeRaw(raws: unknown[], pick: MergePick): unknown;
+  /** Write a merged contact (from `mergeRaw`) over `contact`, with its etag. Leaves the photo and lists. */
+  writeMerged(ctx: ProviderCtx, contact: CachedContact, raw: unknown): Promise<ProviderContact>;
   /** Fresh copies of several contacts (ones not found are left out). */
   getMany(ctx: ProviderCtx, providerContactIds: string[]): Promise<ProviderContact[]>;
 

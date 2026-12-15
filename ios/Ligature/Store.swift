@@ -958,6 +958,36 @@ final class Store {
         }
     }
 
+    // MARK: - Merge
+
+    /// Where the people differ (to choose) and what the merged contact gets from all of them.
+    func mergePreview(_ ids: [String]) async throws -> MergePreview {
+        if demo { return MergePreview.demo(ids.compactMap { id in contacts.first { $0.id == id } }) }
+        return try await api.post("/contacts/merge", ["ids": ids, "preview": true])
+    }
+
+    /// Merge them into one. The others are deleted from Google; their Ligatures data moves over.
+    func merge(_ preview: MergePreview, picks: [String: Int]) async throws -> MergeResult {
+        let ids = preview.people.map(\.id)
+        if demo {
+            let keep = ids[preview.keep]
+            let gone = ids.filter { $0 != keep }
+            if let name = preview.choices.first(where: { $0.key == "name" })?.options.first(where: { $0.index == picks["name"] })?.text,
+               let i = contacts.firstIndex(where: { $0.id == keep }) {
+                contacts[i].displayName = name
+            }
+            contacts.removeAll { gone.contains($0.id) }
+            return MergeResult(id: keep, merged: gone, changed: [])
+        }
+        var etags: [String: String] = [:]
+        for p in preview.people { etags[p.id] = p.etag ?? "" }
+        let r: MergeResult = try await api.post("/contacts/merge", ["ids": ids, "etags": etags, "picks": picks])
+        for id in ids { details[id] = nil }
+        await refresh(sync: false, quiet: true)
+        syncSoon()
+        return r
+    }
+
     // MARK: - Relationships (kept only in Ligature)
 
     /// People shown together, by contact ID.
