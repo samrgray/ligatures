@@ -370,6 +370,24 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
             .map((c) => ({ ...row(c), phones: copy(c.card.phones), emails: copy(c.card.emails) })),
         };
       }
+      if (id === 'parse') {
+        // A simple stand-in for the server’s reading: one person per line.
+        const people = String(b.text ?? '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .map((l) => {
+            const emails = l.match(/[^\s,;<>()]+@[^\s,;<>()]+\.[a-z]{2,}/gi) ?? [];
+            const phones = (l.match(/\+?\d[\d\s().-]{6,}\d/g) ?? []).map((x) => x.trim());
+            const name = l.replace(/[^\s,;<>()]+@[^\s,;<>()]+/g, ' ').replace(/\+?\d[\d\s().-]{6,}\d/g, ' ').replace(/[<>(),;"]/g, ' ').trim().split(/\s+/).filter(Boolean);
+            const matches = live()
+              .filter((c) => c.card.emails.some((e) => emails.some((x) => x.toLowerCase() === e.value.toLowerCase())))
+              .map((c) => ({ id: c.id, reason: 'email' }));
+            return { givenName: name[0] ?? '', familyName: name.slice(1).join(' '), organization: '', title: '', emails, phones, urls: [], notes: '', matches };
+          });
+        const fields = ['emails', 'phones'].filter((f) => people.some((p) => p[f].length));
+        return { people, fields };
+      }
       if (id === 'delete') {
         const deleted = live().filter((c) => b.ids?.includes(c.id)).map((c) => c.id);
         D.contacts = D.contacts.filter((c) => !deleted.includes(c.id));

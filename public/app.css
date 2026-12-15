@@ -1358,3 +1358,69 @@ dialog.export-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100d
 .rem-chip button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 0; border-radius: 10px; background: none; color: var(--secondary); padding: 0; }
 .rem-chip button:hover { background: var(--hover); color: var(--text); }
 .rem-chip button svg { width: 12px; height: 12px; }
+
+/* ---------------------------------------------------------------- bulk add */
+.split-btn { display: inline-flex; }
+.split-btn > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-btn > .split-caret {
+  width: 28px; padding: 0; justify-content: center; border-top-left-radius: 0; border-bottom-left-radius: 0;
+  border-left-color: color-mix(in srgb, var(--ink-text) 30%, var(--ink));
+}
+@media (max-width: 760px) { .bar-actions .split-btn { flex: 1; } .bar-actions .split-btn > .split-caret { flex: none; } }
+dialog.bulk-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); }
+dialog.bulk-dlg.wide { width: min(1040px, calc(100vw - 32px)); }
+dialog.bulk-dlg[open] { display: flex; flex-direction: column; }
+.bulk { min-height: 0; flex: 1; }
+.bulk-head { display: flex; flex-direction: column; gap: 4px; }
+.bulk-text { width: 100%; min-height: 220px; resize: vertical; font-size: 13px; line-height: 1.5; padding: 10px 12px; }
+.bulk-drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 160px; padding: 20px;
+  border: 1.5px dashed var(--button-border); border-radius: 12px; background: var(--field); cursor: pointer; text-align: center; font-weight: 500;
+}
+.bulk-drop:hover { border-color: var(--accent); }
+.bulk-hint { font-size: 12px; font-weight: 400; color: var(--secondary); }
+.bulk-error { color: var(--danger) !important; }
+.bulk-scroll { min-height: 120px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.bulk-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bulk-table th {
+  position: sticky; top: 0; z-index: 1; background: var(--bg); text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--secondary); padding: 8px 8px 6px; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.bulk-table td { padding: 2px 4px; vertical-align: top; }
+.bulk-row td { padding-top: 4px; }
+.bulk-row:not(:first-child) td { border-top: 1px solid var(--row-line); }
+.bulk-cell {
+  width: 100%; min-width: 110px; height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: none;
+  font: inherit; color: inherit; resize: none;
+}
+textarea.bulk-cell { padding-top: 6px; min-width: 160px; }
+.bulk-cell:hover { background: var(--field); }
+.bulk-cell:focus { outline: none; background: var(--bg); border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.bulk-cell.missing { border-color: var(--danger); }
+.bulk-x { width: 36px; text-align: right; }
+.bulk-row.skipped .bulk-cell { color: color-mix(in srgb, var(--text) 40%, var(--bg)); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text) 30%, var(--bg)); }
+.bulk-dup td { padding: 0 8px 8px; }
+.bulk-dup-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 6px 6px 10px; border-radius: 10px;
+  background: color-mix(in srgb, var(--warn) 9%, var(--bg)); font-size: 12px;
+}
+.bulk-dup.skipped .bulk-dup-row { background: var(--field); }
+.bulk-dup-label { color: var(--secondary); }
+.bulk-who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.bulk-av {
+  width: 24px; height: 24px; border-radius: 12px; background: var(--mark); color: #fff; font-size: 10px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex: none;
+}
+.bulk-av img { width: 100%; height: 100%; object-fit: cover; }
+.bulk-who-text b { font-weight: 600; }
+.bulk-who-text span { color: var(--secondary); }
+.bulk-more { color: var(--secondary); }
+.bulk-dup-row .seg button { height: 24px; padding: 0 10px; font-size: 12px; }
+.bulk-dup-row .grow { flex: 1; }
+.bulk-failed td { padding: 0 12px 8px; color: var(--danger); font-size: 12px; }
+.bulk-list { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bulk-list .check-row { align-items: center; white-space: nowrap; }
+.bulk-list .check-row input { margin-top: 0; }
+.bulk-list .input { flex: 1; min-width: 200px; max-width: 320px; height: 32px; }
+.bulk-list .input:disabled { color: color-mix(in srgb, var(--text) 40%, var(--bg)); }
+.bulk .dlg-foot .grow { flex: 1; }

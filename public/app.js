@@ -71,7 +71,7 @@ async function api(path, { method = 'GET', body } = {}) {
 // changed elsewhere, so the “Synced” time means “current as of”. It checks again when you come
 // back to the tab after a minute away, and every five minutes while the tab is in view.
 
-const WRITES_TO_GOOGLE = /^\/(contacts(\/(?!lookup\b)[^/?]+(\/photo)?)?|lists|archive)(\?|$)/;
+const WRITES_TO_GOOGLE = /^\/(contacts(\/(?!lookup\b|parse\b)[^/?]+(\/photo)?)?|lists|archive)(\?|$)/;
 const CHECK_AFTER_AWAY = 60_000;
 const CHECK_EVERY = 5 * 60_000;
 let syncSoonTimer;
@@ -268,7 +268,10 @@ function renderShell() {
             <button type="button" class="btn" data-action="columns">${ICON.columns} Columns</button>
             <button type="button" class="btn" data-action="add-to-list" id="add-to-list-btn" title="Add people to this list (A)" aria-label="Add people to this list" hidden>${ICON.plus} Add</button>
             <button type="button" class="btn" data-action="compose" id="msg-btn">Message All</button>
-            <button type="button" class="btn primary" data-action="new">New Contact</button>
+            <span class="split-btn">
+              <button type="button" class="btn primary" data-action="new">New Contact</button>
+              <button type="button" class="btn primary split-caret" data-action="new-menu" aria-label="More ways to add contacts" aria-haspopup="menu" title="More ways to add">${ICON.down}</button>
+            </span>
           </div>
         </div>
         <div class="content">
@@ -2305,6 +2308,55 @@ function openListMenu(btn) {
   m.showPopover();
   placePopover(m, btn);
   m.querySelector('button')?.focus();
+}
+
+/** The caret beside New Contact: other ways to add people. */
+function openNewMenu(btn) {
+  let m = $('#new-menu');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'new-menu';
+    m.className = 'menu';
+    m.popover = 'auto';
+    m.setAttribute('role', 'menu');
+    m.innerHTML = `<button type="button" role="menuitem" data-action="new">New Contact</button>
+      <button type="button" role="menuitem" data-action="bulk-add">Bulk Add…</button>`;
+    document.body.append(m);
+  }
+  if (m.matches(':popover-open')) return m.hidePopover();
+  m.showPopover();
+  // Right-aligned under the button.
+  const r = btn.closest('.split-btn').getBoundingClientRect();
+  m.style.top = `${Math.round(r.bottom + 4)}px`;
+  m.style.left = `${Math.round(Math.max(8, r.right - m.offsetWidth))}px`;
+  m.querySelector('[data-action="bulk-add"]')?.focus();
+}
+
+async function openBulk() {
+  if (!S.session.accounts.length) return toast('Connect a Google account first.');
+  let accountId = S.filter.accountId || S.filter.id || S.session.accounts[0].id;
+  if (!accountById(accountId)) accountId = S.session.accounts[0].id;
+  const groups = accountById(accountId)?.groups ?? [];
+  const viewing = S.filter.type === 'group' && S.filter.accountId === accountId ? groups.find((g) => g.id === S.filter.id) : null;
+  const { openBulkAdd } = await import('./bulk.js');
+  openBulkAdd({
+    api,
+    toast,
+    icons: ICON,
+    accountId,
+    listNames: groups.map((g) => g.name),
+    viewList: viewing && viewing.id !== 'contactGroups/myContacts' ? { id: viewing.id, name: viewing.name } : null,
+    contactById: (id) => S.contacts.find((c) => c.id === id),
+    onList: (acct, r) => applyListResult(acct, r),
+    onAdded: async ({ list }) => {
+      await loadContacts();
+      if (list && !(S.filter.type === 'group' && S.filter.id === list.id)) {
+        S.filter = { type: 'group', accountId: list.accountId, id: list.id };
+        showFilter();
+        syncUrl(true);
+      }
+    },
+  });
 }
 
 function placePopover(m, anchor) {
@@ -5759,8 +5811,14 @@ document.addEventListener('click', async (e) => {
     case 'edit':
       return startEdit(false);
     case 'new':
+      $('#new-menu')?.hidePopover();
       if (!(await confirmDiscard())) return;
       return startEdit(true);
+    case 'new-menu':
+      return openNewMenu(t);
+    case 'bulk-add':
+      $('#new-menu')?.hidePopover();
+      return openBulk();
     case 'cancel-edit':
       draft = null;
       S.mode = 'view';
