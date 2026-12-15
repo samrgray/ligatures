@@ -76,9 +76,17 @@ const CHECK_AFTER_AWAY = 60_000;
 const CHECK_EVERY = 5 * 60_000;
 let syncSoonTimer;
 
+/** While Bulk Add is creating people, hold the check until it’s done. */
+let syncHeld = false;
+function holdSync(on) {
+  syncHeld = on;
+  if (!on) syncSoon();
+}
+
 /** One background check after a burst of edits. */
 function syncSoon() {
   clearTimeout(syncSoonTimer);
+  if (syncHeld) return;
   syncSoonTimer = setTimeout(() => {
     // A check already running may have started before this edit; go again when it ends.
     if (S.syncing) S.syncAgain = true;
@@ -91,7 +99,7 @@ function lastChecked() {
 }
 
 function checkIfStale(maxAge) {
-  if (!S.session?.user || !S.session.accounts.length || document.hidden) return;
+  if (!S.session?.user || !S.session.accounts.length || document.hidden || syncHeld) return;
   if (Date.now() - lastChecked() > maxAge) sync({ quiet: true });
 }
 
@@ -2348,6 +2356,16 @@ async function openBulk() {
     viewList: viewing && viewing.id !== 'contactGroups/myContacts' ? { id: viewing.id, name: viewing.name } : null,
     contactById: (id) => S.contacts.find((c) => c.id === id),
     onList: (acct, r) => applyListResult(acct, r),
+    holdSync,
+    allIds: () => S.contacts.map((c) => c.id),
+    isThere: (p, before) => {
+      const norm = (x) => (x ?? '').trim().toLowerCase();
+      const emails = p.emails.map(norm);
+      return S.contacts.some(
+        (c) => !before.has(c.id) && c.accountId === accountId && norm(c.givenName) === norm(p.givenName) && norm(c.familyName) === norm(p.familyName)
+          && norm(c.organization) === norm(p.organization) && (!emails.length || emails.includes(norm(c.email))),
+      );
+    },
     onAdded: async ({ list }) => {
       await loadContacts();
       if (list && !(S.filter.type === 'group' && S.filter.id === list.id)) {

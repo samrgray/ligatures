@@ -186,6 +186,16 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
     return r;
   };
 
+  // A contact just made by Ligatures carries its new ID, which may not be saved here yet (the
+  // create is still finishing). Use that ID rather than a random one, so the two land on the same
+  // row. Only if no contact anywhere has it.
+  const unknown = [...new Set(result.contacts.flatMap((c) => (c.deleted ? [] : c.linkIds)).filter((id) => !byId.has(id)))];
+  const taken = new Set(
+    unknown.length
+      ? (await db.prepare('SELECT id FROM contacts WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(unknown)).all<{ id: string }>()).results.map((r) => r.id)
+      : [],
+  );
+
   const assigned = new Set<string>();
   const upserts: Record<string, unknown>[] = [];
   const notes: { id: string; notes: string }[] = [];
@@ -203,7 +213,8 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
     const pcidRow = byPcid && !assigned.has(byPcid.id) ? byPcid : undefined;
     const primary = linked.find((r) => r.nvals > 0) ?? linked[0] ?? pcidRow;
 
-    const id = primary?.id ?? crypto.randomUUID();
+    const own = c.linkIds.length === 1 && !byId.has(c.linkIds[0]) && !taken.has(c.linkIds[0]) && !assigned.has(c.linkIds[0]) ? c.linkIds[0] : null;
+    const id = primary?.id ?? own ?? crypto.randomUUID();
     for (const other of [...linked, pcidRow]) {
       if (!other || other.id === id || merges.some((m) => m.id === other.id)) continue;
       merges.push({ id: other.id, into: id });

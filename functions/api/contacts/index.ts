@@ -132,13 +132,20 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
     created_at: t,
     draft: body.draft ? 1 : 0,
   };
+  // A sync running at the same moment may already have picked the new contact up from Google
+  // (with an ID of its own). Then that row stands: the contact exists, and answering with an
+  // error would only get it created again.
   await env.DB
     .prepare(
-      `INSERT INTO contacts (id, user_id, account_id, provider_contact_id, etag, display_name, sort_key, data_json,
+      `INSERT OR IGNORE INTO contacts (id, user_id, account_id, provider_contact_id, etag, display_name, sort_key, data_json,
          link_stamped, merged_into, deleted_at, updated_at, created_at, draft)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, NULL, ?10, ?10, ?11)`,
     )
     .bind(row.id, row.user_id, row.account_id, row.provider_contact_id, row.etag, row.display_name, row.sort_key, row.data_json, row.link_stamped, t, body.draft ? 1 : 0)
     .run();
-  return json(await contactPayload(env.DB, user, row, account), 201);
+  const saved = await env.DB
+    .prepare('SELECT * FROM contacts WHERE account_id = ?1 AND provider_contact_id = ?2 AND deleted_at IS NULL AND merged_into IS NULL')
+    .bind(account.id, row.provider_contact_id)
+    .first<ContactRow>();
+  return json(await contactPayload(env.DB, user, saved ?? row, account), 201);
 };

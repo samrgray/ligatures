@@ -49,7 +49,10 @@ function dlg() {
     d.addEventListener('cancel', (e) => {
       if (B?.busy) e.preventDefault();
     });
-    d.addEventListener('close', () => (B = null));
+    d.addEventListener('close', () => {
+      B?.holdSync?.(false);
+      B = null;
+    });
   }
   return d;
 }
@@ -338,6 +341,8 @@ async function add() {
   }
   const groups = [list?.id, B.viewList?.id].filter(Boolean);
   const added = [];
+  const before = new Set(B.allIds?.() ?? []);
+  B.holdSync?.(true);
   for (const p of people) {
     try {
       const c = await create(editFor(p, groups));
@@ -351,13 +356,17 @@ async function add() {
       p.error = e.message || 'Couldn’t add this person.';
     }
     B.done++;
-    if (!B) return; // closed
+    if (!B) return; // closed (holdSync was released by the dialog closing)
     const btn = d.querySelector('[data-bulk-add]');
     if (btn) btn.textContent = `Adding ${Math.min(B.done + 1, B.total)} of ${B.total}…`;
   }
+  B.holdSync?.(false);
   B.busy = false;
-  const failed = people.filter((p) => !p.added);
   await B.onAdded?.({ ids: added, list: list ? { accountId: B.accountId, id: list.id, name: list.name } : null });
+  // An error can come back after Google already made the contact. Anyone who’s now in your
+  // contacts counts as added, so trying again can’t make a second copy.
+  for (const p of people) if (!p.added && B.isThere?.(p, before)) p.added = true;
+  const failed = people.filter((p) => !p.added);
   if (!failed.length) {
     const toast = B.toast;
     d.close();
