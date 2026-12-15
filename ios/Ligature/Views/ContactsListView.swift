@@ -99,6 +99,7 @@ struct ContactsListView: View {
         return 20 + CGFloat(photoSize) + 12 + (selecting ? 40 : 0)
     }
     @State private var showNew = false
+    @State private var showBulkAdd = false
     @State private var showReminders = false
     @State private var snoozing: ReminderEditTarget?
     @State private var showSettings = false
@@ -394,10 +395,19 @@ struct ContactsListView: View {
                         Button { startSearching() } label: { Image(systemName: "magnifyingglass") }
                             .accessibilityLabel("Search")
                     }
+                    // Tap for a new contact; hold for other ways to add people.
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { showNew = true } label: { Image(systemName: "plus") }
-                            .accessibilityLabel("New Contact")
-                            .disabled(store.accounts.isEmpty)
+                        Menu {
+                            Button { showNew = true } label: { Label("New Contact", systemImage: "person.crop.circle.badge.plus") }
+                            Button { showBulkAdd = true } label: { Label("Bulk Add…", systemImage: "person.2") }
+                        } label: {
+                            Image(systemName: "plus")
+                        } primaryAction: {
+                            showNew = true
+                        }
+                        .accessibilityLabel("New Contact")
+                        .accessibilityHint("Hold for Bulk Add")
+                        .disabled(store.accounts.isEmpty)
                     }
                 }
             }
@@ -418,6 +428,18 @@ struct ContactsListView: View {
                 ContactEditView(mode: .new, list: ListRef(accountId: accountId, id: id))
             } else {
                 ContactEditView(mode: .new)
+            }
+        }
+        .sheet(isPresented: $showBulkAdd) {
+            // Like New Contact, they join the list you’re viewing; then show the list they went into.
+            if case let .list(accountId, id) = filter {
+                BulkAddView(list: ListRef(accountId: accountId, id: id)) { made in
+                    if let made { filter = .list(accountId: made.accountId, id: made.id) }
+                }
+            } else {
+                BulkAddView { made in
+                    if let made { filter = .list(accountId: made.accountId, id: made.id) }
+                }
             }
         }
         .sheet(isPresented: $showSettings, onDismiss: { store.applyFont() }) { SettingsView() }

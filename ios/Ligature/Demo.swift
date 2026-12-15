@@ -167,6 +167,28 @@ extension Store {
         return d
     }
 
+    /// A simple stand-in for the server’s reading: one person per line.
+    func demoParseBulk(_ text: String) -> BulkParse {
+        func all(_ pattern: String, in s: String) -> [String] {
+            guard let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return [] }
+            return re.matches(in: s, range: NSRange(s.startIndex..., in: s)).compactMap { Range($0.range, in: s).map { String(s[$0]).trimmingCharacters(in: .whitespaces) } }
+        }
+        let email = "[^\\s,;<>()]+@[^\\s,;<>()]+\\.[a-z]{2,}"
+        let phone = "\\+?\\d[\\d\\s().-]{6,}\\d"
+        let people = text.split(whereSeparator: \.isNewline).map(String.init).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.map { line in
+            let emails = all(email, in: line)
+            let phones = all(phone, in: line)
+            var rest = line
+            for x in emails + phones { rest = rest.replacingOccurrences(of: x, with: " ") }
+            let words = rest.components(separatedBy: CharacterSet(charactersIn: " ,;<>()\"")).filter { !$0.isEmpty }
+            let matches = contacts.filter { c in emails.contains { $0.lowercased() == c.email.lowercased() } }.map { BulkMatch(id: $0.id, reason: "email") }
+            return BulkPerson(givenName: words.first ?? "", familyName: words.dropFirst().joined(separator: " "), organization: "", title: "",
+                              emails: emails, phones: phones, urls: [], notes: "", matches: matches)
+        }
+        let fields = ["emails", "phones"].filter { f in people.contains { f == "emails" ? !$0.emails.isEmpty : !$0.phones.isEmpty } }
+        return BulkParse(fields: fields, people: people)
+    }
+
     func demoCreate(_ edit: [String: Any]) -> ContactDetail {
         let first = edit["givenName"] as? String ?? ""
         let last = edit["familyName"] as? String ?? ""

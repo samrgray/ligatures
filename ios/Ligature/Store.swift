@@ -288,13 +288,29 @@ final class Store {
         }
     }
 
-    func create(accountId: String, edit: [String: Any], draft: Bool = false) async throws -> ContactDetail {
+    /// `refresh: false` when adding many, followed by `finishAdding()`.
+    @discardableResult
+    func create(accountId: String, edit: [String: Any], draft: Bool = false, refresh: Bool = true) async throws -> ContactDetail {
         if demo { return demoCreate(edit) }
         let d: ContactDetail = try await api.post("/contacts", ["accountId": accountId, "edit": edit, "draft": draft])
         apply(d)
+        if refresh {
+            await refreshContacts()
+            syncSoon()
+        }
+        return d
+    }
+
+    func finishAdding() async {
+        if demo { return }
         await refreshContacts()
         syncSoon()
-        return d
+    }
+
+    /// The people Ligatures finds in pasted text, and who among your contacts each may already be.
+    func parseBulk(_ text: String) async throws -> BulkParse {
+        if demo { return demoParseBulk(text) }
+        return try await api.post("/contacts/parse", ["text": text])
     }
 
     /// Save one view’s table setup (sort, say), keeping every other view’s as the web left it.
