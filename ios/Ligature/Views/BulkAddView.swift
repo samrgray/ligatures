@@ -295,6 +295,7 @@ struct BulkAddView: View {
             createdList = g
         }
         let groups = [made?.id, list?.id].compactMap { $0 }
+        let before = Set(store.contacts.map(\.id))
         for i in people.indices where !people[i].skip {
             do {
                 try await create(edit(people[i], groups: groups), accountId: accountId)
@@ -306,6 +307,22 @@ struct BulkAddView: View {
             done += 1
         }
         await store.finishAdding()
+        // An error can come back after Google already made the contact. Anyone who’s now in your
+        // contacts counts as added, so trying again can’t make a second copy.
+        func norm(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        for i in people.indices where !people[i].skip && !people[i].added {
+            let p = people[i]
+            let emails = p.emails.map(norm)
+            let there = store.contacts.contains { c in
+                !before.contains(c.id) && c.accountId == accountId && norm(c.givenName) == norm(p.givenName)
+                    && norm(c.familyName) == norm(p.familyName) && norm(c.organization) == norm(p.organization)
+                    && (emails.isEmpty || emails.contains(norm(c.email)))
+            }
+            if there {
+                people[i].added = true
+                people[i].error = nil
+            }
+        }
 
         let added = people.filter(\.added).count
         let failed = people.filter { !$0.skip && !$0.added }
