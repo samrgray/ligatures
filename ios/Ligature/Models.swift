@@ -109,7 +109,7 @@ struct FieldDef: Codable, Identifiable, Hashable {
     let id: String
     let label: String
     let type: String // text, longtext, date, url, checkbox
-    /// Built-in fields: "neighborhood", "signal", "signal_username".
+    /// Built-in fields: "pronunciation", "neighborhood", "signal", "signal_username".
     var key: String?
     /// A list’s own field: only on people in that list. listName outlives the list.
     var accountId: String? = nil
@@ -314,8 +314,17 @@ struct ContactDetail: Codable, Hashable {
     let account: AccountRef
     /// Who the @-mentions in the notes and fields point to (so links survive renames).
     var mentions: [MentionRef]? = nil
+    /// A recording of their name being said (the audio itself is fetched when played).
+    var pronunciation: Pronunciation? = nil
 
     func mentions(in source: String) -> [MentionRef] { (mentions ?? []).filter { $0.source == source } }
+}
+
+/// A recording of someone saying their name: its MIME type, length, and when it was made.
+struct Pronunciation: Codable, Hashable {
+    let type: String
+    let seconds: Double?
+    let at: Double
 }
 
 /// One remembered @-mention: in which text (“notes” or “f:<field id>”), the name, and who.

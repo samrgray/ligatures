@@ -310,6 +310,7 @@ struct ContactDetailView: View {
                             picker
                         }
                     }
+                    sayLine
                     if !subtitle.isEmpty {
                         HStack(alignment: .firstTextBaseline) {
                             Text(subtitle)
@@ -406,6 +407,24 @@ struct ContactDetailView: View {
     }
 
     private var signalUsername: String { ownValue("signal_username").trimmingCharacters(in: .whitespaces) }
+
+    /// Under their name: how to say it, and a button to hear it.
+    @ViewBuilder private var sayLine: some View {
+        let text = ownValue("pronunciation").trimmingCharacters(in: .whitespacesAndNewlines)
+        let recorded = detail?.pronunciation != nil
+        if !text.isEmpty || recorded {
+            HStack(spacing: 2) {
+                if !text.isEmpty {
+                    Text(text)
+                        .font(.app(.subheadline))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+                if recorded { SayPlayButton(contactId: id, size: 14).padding(.vertical, -6) }
+            }
+            .padding(.top, -6)
+        }
+    }
 
     private var onSignal: Bool {
         detail?.archived == nil && (ownValue("signal") == "1" || !signalUsername.isEmpty)
@@ -771,20 +790,28 @@ struct FieldEditor: View {
                     .fieldWell(focused: focused)
                 mentions
             default:
-                TextField(field.type == "url" ? "https://" : "Add", text: $text)
-                    .keyboardType(field.type == "url" ? .URL : .default)
-                    .textInputAutocapitalization(field.type == "url" || field.key == "signal_username" ? .never : .sentences)
-                    .autocorrectionDisabled(field.type == "url" || field.key == "signal_username")
-                    .focused($focused)
-                    .submitLabel(.done)
-                    .onSubmit(save)
-                    .fieldWell(focused: focused)
+                HStack(spacing: 4) {
+                    textField
+                    // Pronunciation: a recording of their name to go with how it’s written.
+                    if field.key == "pronunciation" { SayControls(contactId: contactId) }
+                }
                 mentions
             }
         }
         .onAppear { text = stored }
         .onChange(of: stored) { _, v in if !focused { text = v } }
         .onChange(of: focused) { _, isFocused in if !isFocused { save() } }
+    }
+
+    private var textField: some View {
+        TextField(field.type == "url" ? "https://" : field.key == "pronunciation" ? "How to say it" : "Add", text: $text)
+            .keyboardType(field.type == "url" ? .URL : .default)
+            .textInputAutocapitalization(field.type == "url" || field.key == "signal_username" || field.key == "pronunciation" ? .never : .sentences)
+            .autocorrectionDisabled(field.type == "url" || field.key == "signal_username" || field.key == "pronunciation")
+            .focused($focused)
+            .submitLabel(.done)
+            .onSubmit(save)
+            .fieldWell(focused: focused)
     }
 
     /// Tagging people: suggestions while typing “@”, links to them otherwise.

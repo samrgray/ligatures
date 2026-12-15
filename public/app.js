@@ -2987,7 +2987,7 @@ function ownFieldInput(f, value) {
   const common = `id="${id}" class="own-input" data-field="${h(f.id)}" autocomplete="off"`;
   if (f.type === 'longtext') return `<textarea ${common} rows="1" placeholder="Add">${h(value)}</textarea>`;
   const type = f.type === 'date' ? 'date' : f.type === 'url' ? 'url' : 'text';
-  return `<input ${common} type="${type}" value="${h(value)}" placeholder="${f.type === 'url' ? 'https://' : f.key === 'signal_username' ? 'Username or link' : 'Add'}"${f.key === 'signal_username' ? ' autocapitalize="off" spellcheck="false"' : ''}>`;
+  return `<input ${common} type="${type}" value="${h(value)}" placeholder="${f.type === 'url' ? 'https://' : f.key === 'signal_username' ? 'Username or link' : f.key === 'pronunciation' ? 'How to say it' : 'Add'}"${f.key === 'signal_username' || f.key === 'pronunciation' ? ' autocapitalize="off" spellcheck="false"' : ''}>`;
 }
 
 function renderDetail() {

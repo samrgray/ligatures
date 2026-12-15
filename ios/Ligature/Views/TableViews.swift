@@ -693,8 +693,8 @@ struct ContactsTable: View {
                 .font(.app(.subheadline))
                 .lineLimit(1...3)
                 .keyboardType(f.type == "url" ? .URL : .default)
-                .textInputAutocapitalization(f.type == "url" || f.key == "signal_username" ? .never : .sentences)
-                .autocorrectionDisabled(f.type == "url" || f.key == "signal_username")
+                .textInputAutocapitalization(f.type == "url" || f.key == "signal_username" || f.key == "pronunciation" ? .never : .sentences)
+                .autocorrectionDisabled(f.type == "url" || f.key == "signal_username" || f.key == "pronunciation")
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit { commit() }

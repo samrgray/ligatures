@@ -43,6 +43,30 @@ final class API {
         try await send("DELETE", path, body: nil)
     }
 
+    /// Raw bytes, such as a recording.
+    func data(_ path: String) async throws -> Data {
+        guard let url = URL(string: "/api" + path, relativeTo: baseURL) else {
+            throw APIError(status: 0, message: "Bad server address.", code: nil, contact: nil)
+        }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 60
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: req)
+        } catch {
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            throw APIError(status: 0, message: "Couldn’t reach Ligatures. Check your connection.", code: "offline", contact: nil)
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            let b = try? decoder.decode(ErrorBody.self, from: data)
+            throw APIError(status: status, message: b?.error ?? "Something went wrong (\(status)).", code: b?.code, contact: b?.contact)
+        }
+        return data
+    }
+
     private func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]?) async throws -> T {
         guard let url = URL(string: "/api" + path, relativeTo: baseURL) else {
             throw APIError(status: 0, message: "Bad server address.", code: nil, contact: nil)

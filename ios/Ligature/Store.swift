@@ -407,6 +407,52 @@ final class Store {
         }
     }
 
+    // MARK: - Name pronunciation (only in Ligature)
+
+    /// Recordings already fetched (or made here), by contact and when they were recorded.
+    @ObservationIgnored private var sayAudio: [String: Data] = [:]
+
+    /// Save a recording of their name (AAC in an MP4 box).
+    func savePronunciation(_ id: String, audio: Data, seconds: Double) async {
+        let at = Date().timeIntervalSince1970 * 1000
+        if demo {
+            details[id]?.pronunciation = Pronunciation(type: "audio/mp4", seconds: seconds, at: at)
+            sayAudio["\(id) \(at)"] = audio
+            return
+        }
+        do {
+            let d: ContactDetail = try await api.put("/contacts/\(id)/pronunciation", ["audio": audio.base64EncodedString(), "type": "audio/mp4", "seconds": seconds])
+            if let p = d.pronunciation { sayAudio["\(id) \(p.at)"] = audio }
+            apply(d)
+        } catch {
+            handle(error)
+        }
+    }
+
+    func deletePronunciation(_ id: String) async {
+        if demo {
+            details[id]?.pronunciation = nil
+            return
+        }
+        do {
+            let d: ContactDetail = try await api.delete("/contacts/\(id)/pronunciation")
+            apply(d)
+        } catch {
+            handle(error)
+        }
+    }
+
+    /// The recording’s audio, fetched once.
+    func pronunciationAudio(_ id: String) async throws -> Data? {
+        guard let p = details[id]?.pronunciation else { return nil }
+        let key = "\(id) \(p.at)"
+        if let d = sayAudio[key] { return d }
+        if demo { return nil }
+        let d = try await api.data("/contacts/\(id)/pronunciation?v=\(Int(p.at))")
+        sayAudio[key] = d
+        return d
+    }
+
     // MARK: - Your fields: defined here, kept only in Ligature
 
     /// A new field, on every contact or (with `list`) only on people in that list. Nil if it

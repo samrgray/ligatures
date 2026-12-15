@@ -13,6 +13,7 @@ extension Store {
         ]
         accounts = [Account(id: "demo", provider: "google", providerName: "Google", label: "Google", canEmail: true, lastSyncedAt: Date().timeIntervalSince1970 * 1000, groups: lists)]
         fields = [
+            FieldDef(id: "say", label: "Pronunciation", type: "text", key: "pronunciation"),
             FieldDef(id: "met", label: "How we met", type: "text"),
             FieldDef(id: "follow", label: "Follow up", type: "date"),
             FieldDef(id: "interests", label: "Interests", type: "text"),
@@ -55,6 +56,7 @@ extension Store {
             var fields: [String: String] = [:]
             if i % 3 == 0 { fields["met"] = ["Design Week", "Neighbors", "College", "Book club"][i % 4] }
             if i % 4 == 1 { fields["signal"] = "1" }
+            if i == 4 { fields["say"] = "mar-KOH bel-LEE-nee" }
             if i == 7 { fields["follow"] = "2026-11-02"; fields["interests"] = "Ceramics, trail running" }
             return ContactRow(
                 id: "demo-\(i)", accountId: "demo", givenName: first, familyName: last, displayName: "\(first) \(last)",
