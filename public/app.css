@@ -444,6 +444,22 @@ dialog.place-dlg { width: 100vw; height: 100dvh; max-width: none; max-height: no
 textarea.own-input { overflow: hidden; }
 .own-status { font-size: 12px; color: var(--secondary); min-height: 17px; }
 
+/* Name pronunciation: the field with its recording, and the line under the name. */
+.say-row { display: flex; align-items: center; gap: 2px; }
+.say-row .own-input { flex: 1; min-width: 0; }
+.say-btn {
+  flex: none; border: 0; background: none; height: 28px; min-width: 28px; padding: 0 7px; border-radius: 14px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--secondary);
+}
+.say-btn:hover { background: var(--field); color: var(--text); }
+.say-btn.playing { color: var(--accent); }
+.say-btn.say-recording { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--card)); font-variant-numeric: tabular-nums; font-size: 13px; }
+.say-recording svg { animation: say-pulse 1.2s ease-in-out infinite; }
+@keyframes say-pulse { 50% { color: color-mix(in srgb, var(--danger) 35%, var(--card)); } }
+.say-line { display: flex; align-items: center; gap: 2px; color: var(--secondary); margin: 1px 0 2px; }
+.say-line .say-btn { height: 24px; min-width: 24px; margin-left: -4px; }
+.say-line span + .say-btn { margin-left: 2px; }
+
 .foot { border-top: 1px solid var(--border); padding-top: 14px; font-size: 12px; color: var(--secondary); }
 .empty-detail { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--secondary); padding: 40px; text-align: center; }
 

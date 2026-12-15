@@ -69,6 +69,10 @@ export async function contactPayload(db: D1Database, user: UserRow, row: Contact
     archived = { at: a?.archived_at ?? row.archived_at, groups: card.groups };
   }
   const fields: Record<string, string> = Object.fromEntries(values.map((v) => [v.field_id, v.value]));
+  const said = await db
+    .prepare('SELECT type, seconds, updated_at FROM pronunciations WHERE contact_id = ?1')
+    .bind(row.id)
+    .first<{ type: string; seconds: number | null; updated_at: number }>();
   return {
     id: row.id,
     etag: row.etag,
@@ -83,6 +87,8 @@ export async function contactPayload(db: D1Database, user: UserRow, row: Contact
     syncedAt: row.updated_at,
     // Who the @-mentions in the notes and fields point to (the links survive renames).
     mentions: await mentionsOf(db, row.id),
+    // A recording of their name being said; the audio is at /api/contacts/:id/pronunciation.
+    pronunciation: said ? { type: said.type, seconds: said.seconds, at: said.updated_at } : null,
   };
 }
 

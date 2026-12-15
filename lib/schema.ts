@@ -262,6 +262,24 @@ const MIGRATIONS: string[][] = [
     )`,
     `CREATE INDEX IF NOT EXISTS devices_user ON devices(user_id)`,
   ],
+  [
+    // Name pronunciation: a built-in text field (“shi-VAWN”), first among your fields…
+    `INSERT INTO field_defs (id, user_id, label, type, position, created_at, key)
+       SELECT lower(hex(randomblob(16))), u.id, 'Pronunciation', 'text',
+         (SELECT COALESCE(MIN(position), 1) - 1 FROM field_defs f WHERE f.user_id = u.id), CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'pronunciation'
+       FROM users u WHERE NOT EXISTS (SELECT 1 FROM field_defs f WHERE f.user_id = u.id AND f.key = 'pronunciation')`,
+    // …and a short recording of the name being said: base64 audio (WAV from the web, AAC from
+    // the iPhone, both play everywhere), its MIME type and length in seconds.
+    `CREATE TABLE IF NOT EXISTS pronunciations (
+      contact_id TEXT PRIMARY KEY REFERENCES contacts(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      audio TEXT NOT NULL,
+      type TEXT NOT NULL,
+      seconds REAL,
+      updated_at INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS pronunciations_user ON pronunciations(user_id)`,
+  ],
 ];
 
 let ready: Promise<void> | null = null;
@@ -292,6 +310,7 @@ async function migrate(db: D1Database): Promise<void> {
 }
 
 export const DEFAULT_FIELDS: { label: string; type: string; key?: string }[] = [
+  { label: 'Pronunciation', type: 'text', key: 'pronunciation' },
   { label: 'How we met', type: 'text' },
   { label: 'Neighborhood', type: 'text', key: 'neighborhood' },
   { label: 'On Signal', type: 'checkbox', key: 'signal' },

@@ -70,6 +70,7 @@ function seed() {
     { id: 'contactGroups/work', name: 'Work', system: false },
   ];
   const fields = [
+    { id: 'say', label: 'Pronunciation', type: 'text', key: 'pronunciation' },
     { id: 'met', label: 'How we met', type: 'text' },
     { id: 'follow', label: 'Follow up', type: 'date' },
     { id: 'interests', label: 'Interests', type: 'text' },
@@ -95,6 +96,7 @@ function seed() {
     if (i % 3 === 0) values.met = ['Design Week', 'Neighbors', 'College', 'Book club'][i % 4];
     if (i % 4 === 1) values.signal = '1';
     if (i % 2 === 0) values.hood = hoods[i % hoods.length];
+    if (i === 4) values.say = 'mar-KOH bel-LEE-nee';
     if (i === 7) Object.assign(values, { follow: '2026-11-02', interests: 'Ceramics, trail running' });
     if (lists.includes('contactGroups/neighbors')) values.gate = String(1200 + i * 37);
     return {
@@ -237,6 +239,7 @@ function payload(c) {
     linked: true,
     account: { id: ACCOUNT, provider: 'google', providerName: 'Google', label: 'Google' },
     syncedAt: D.syncedAt,
+    pronunciation: c.pronunciation ?? null,
   });
 }
 
@@ -398,6 +401,10 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
     }
     case 'PUT contacts': {
       const c = D.contacts.find((x) => x.id === id) ?? find(id);
+      if (sub === 'pronunciation') {
+        c.pronunciation = { type: b.type, seconds: b.seconds, at: Date.now(), url: `data:${b.type};base64,${b.audio}` };
+        return payload(c);
+      }
       if (sub === 'photo') {
         c.card.photoUrl = b.image?.startsWith('data:') ? b.image : `data:image/jpeg;base64,${b.image}`;
         c.photoOriginal = b.original ? { image: b.original, crop: b.crop } : undefined;
@@ -413,6 +420,10 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
     }
     case 'DELETE contacts': {
       const c = find(id);
+      if (sub === 'pronunciation') {
+        delete c.pronunciation;
+        return payload(c);
+      }
       c.card.photoUrl = '';
       delete c.photoOriginal;
       touch(c);

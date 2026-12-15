@@ -170,7 +170,8 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
         `SELECT c.id, c.provider_contact_id, c.merged_into, c.deleted_at,
            (SELECT COUNT(*) FROM field_values fv WHERE fv.contact_id = c.id)
              + (SELECT COUNT(*) FROM interactions i WHERE i.contact_id = c.id)
-             + (SELECT COUNT(*) FROM relationships r WHERE r.a_id = c.id OR r.b_id = c.id) AS nvals
+             + (SELECT COUNT(*) FROM relationships r WHERE r.a_id = c.id OR r.b_id = c.id)
+             + (SELECT COUNT(*) FROM pronunciations pr WHERE pr.contact_id = c.id) AS nvals
          FROM contacts c WHERE c.account_id = ?1 AND c.archived_at IS NULL AND c.draft = 0`,
       )
       .bind(account.id)
@@ -238,6 +239,14 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
           `INSERT OR IGNORE INTO field_values (contact_id, field_id, user_id, value, updated_at)
            SELECT json_extract(j.value, '$.into'), fv.field_id, fv.user_id, fv.value, fv.updated_at
            FROM field_values fv JOIN json_each(?1) j ON fv.contact_id = json_extract(j.value, '$.id')`,
+        )
+        .bind(j),
+      // And the recording of their name, if the survivor has none.
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO pronunciations (contact_id, user_id, audio, type, seconds, updated_at)
+           SELECT json_extract(j.value, '$.into'), pr.user_id, pr.audio, pr.type, pr.seconds, pr.updated_at
+           FROM pronunciations pr JOIN json_each(?1) j ON pr.contact_id = json_extract(j.value, '$.id')`,
         )
         .bind(j),
       db
@@ -319,7 +328,8 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
            WHERE c.account_id = ?1 AND c.link_stamped = 0 AND c.deleted_at IS NULL AND c.merged_into IS NULL AND c.archived_at IS NULL
              AND (EXISTS (SELECT 1 FROM field_values fv WHERE fv.contact_id = c.id)
                   OR EXISTS (SELECT 1 FROM interactions i WHERE i.contact_id = c.id)
-                  OR EXISTS (SELECT 1 FROM relationships r WHERE r.a_id = c.id OR r.b_id = c.id))
+                  OR EXISTS (SELECT 1 FROM relationships r WHERE r.a_id = c.id OR r.b_id = c.id)
+                  OR EXISTS (SELECT 1 FROM pronunciations pr WHERE pr.contact_id = c.id))
            LIMIT ?2`,
         )
         .bind(account.id, STAMPS_PER_SYNC)

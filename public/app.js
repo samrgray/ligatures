@@ -6,6 +6,7 @@ import {
 import { ROLES, otherId, relationshipBody, roleLabel, roleOf, togetherGroups, togetherName } from './relations.js';
 import { demoApi, demoOn, setDemo } from './demo.js';
 import { initMentions, mentionHtml, mentionLinks } from './mentions.js';
+import { MAX_SECONDS, playSay, startRecording, stopPlaying } from './pronounce.js';
 
 const S = {
   session: null,
@@ -156,6 +157,9 @@ const ICON = {
   check: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2.5 6.2 2.3 2.3 4.7-5"/></svg>',
   open: '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9"/></svg>',
   sync: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M13.5 8A5.5 5.5 0 1 1 8 2.5c1.8 0 3.2.8 4.3 2"/><path d="M12.5 1.5v3h-3"/></svg>',
+  mic: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg>',
+  speaker: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6v4h2.5l3.5 3V3L5 6z" fill="currentColor"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6.3 6.3 0 0 1 0 9"/></svg>',
+  stop: '<svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="1.5"/></svg>',
 };
 
 // ---------------------------------------------------------------- boot
@@ -1617,6 +1621,8 @@ async function closeDrawer(push = true) {
   if (S.mode !== 'view' && !(await confirmDiscard())) return false;
   draft = null;
   S.mode = 'view';
+  sayCancel();
+  stopPlaying();
   setDrawer(false, push);
   if (S.selectedId) $(`[data-open="${CSS.escape(S.selectedId)}"]`)?.focus({ preventScroll: true });
   return true;
@@ -2992,6 +2998,7 @@ function renderDetail() {
   el.inert = false;
   clearTimeout(loadingSoon);
   if (S.detail?.id && S.detail.id === S.selectedId) seen.set(S.detail.id, S.detail);
+  if (recording && (S.mode !== 'view' || recording.id !== S.selectedId)) sayCancel();
   if (S.mode === 'edit' || S.mode === 'new') {
     el.classList.remove('map-top');
     return renderEditor(el);
@@ -3061,6 +3068,7 @@ function renderDetail() {
         }
         <div class="hero-text">
           <div class="hero-line"><h1>${h(c.displayName || 'No name')}</h1>${subtitle ? '' : '<span class="place-slot"></span>'}</div>
+          ${sayLine(d)}
           ${subtitle ? `<div class="hero-line"><div class="subtitle">${h(subtitle)}</div><span class="place-slot"></span></div>` : ''}
           ${
             phones.length || emails.length || onSignal(d)
@@ -3130,8 +3138,111 @@ function knownMentions(source) {
 
 function ownFieldRow(f) {
   const value = S.detail?.fields[f.id] ?? '';
+  if (f.key === 'pronunciation') {
+    return `<dt><label for="own-${h(f.id)}">${h(f.label)}</label></dt><dd class="say-row">${ownFieldInput(f, value)}${sayControls(S.detail)}</dd>`;
+  }
   const tags = f.type === 'text' || f.type === 'longtext' ? mentionLinks(value, knownMentions(`f:${f.id}`)) : '';
   return `<dt><label for="own-${h(f.id)}">${h(f.label)}</label></dt><dd>${ownFieldInput(f, value)}${tags}</dd>`;
+}
+
+// ---------------------------------------------------------------- name pronunciation
+
+const pronunciationField = () => S.session.fields.find((f) => f.key === 'pronunciation');
+const sayText = (d) => (d?.fields?.[pronunciationField()?.id] ?? '').trim();
+/** Where their recording plays from (the demo keeps it in memory). */
+const sayUrl = (d) => d.pronunciation.url ?? `/api/contacts/${encodeURIComponent(d.id)}/pronunciation?v=${d.pronunciation.at}`;
+let recording = null; // { id, rec, seconds } while the microphone is on
+const clock = (s) => `0:${String(Math.min(MAX_SECONDS, Math.floor(s))).padStart(2, '0')}`;
+
+/** Under the name: how to say it, and its recording. */
+function sayLine(d) {
+  const text = sayText(d);
+  if (!text && !d.pronunciation) return '';
+  return `<div class="say-line">${text ? `<span>${h(text)}</span>` : ''}${
+    d.pronunciation ? `<button type="button" class="say-btn" data-action="say-play" aria-label="Play how to say their name" title="Play">${ICON.speaker}</button>` : ''
+  }</div>`;
+}
+
+/** Next to the Pronunciation field: record, or play and remove the recording. */
+function sayControls(d) {
+  if (!d || d.archived) return d?.pronunciation ? `<button type="button" class="say-btn" data-action="say-play" aria-label="Play recording" title="Play">${ICON.speaker}</button>` : '';
+  if (recording?.id === d.id) {
+    return `<button type="button" class="say-btn say-recording" data-action="say-stop" aria-label="Stop recording" title="Stop">${ICON.stop}<span class="say-clock">${clock(recording.seconds)}</span></button>`;
+  }
+  if (d.pronunciation) {
+    return `<button type="button" class="say-btn" data-action="say-play" aria-label="Play recording" title="Play">${ICON.speaker}</button><button type="button" class="say-btn" data-action="say-delete" aria-label="Delete recording" title="Delete recording">${ICON.x}</button>`;
+  }
+  return `<button type="button" class="say-btn" data-action="say-record" aria-label="Record how to say their name" title="Record how to say their name">${ICON.mic}</button>`;
+}
+
+function sayChanged(id, d) {
+  if (S.detail?.id === id) S.detail = { ...S.detail, pronunciation: d.pronunciation ?? null, linked: d.linked ?? S.detail.linked, etag: d.etag ?? S.detail.etag };
+  if (S.mode === 'view') renderDetail();
+}
+
+async function sayRecord() {
+  const d = S.detail;
+  if (!d || recording) return;
+  const mine = { id: d.id, seconds: 0, rec: null };
+  recording = mine;
+  renderDetail();
+  try {
+    const rec = await startRecording({
+      onTick: (s) => {
+        if (recording !== mine) return;
+        mine.seconds = s;
+        const el = $('.say-clock');
+        if (el) el.textContent = clock(s);
+      },
+      onAutoStop: () => recording === mine && saySave(),
+    });
+    if (recording !== mine) return rec.cancel(); // moved on to someone else meanwhile
+    mine.rec = rec;
+  } catch (e) {
+    if (recording === mine) recording = null;
+    renderDetail();
+    handleError(e);
+  }
+}
+
+async function saySave() {
+  const r = recording;
+  if (!r?.rec) return;
+  recording = null;
+  let clip;
+  try {
+    clip = await r.rec.stop();
+  } catch (e) {
+    renderDetail();
+    return handleError(e);
+  }
+  renderDetail();
+  try {
+    const d = await api(`/contacts/${encodeURIComponent(r.id)}/pronunciation`, { method: 'PUT', body: clip });
+    sayChanged(r.id, d);
+  } catch (e) {
+    handleError(e);
+  }
+}
+
+/** Opening someone else (or editing) turns the microphone off without saving. */
+function sayCancel() {
+  if (!recording) return;
+  recording.rec?.cancel();
+  recording = null;
+}
+
+async function sayDelete() {
+  const d = S.detail;
+  if (!d?.pronunciation) return;
+  const name = d.card.givenName || d.card.displayName;
+  if (!window.confirm(`Delete the recording of ${name ? `${name}’s` : 'their'} name?`)) return;
+  stopPlaying();
+  try {
+    sayChanged(d.id, await api(`/contacts/${encodeURIComponent(d.id)}/pronunciation`, { method: 'DELETE' }));
+  } catch (e) {
+    handleError(e);
+  }
 }
 
 function pastValue(f, v) {
@@ -5619,6 +5730,14 @@ document.addEventListener('click', async (e) => {
       }
       return;
     }
+    case 'say-record':
+      return sayRecord();
+    case 'say-stop':
+      return saySave();
+    case 'say-play':
+      return S.detail?.pronunciation && playSay(sayUrl(S.detail), [...document.querySelectorAll('[data-action="say-play"]')]);
+    case 'say-delete':
+      return sayDelete();
     case 'clear-past': {
       const f = fieldById(t.dataset.id);
       if (!S.detail || !f || !window.confirm(`Remove ${S.detail.card.givenName || 'their'}${S.detail.card.givenName ? '’s' : ''} “${f.label}”?`)) return;

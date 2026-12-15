@@ -202,6 +202,7 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
       env.DB.prepare('DELETE FROM relationships WHERE a_id IN (SELECT value FROM json_each(?1)) OR b_id IN (SELECT value FROM json_each(?1))').bind(j),
       env.DB.prepare('DELETE FROM field_values WHERE contact_id IN (SELECT value FROM json_each(?1))').bind(j),
       env.DB.prepare('DELETE FROM photo_originals WHERE contact_id IN (SELECT value FROM json_each(?1))').bind(j),
+      env.DB.prepare('DELETE FROM pronunciations WHERE contact_id IN (SELECT value FROM json_each(?1))').bind(j),
       env.DB.prepare('UPDATE contacts SET deleted_at = ?2, updated_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))').bind(j, t),
     ]);
     done.push(...rows.map((r) => r.id));
