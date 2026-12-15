@@ -659,7 +659,13 @@ export const google: Provider = {
       const a = JSON.stringify(((before[f] as unknown[]) ?? []).map(writable));
       const b = JSON.stringify(((after[f] as unknown[]) ?? []).map(writable));
       if (a === b) continue;
-      body[f] = after[f] ?? [];
+      // Only what can be written (a copy from before a merge still has Google’s own extras).
+      body[f] = ((after[f] as Record<string, unknown>[]) ?? []).map((x) => {
+        const w = writable(x) as Record<string, unknown>;
+        if (f === 'names' && w && typeof w === 'object') delete w.unstructuredName;
+        return w;
+      });
+      if (f === 'names' || f === 'birthdays' || f === 'genders') body[f] = (body[f] as unknown[]).slice(0, 1);
       fields.push(f);
     }
     if (!fields.length) return toContact(contact.raw as GooglePerson);

@@ -84,6 +84,37 @@ async function load(env: Env, user: UserRow, ids: string[]): Promise<Loaded> {
   return { rows, account, p, cards, raws, fields, keep: order[0].i };
 }
 
+/** The survivor’s data, and where everything of the others’ that a merge moves is now. */
+async function beforeLocal(db: D1Database, userId: string, survivorId: string, gone: string[]) {
+  const j = JSON.stringify(gone);
+  const all = JSON.stringify([survivorId, ...gone]);
+  const rows = async <T>(sql: string, ...args: unknown[]) => (await db.prepare(sql).bind(...args).all<T>()).results;
+  return {
+    fieldsBefore: Object.fromEntries(
+      (await rows<{ field_id: string; value: string }>('SELECT field_id, value FROM field_values WHERE contact_id = ?1', survivorId)).map((v) => [v.field_id, v.value]),
+    ),
+    hadPronunciation: Boolean(await db.prepare('SELECT 1 FROM pronunciations WHERE contact_id = ?1').bind(survivorId).first()),
+    interactions: await rows<{ id: string; contact_id: string }>('SELECT id, contact_id FROM interactions WHERE contact_id IN (SELECT value FROM json_each(?1))', j),
+    reminders: await rows<{ id: string; contact_id: string }>('SELECT id, contact_id FROM reminders WHERE contact_id IN (SELECT value FROM json_each(?1))', j),
+    mentionsHeld: await rows<{ contact_id: string; source: string; name: string }>(
+      'SELECT contact_id, source, name FROM mentions WHERE contact_id IN (SELECT value FROM json_each(?1))', j,
+    ),
+    mentionsOf: await rows<{ contact_id: string; source: string; name: string; target_id: string }>(
+      'SELECT contact_id, source, name, target_id FROM mentions WHERE user_id = ?2 AND target_id IN (SELECT value FROM json_each(?1))', j, userId,
+    ),
+    relationships: await rows<Record<string, unknown>>(
+      `SELECT * FROM relationships WHERE user_id = ?2 AND (a_id IN (SELECT value FROM json_each(?1)) OR b_id IN (SELECT value FROM json_each(?1)))`, all, userId,
+    ),
+  };
+}
+
+export type MergeRecord = Awaited<ReturnType<typeof beforeLocal>> & {
+  fieldsAfter: Record<string, string>;
+  pronunciationAfter: number | null;
+  addedLists: string[];
+  photoChanged: boolean;
+};
+
 const nameOf = (c: Card) => [c.givenName, c.familyName].filter(Boolean).join(' ') || c.displayName;
 const orgOf = (c: Card) => [c.title, c.organization].filter(Boolean).join(', ');
 
@@ -229,6 +260,9 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
   // 2. The survivor gets everything.
   const photoFrom = picks.photo ?? order.find((i) => L.cards[i].photoUrl) ?? L.keep;
   let saved: ContactRow;
+  let beforePhoto: string | null = null;
+  let photoChanged = false;
+  const addedLists: string[] = [];
   const lists = [...new Set(L.cards.flatMap((c) => c.groups))];
   const known = new Set(groups.map((g) => g.id));
   if (survivor.draft) {
@@ -243,7 +277,12 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
     if (photoFrom !== L.keep) {
       try {
         const ph = await L.p.photo(L.raws[photoFrom], 720);
-        if (ph) pc = await L.p.setPhoto(ctx, { providerContactId: pc.providerContactId, etag: pc.etag, raw: pc.raw }, ph.base64);
+        if (ph) {
+          // The photo it had, so undoing the merge can put it back.
+          if (L.cards[L.keep].photoUrl) beforePhoto = (await L.p.photo(L.raws[L.keep], 720))?.base64 ?? null;
+          pc = await L.p.setPhoto(ctx, { providerContactId: pc.providerContactId, etag: pc.etag, raw: pc.raw }, ph.base64);
+          photoChanged = true;
+        }
       } catch (e) {
         console.warn('merge photo failed', e);
       }
@@ -254,6 +293,7 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
       if (mine.has(g) || !known.has(g)) continue;
       try {
         await L.p.modifyGroup(ctx, g, [survivor.provider_contact_id], []);
+        addedLists.push(g);
       } catch (e) {
         console.warn('merge list failed', g, e);
       }
@@ -273,6 +313,8 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
 
   // 4. And in Ligatures, everything of theirs moves to the survivor.
   if (gone.length) {
+    // What’s about to move, so undoing the merge can move it back.
+    const record = await beforeLocal(env.DB, user.id, survivor.id, gone);
     const stmts = mergeLocalData(env.DB, user.id, gone.map((id) => ({ id, into: survivor.id })), t);
     // Your fields where they differed: the value you chose.
     for (const [key, i] of Object.entries(picks)) {
@@ -290,6 +332,31 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
       );
     }
     await env.DB.batch(stmts);
+    const after = await env.DB.prepare('SELECT field_id, value FROM field_values WHERE contact_id = ?1').bind(survivor.id).all<{ field_id: string; value: string }>();
+    const said = await env.DB.prepare('SELECT updated_at FROM pronunciations WHERE contact_id = ?1').bind(survivor.id).first<{ updated_at: number }>();
+    await env.DB
+      .prepare(
+        `INSERT INTO merges (id, user_id, contact_id, merged_json, before_json, before_photo, after_etag, undo_json, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        user.id,
+        survivor.id,
+        JSON.stringify(gone.map((id) => ({ id, name: nameOf(L.cards[ids.indexOf(id)]), draft: Boolean(L.rows[ids.indexOf(id)].draft) }))),
+        JSON.stringify(L.raws[L.keep]),
+        beforePhoto,
+        saved.etag,
+        JSON.stringify({
+          ...record,
+          fieldsAfter: Object.fromEntries(after.results.map((v) => [v.field_id, v.value])),
+          pronunciationAfter: record.hadPronunciation ? null : said?.updated_at ?? null,
+          addedLists,
+          photoChanged,
+        }),
+        t,
+      )
+      .run();
   }
   try {
     await rememberMentions(env.DB, user.id, survivor.id, [{ source: NOTES, text: L.p.toCard(JSON.parse(saved.data_json ?? '{}')).notes }]);

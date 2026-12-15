@@ -3191,6 +3191,7 @@ function renderDetail() {
 
       ${past.length ? pastFieldsSection(past, d) : ''}
 
+      ${d.merge ? `<div class="merge-foot">Merged with ${h(listOf(d.merge.names))} on ${h(new Date(d.merge.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}. <button type="button" class="link" data-action="unmerge">Undo Merge</button></div>` : ''}
       <div class="foot">${h(d.account.providerName)}${d.account.label && d.account.label !== d.account.providerName ? ` · ${h(d.account.label)}` : ''} · Synced ${h(ago(d.syncedAt))}${
         hasOwn && !d.linked ? ' · Linking to Google…' : ''
       }</div>
@@ -4537,6 +4538,37 @@ function confirmDialog({ title, body, action }) {
   dlg.returnValue = '';
   dlg.showModal();
   return new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true }));
+}
+
+/** “A”, “A and B”, “A, B and C”. */
+function listOf(names) {
+  const n = names.map((x) => x || 'someone');
+  return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+}
+
+/** Undo the latest merge into this contact: the others come back as they were. */
+async function unmerge(d) {
+  const names = d.merge.names;
+  const one = names.length === 1;
+  const ok = await confirmDialog({
+    title: 'Undo this merge?',
+    body: `${listOf(names)} ${one ? 'comes' : 'come'} back to Google Contacts as ${one ? 'a separate contact' : 'separate contacts'}, with their own details, lists and your fields. This contact goes back to how it was before the merge, unless it changed since.`,
+    action: 'Undo Merge',
+  });
+  if (!ok) return;
+  try {
+    const r = await api('/contacts/unmerge', { method: 'POST', body: { id: d.merge.id } });
+    await loadContacts();
+    await loadDetail(r.id);
+    toast(
+      r.kept
+        ? `Merge undone. This contact changed after the merge, so it was left as it is now.`
+        : `Merge undone. ${listOf(names)} ${one ? 'is' : 'are'} back.`,
+      6000,
+    );
+  } catch (e) {
+    handleError(e);
+  }
 }
 
 async function deleteContacts(ids, etags = {}) {
@@ -5898,6 +5930,8 @@ document.addEventListener('click', async (e) => {
         },
       });
     }
+    case 'unmerge':
+      return S.detail?.merge && unmerge(S.detail);
     case 'archive-selected':
       return archiveAction('archive', [...S.selected]);
     case 'restore-selected':

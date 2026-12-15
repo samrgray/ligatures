@@ -988,6 +988,28 @@ final class Store {
         return r
     }
 
+    /// Undo a contact’s latest merge: the others come back to Google as they were. Returns
+    /// whether the contact that stayed had changed since (and so was left as it is).
+    @discardableResult
+    func unmerge(_ id: String) async -> Bool? {
+        guard let m = details[id]?.merge else { return nil }
+        if demo {
+            details[id]?.merge = nil
+            return false
+        }
+        struct R: Decodable { let id: String; let restored: [String]; let kept: Bool }
+        do {
+            let r: R = try await api.post("/contacts/unmerge", ["id": m.id])
+            await refresh(sync: false, quiet: true)
+            await loadDetail(r.id)
+            syncSoon()
+            return r.kept
+        } catch {
+            handle(error)
+            return nil
+        }
+    }
+
     // MARK: - Relationships (kept only in Ligature)
 
     /// People shown together, by contact ID.

@@ -1442,3 +1442,5 @@ dialog.merge-dlg { width: min(520px, calc(100vw - 32px)); max-height: calc(100dv
 .merge-combined dt { color: var(--secondary); }
 .merge-combined dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .dlg p.merge-note { color: var(--text); }
+.merge-foot { font-size: 12px; color: var(--secondary); margin-bottom: -6px; }
+.merge-foot .link { font-size: 12px; }

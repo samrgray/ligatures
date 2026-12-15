@@ -316,6 +316,15 @@ struct ContactDetail: Codable, Hashable {
     var mentions: [MentionRef]? = nil
     /// A recording of their name being said (the audio itself is fetched when played).
     var pronunciation: Pronunciation? = nil
+    /// The latest merge into this contact made in Ligatures, while it can still be undone.
+    var merge: MergeInfo? = nil
+
+    struct MergeInfo: Codable, Hashable {
+        let id: String
+        let at: Double
+        /// Who was folded in.
+        let names: [String]
+    }
 
     func mentions(in source: String) -> [MentionRef] { (mentions ?? []).filter { $0.source == source } }
 }

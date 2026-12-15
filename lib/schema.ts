@@ -280,6 +280,24 @@ const MIGRATIONS: string[][] = [
     )`,
     `CREATE INDEX IF NOT EXISTS pronunciations_user ON pronunciations(user_id)`,
   ],
+  [
+    // Merges made in Ligatures, so they can be undone: who was folded into contact_id (their
+    // whole copies are in archives), the survivor as it was before (and its photo, if the merge
+    // changed it), its etag right after, and which of your data moved (undo_json).
+    `CREATE TABLE IF NOT EXISTS merges (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+      merged_json TEXT NOT NULL,
+      before_json TEXT NOT NULL,
+      before_photo TEXT,
+      after_etag TEXT,
+      undo_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      undone_at INTEGER
+    )`,
+    `CREATE INDEX IF NOT EXISTS merges_contact ON merges(contact_id, created_at)`,
+  ],
 ];
 
 let ready: Promise<void> | null = null;

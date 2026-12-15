@@ -73,10 +73,16 @@ export async function contactPayload(db: D1Database, user: UserRow, row: Contact
     .prepare('SELECT type, seconds, updated_at FROM pronunciations WHERE contact_id = ?1')
     .bind(row.id)
     .first<{ type: string; seconds: number | null; updated_at: number }>();
+  // The latest merge made here that can still be undone.
+  const m = await db
+    .prepare('SELECT id, merged_json, created_at FROM merges WHERE contact_id = ?1 AND undone_at IS NULL ORDER BY created_at DESC LIMIT 1')
+    .bind(row.id)
+    .first<{ id: string; merged_json: string; created_at: number }>();
   return {
     id: row.id,
     etag: row.etag,
     archived,
+    merge: m ? { id: m.id, at: m.created_at, names: (JSON.parse(m.merged_json) as { name: string }[]).map((x) => x.name) } : null,
     // Only in Ligature, not in Google (until it’s added).
     draft: Boolean(row.draft),
     card,

@@ -29,6 +29,7 @@ struct ContactDetailView: View {
     private var row: ContactRow? { store.row(id) }
     private var archived: ContactDetail.Archived? { detail?.archived }
     @State private var confirmForget = false
+    @State private var confirmUnmerge = false
     @State private var working = false
     private var detail: ContactDetail? { store.details[id] }
     @State private var pastOpen = false
@@ -102,6 +103,21 @@ struct ContactDetailView: View {
             }
         } message: {
             Text("Their details, your fields and relationships are removed from Ligatures. This can’t be undone.")
+        }
+        .confirmationDialog("Undo this merge?", isPresented: $confirmUnmerge, titleVisibility: .visible) {
+            Button("Undo Merge", role: .destructive) {
+                working = true
+                Task {
+                    let kept = await store.unmerge(id)
+                    working = false
+                    if kept == true {
+                        store.alert("Merge Undone", "This contact changed after the merge, so it was left as it is now.")
+                    }
+                }
+            }
+        } message: {
+            let names = detail?.merge?.names.map { $0.isEmpty ? "someone" : $0 } ?? []
+            Text("\(names.formatted(.list(type: .and))) \(names.count == 1 ? "comes" : "come") back to Google Contacts as \(names.count == 1 ? "a separate contact" : "separate contacts"), with their own details, lists and your fields. This contact goes back to how it was before the merge, unless it changed since.")
         }
         .task(id: id) { await store.loadDetail(id) }
         .task(id: "\(id) \(store.mapLoaded) \(detail?.card.addresses.map(\.value) ?? [])") {
@@ -201,6 +217,9 @@ struct ContactDetailView: View {
                                 if !done.isEmpty { close() }
                             }
                         } label: { Label("Archive", systemImage: "archivebox") }
+                        if detail?.merge != nil {
+                            Button { confirmUnmerge = true } label: { Label("Undo Merge", systemImage: "arrow.uturn.backward") }
+                        }
                     } label: { roundIcon("ellipsis") }
                     .accessibilityLabel("More")
                     .disabled(detail == nil || working)

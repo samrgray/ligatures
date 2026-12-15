@@ -83,7 +83,7 @@ export interface Provider {
    * combined too. Nothing is written.
    */
   mergeRaw(raws: unknown[], pick: MergePick): unknown;
-  /** Write a merged contact (from `mergeRaw`) over `contact`, with its etag. Leaves the photo and lists. */
+  /** Write a merged contact (from `mergeRaw`, or the copy from before a merge, to undo it) over `contact`, with its etag. Leaves the photo and lists. */
   writeMerged(ctx: ProviderCtx, contact: CachedContact, raw: unknown): Promise<ProviderContact>;
   /** Fresh copies of several contacts (ones not found are left out). */
   getMany(ctx: ProviderCtx, providerContactIds: string[]): Promise<ProviderContact[]>;
