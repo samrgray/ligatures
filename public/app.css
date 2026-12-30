@@ -1448,6 +1448,47 @@ textarea.bulk-cell { padding-top: 6px; min-width: 160px; }
 .bulk-list .input:disabled { color: color-mix(in srgb, var(--text) 40%, var(--bg)); }
 .bulk .dlg-foot .grow { flex: 1; }
 
+/* ---------------------------------------------------------------- log updates */
+dialog.log-dlg { width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); }
+dialog.log-dlg[open] { display: flex; flex-direction: column; }
+.log { min-height: 0; flex: 1; }
+.log .grow { flex: 1; }
+.log-head { display: flex; flex-direction: column; gap: 4px; }
+.log-text { width: 100%; min-height: 160px; resize: vertical; font-size: 15px; line-height: 1.5; padding: 10px 12px; }
+.log-hint { font-size: 12px !important; }
+.log-error { color: var(--danger) !important; }
+.log-mic.on { color: var(--danger); }
+.log-mic.on svg { animation: log-pulse 1.2s ease-in-out infinite; }
+@keyframes log-pulse { 50% { transform: scale(0.72); } }
+@media (prefers-reduced-motion: reduce) { .log-mic.on svg { animation: none; } }
+.log-scroll { min-height: 120px; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin: 0 -4px; padding: 0 4px; }
+.log-person { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.log-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.log-who .input { flex: 1 1 90px; min-width: 0; height: 30px; }
+.log-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-name span, .log-result > span:not(.bulk-av) { color: var(--secondary); }
+.log-new { font-size: 12px; color: var(--secondary); }
+.log-plus { background: var(--field); color: var(--text); }
+.log .btn.small { height: 26px; padding: 0 10px; font-size: 12px; flex: none; }
+.log-pick { display: flex; flex-direction: column; gap: 8px; }
+.log-pick-top { display: flex; align-items: center; }
+.log-results { display: flex; flex-direction: column; }
+.log-result { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 5px 6px; border-radius: 8px; text-align: left; font: inherit; color: inherit; }
+.log-result:hover { background: var(--field); }
+.log-change { display: grid; grid-template-columns: 128px 1fr; gap: 4px 10px; align-items: start; }
+.log-label { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; overflow-wrap: anywhere; }
+.log-value { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.log-value .input { flex: 1 1 140px; min-width: 0; min-height: 30px; font-size: 13px; }
+.log-value input.input { height: 30px; }
+.log-value textarea.input { flex-basis: 100%; resize: vertical; padding: 6px 8px; }
+.log-value .input[type='date'], .log-value .input[type='datetime-local'] { flex: 0 1 auto; }
+.log-fixed { line-height: 30px; font-size: 13px; }
+.log-was { flex-basis: 100%; font-size: 12px; color: var(--secondary); }
+.log-change.off .log-label, .log-change.off .input, .log-change.off .log-fixed { color: color-mix(in srgb, var(--text) 45%, var(--bg)); }
+.log-unclear { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 9%, var(--bg)); font-size: 13px; }
+.set-row select.input { flex: none; max-width: 220px; }
+@media (max-width: 520px) { .log-change { grid-template-columns: 1fr; } }
+
 /* ---------------------------------------------------------------- merging people */
 dialog.merge-dlg { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; }
 .merge-choice { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }

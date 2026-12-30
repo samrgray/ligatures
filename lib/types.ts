@@ -21,6 +21,16 @@ export interface Env {
   APNS_KEY?: string;
   /** The iOS app’s bundle ID. Defaults to com.samrgray.ligature. */
   APNS_TOPIC?: string;
+  /**
+   * Keys for the AI that reads notes for Log Updates (lib/ai). Either is enough; with neither,
+   * that’s off. Which service and model to use is picked in Settings.
+   */
+  ANTHROPIC_API_KEY?: string;
+  OPENAI_API_KEY?: string;
+  /** Any service that speaks OpenAI’s chat completions API, up to and including /v1. */
+  OPENAI_BASE_URL?: string;
+  /** Used only for local testing against a mock. */
+  ANTHROPIC_BASE_URL?: string;
 }
 
 export interface UserRow {

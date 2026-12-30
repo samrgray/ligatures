@@ -298,6 +298,24 @@ const MIGRATIONS: string[][] = [
     )`,
     `CREATE INDEX IF NOT EXISTS merges_contact ON merges(contact_id, created_at)`,
   ],
+  [
+    // Log Updates: when you last saw someone, and where. A field of your own that’s already
+    // doing the job becomes the built-in one, values and all; otherwise it’s added.
+    `UPDATE field_defs SET key = 'last_seen' WHERE id IN (
+       SELECT MIN(id) FROM field_defs WHERE key IS NULL AND list_id IS NULL AND type = 'date'
+         AND lower(trim(label)) IN ('last seen', 'last saw', 'last seen on') GROUP BY user_id)`,
+    `INSERT INTO field_defs (id, user_id, label, type, position, created_at, key)
+       SELECT lower(hex(randomblob(16))), u.id, 'Last seen', 'date',
+         (SELECT COALESCE(MAX(position), -1) + 1 FROM field_defs f WHERE f.user_id = u.id), CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'last_seen'
+       FROM users u WHERE NOT EXISTS (SELECT 1 FROM field_defs f WHERE f.user_id = u.id AND f.key = 'last_seen')`,
+    `UPDATE field_defs SET key = 'last_seen_at' WHERE id IN (
+       SELECT MIN(id) FROM field_defs WHERE key IS NULL AND list_id IS NULL AND type = 'text'
+         AND lower(trim(label)) IN ('last seen at', 'last saw at') GROUP BY user_id)`,
+    `INSERT INTO field_defs (id, user_id, label, type, position, created_at, key)
+       SELECT lower(hex(randomblob(16))), u.id, 'Last seen at', 'text',
+         (SELECT COALESCE(MAX(position), -1) + 1 FROM field_defs f WHERE f.user_id = u.id), CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'last_seen_at'
+       FROM users u WHERE NOT EXISTS (SELECT 1 FROM field_defs f WHERE f.user_id = u.id AND f.key = 'last_seen_at')`,
+  ],
 ];
 
 let ready: Promise<void> | null = null;
@@ -336,6 +354,8 @@ export const DEFAULT_FIELDS: { label: string; type: string; key?: string }[] = [
   { label: 'Follow up', type: 'date' },
   { label: 'Interests', type: 'text' },
   { label: 'Private notes', type: 'longtext' },
+  { label: 'Last seen', type: 'date', key: 'last_seen' },
+  { label: 'Last seen at', type: 'text', key: 'last_seen_at' },
 ];
 
 /** Relationship kinds. parent and manager are one-way: a is the parent or manager of b. */

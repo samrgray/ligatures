@@ -78,6 +78,8 @@ function seed() {
     { id: 'notes', label: 'Private notes', type: 'longtext' },
     { id: 'signal', label: 'On Signal', type: 'checkbox', key: 'signal' },
     { id: 'signalUser', label: 'Signal username', type: 'text', key: 'signal_username' },
+    { id: 'seen', label: 'Last seen', type: 'date', key: 'last_seen' },
+    { id: 'seenAt', label: 'Last seen at', type: 'text', key: 'last_seen_at' },
     { id: 'gate', label: 'Gate code', type: 'text', accountId: ACCOUNT, listId: 'contactGroups/neighbors', listName: 'Neighbors' },
   ].map((f, i) => ({ key: null, accountId: null, listId: null, listName: null, ...f, position: i }));
   const hoods = ['Buckman', 'Concordia', 'Richmond', 'Boise', 'Nob Hill', 'Sunnyside', 'Sabin', 'Goose Hollow'];
@@ -447,6 +449,10 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       touch(c);
       return payload(c);
     }
+    case 'POST updates':
+      return id === 'parse' ? readNote(String(b.text ?? ''), b.today) : applyUpdates(find(b.contactId), b.changes ?? []);
+    case 'GET ai':
+      return { provider: 'claude', services: [{ id: 'claude', name: 'Claude', ready: true, model: D.prefs.ai?.model?.claude ?? 'demo-small', models: [{ id: 'demo-small', name: 'Demo Small' }, { id: 'demo-large', name: 'Demo Large' }] }, { id: 'openai', name: 'OpenAI', ready: false, model: '', models: [] }] };
     case 'POST lists':
       return lists(b);
     case 'POST fields': {
@@ -582,6 +588,45 @@ function demoSent(c, subject, text) {
   const mail = demoMail(c);
   const last = mail[mail.length - 1];
   mail.unshift({ ...copy(last), id: `${c.id}-${uid()}`, direction: 'out', from: { name: 'You', email: 'you@example.com' }, to: [last.replyTo], subject, text, snippet: text.replace(/\s+/g, ' ').slice(0, 140), quoted: '', attachments: [], at: Date.now() });
+}
+
+/** A simple stand-in for the AI: everyone whose first name is in the note was seen, and “X works at Y” is a new company. */
+function readNote(text, today) {
+  const day = new Date(`${today}T12:00:00Z`);
+  if (/yesterday|last night/i.test(text)) day.setUTCDate(day.getUTCDate() - 1);
+  const event = /\bat (?:the |a )?([^.,;]+?)(?: yesterday| last night| today|[.,;]|$)/i.exec(text)?.[1] ?? '';
+  const people = live()
+    .filter((c) => new RegExp(`\\b${c.card.givenName}\\b`, 'i').test(text))
+    .map((c) => {
+      const works = new RegExp(`${c.card.givenName}\\b[^.]*? works at ([^.,;]+)`, 'i').exec(text)?.[1];
+      return {
+        heard: c.card.givenName, contactId: c.id, others: [], isNew: false, givenName: c.card.givenName, familyName: c.card.familyName,
+        changes: [{ kind: 'seen', value: event, date: day.toISOString().slice(0, 10) }, ...(works ? [{ kind: 'company', value: works.trim() }] : [])],
+      };
+    });
+  for (const m of text.matchAll(/\bmet ([A-Z]\w+)(?: ([A-Z]\w+))?/g)) {
+    if (people.some((p) => p.heard === m[1])) continue;
+    people.push({ heard: m[0].slice(4), contactId: null, others: [], isNew: Boolean(m[2]), givenName: m[1], familyName: m[2] ?? '', changes: [{ kind: 'seen', value: event, date: day.toISOString().slice(0, 10) }] });
+  }
+  return { people, unclear: [], ai: 'Demo' };
+}
+
+function applyUpdates(c, changes) {
+  const add = (id, v, sep) => (c.fields[id] = c.fields[id] ? `${c.fields[id]}${sep}${v}` : v);
+  for (const x of changes) {
+    if (x.kind === 'seen') {
+      if (x.date >= (c.fields.seen ?? '')) Object.assign(c.fields, { seen: x.date, seenAt: x.value });
+    } else if (x.kind === 'note') add('notes', x.value, '\n');
+    else if (x.kind === 'field') x.add ? add(x.fieldId, x.value, ', ') : (c.fields[x.fieldId] = x.value);
+    else if (x.kind === 'company') c.card.organization = x.value;
+    else if (x.kind === 'title') c.card.title = x.value;
+    else if (x.kind === 'phone') c.card.phones.push({ value: x.value, label: 'mobile' });
+    else if (x.kind === 'email') c.card.emails.push({ value: x.value, label: 'other' });
+    else if (x.kind === 'list' && !c.card.groups.includes(x.listId)) c.card.groups.push(x.listId);
+    else if (x.kind === 'reminder') D.reminders.push({ id: uid(), contactId: c.id, at: Number(x.at), note: x.value, done: false });
+  }
+  touch(c);
+  return { contact: payload(c), done: changes.map((_, i) => i), error: null };
 }
 
 function lists(b) {

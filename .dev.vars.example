@@ -5,6 +5,13 @@ GOOGLE_CLIENT_SECRET=your-client-secret
 # If unset, a key is derived from GOOGLE_CLIENT_SECRET.
 # TOKEN_ENCRYPTION_KEY=
 
+# Log Updates (talking or typing changes to contacts) needs a key for one AI service. With keys for
+# both, pick one in Settings › AI, along with the model.
+# ANTHROPIC_API_KEY=
+# OPENAI_API_KEY=
+# Any other service that speaks OpenAI’s chat completions API works too, with its key above:
+# OPENAI_BASE_URL=https://api.example.com/v1
+
 # To test without Google, run `npm run dev:mock` in another terminal and uncomment:
 # GOOGLE_CLIENT_ID=mock-client
 # GOOGLE_CLIENT_SECRET=mock-secret
@@ -12,3 +19,8 @@ GOOGLE_CLIENT_SECRET=your-client-secret
 # GOOGLE_TOKEN_URL=http://localhost:8790/token
 # GOOGLE_API_URL=http://localhost:8790
 # GOOGLE_GMAIL_URL=http://localhost:8790
+# And without an AI service (the mock server answers for both):
+# ANTHROPIC_API_KEY=mock
+# ANTHROPIC_BASE_URL=http://localhost:8790
+# OPENAI_API_KEY=mock
+# OPENAI_BASE_URL=http://localhost:8790/v1

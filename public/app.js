@@ -72,12 +72,12 @@ async function api(path, { method = 'GET', body } = {}) {
 // changed elsewhere, so the “Synced” time means “current as of”. It checks again when you come
 // back to the tab after a minute away, and every five minutes while the tab is in view.
 
-const WRITES_TO_GOOGLE = /^\/(contacts(\/(?!lookup\b|parse\b)[^/?]+(\/photo)?)?|lists|archive)(\?|$)/;
+const WRITES_TO_GOOGLE = /^\/(contacts(\/(?!lookup\b|parse\b)[^/?]+(\/photo)?)?|lists|archive|updates\/apply)(\?|$)/;
 const CHECK_AFTER_AWAY = 60_000;
 const CHECK_EVERY = 5 * 60_000;
 let syncSoonTimer;
 
-/** While Bulk Add is creating people, hold the check until it’s done. */
+/** While Bulk Add or Log Updates is working through people, hold the check until it’s done. */
 let syncHeld = false;
 function holdSync(on) {
   syncHeld = on;
@@ -278,6 +278,7 @@ function renderShell() {
             <button type="button" class="btn" data-action="columns">${ICON.columns} Columns</button>
             <button type="button" class="btn" data-action="add-to-list" id="add-to-list-btn" title="Add people to this list (A)" aria-label="Add people to this list" hidden>${ICON.plus} Add</button>
             <button type="button" class="btn" data-action="compose" id="msg-btn">Message All</button>
+            <button type="button" class="btn" data-action="log" id="log-btn" title="Say who you saw and what’s new (U)">${ICON.mic} Log</button>
             <span class="split-btn">
               <button type="button" class="btn primary" data-action="new">New Contact</button>
               <button type="button" class="btn primary split-caret" data-action="new-menu" aria-label="More ways to add contacts" aria-haspopup="menu" title="More ways to add">${ICON.down}</button>
@@ -748,6 +749,7 @@ const SETTINGS_TABS = [
   ['accounts', 'Accounts'],
   ['fields', 'Fields'],
   ['font', 'Font'],
+  ['ai', 'AI'],
   ['shortcuts', 'Shortcuts'],
   ['data', 'Data'],
 ];
@@ -816,6 +818,7 @@ function showSettingsTab(tab, focus = false) {
   // The Columns dialog keeps its own copy of the new-field box; only one may be on the page.
   if (tab === 'fields' && !$('#columns-dlg').open) $('#columns-dlg').innerHTML = '';
   panel.innerHTML = settingsPanel(tab);
+  if (tab === 'ai') loadAi();
   panel.scrollTop = 0;
   // Set from here: the security policy doesn’t allow style attributes in the markup.
   for (const b of panel.querySelectorAll('[data-font]')) b.style.fontFamily = `'${b.dataset.font}'`;
@@ -864,6 +867,18 @@ function settingsPanel(tab) {
               <span class="font-name">${h(f)}</span><span class="font-sample">Ava Chen · (503) 555-0117</span><span class="menu-check">${f === now ? ICON.check : ''}</span>
             </button>`,
         ).join('')}</div>`;
+    }
+    case 'ai': {
+      const intro = `<h3>AI</h3>
+        <p>Reads what you say or type in Log Updates. It gets your note, your contacts’ names and companies, and your field and list names. Also used on your iPhone.</p>`;
+      if (AI?.error) return `${intro}<p class="log-error" role="alert">${h(AI.error)}</p>`;
+      if (!AI) return `${intro}<p>Loading…</p>`;
+      const on = AI.services.find((s) => s.id === AI.provider);
+      const option = (value, label, chosen, off) => `<option value="${h(value)}"${chosen ? ' selected' : ''}${off ? ' disabled' : ''}>${h(label)}</option>`;
+      return `${intro}<div class="set-group">
+          ${row('<label for="ai-provider">Service</label>', 'Each needs its own API key, added in Cloudflare.', `<select class="input" id="ai-provider">${on ? '' : option('', 'None', true)}${AI.services.map((s) => option(s.id, s.ready ? s.name : `${s.name} (no key)`, s === on, !s.ready)).join('')}</select>`)}
+          ${on ? row('<label for="ai-model">Model</label>', 'Bigger models are better at working out who you mean, and cost more.', `<select class="input" id="ai-model">${on.models.map((m) => option(m.id, m.name, m.id === on.model)).join('')}</select>`) : ''}
+        </div>`;
     }
     case 'shortcuts': {
       const keys = shortcutKeys();
@@ -2376,6 +2391,29 @@ async function openBulk() {
         showFilter();
         syncUrl(true);
       }
+    },
+  });
+}
+
+/** Log Updates: talk or type, check, apply. */
+async function openLogUpdates() {
+  if (!S.session.accounts.length) return toast('Connect a Google account first.');
+  const accountId = accountById(S.filter.accountId || S.filter.id)?.id ?? S.session.accounts[0].id;
+  const { openLog } = await import('./log.js');
+  openLog({
+    api,
+    toast,
+    icons: ICON,
+    accountId,
+    contacts: () => S.contacts,
+    contactById: (id) => S.contacts.find((c) => c.id === id),
+    fieldById,
+    fieldByKey: (key) => S.session.fields.find((f) => f.key === key),
+    holdSync,
+    onDone: async (ids) => {
+      await loadContacts();
+      for (const id of ids) seen.delete(id);
+      if (S.selectedId && ids.includes(S.selectedId) && S.mode === 'view') await loadDetail(S.selectedId);
     },
   });
 }
@@ -4724,7 +4762,7 @@ function fieldControls(f) {
       ${fieldListSelect(f, `aria-label="Who has ${h(f.label)}" data-field-list="${h(f.id)}"${f.key ? ' disabled' : ''}`)}
       ${
         f.key
-          ? `<span class="field-builtin" title="${f.key === 'signal' ? 'Built in: adds a Signal button' : f.key === 'signal_username' ? 'Built in: the Signal button uses it' : 'Built in: places people on the map'}">${ICON.pin}</span>`
+          ? `<span class="field-builtin" title="${f.key === 'signal' ? 'Built in: adds a Signal button' : f.key === 'signal_username' ? 'Built in: the Signal button uses it' : f.key === 'last_seen' || f.key === 'last_seen_at' ? 'Built in: Log Updates fills it in' : 'Built in: places people on the map'}">${ICON.pin}</span>`
           : `<button type="button" class="icon-btn" data-action="delete-field" data-id="${h(f.id)}" aria-label="Delete ${h(f.label)}">${ICON.x}</button>`
       }
     </span>`;
@@ -5895,6 +5933,8 @@ document.addEventListener('click', async (e) => {
     case 'bulk-add':
       $('#new-menu')?.hidePopover();
       return openBulk();
+    case 'log':
+      return openLogUpdates();
     case 'cancel-edit':
       draft = null;
       S.mode = 'view';
@@ -6331,6 +6371,7 @@ const KEY_COMMANDS = [
   { id: 'search', key: '/', group: 'Anywhere', label: 'Search' },
   { id: 'new', key: 'n', group: 'Anywhere', label: 'New contact' },
   { id: 'add', key: 'a', group: 'Anywhere', label: 'Add people to the list you’re viewing' },
+  { id: 'log', key: 'u', group: 'Anywhere', label: 'Log updates by talking or typing' },
   { id: 'layout', key: 'm', group: 'Anywhere', label: 'Switch between table and map' },
   { id: 'prevList', key: '[', group: 'Anywhere', label: 'Previous list' },
   { id: 'nextList', key: ']', group: 'Anywhere', label: 'Next list' },
@@ -6429,6 +6470,42 @@ async function saveShortcuts(shortcuts, focusId) {
     handleError(err);
   }
 }
+
+// ---------------------------------------------------------------- AI (for Log Updates)
+
+let AI = null; // { provider, services: [{ id, name, ready, model, models }] }
+
+function drawAi() {
+  if (settingsTab === 'ai' && $('#settings-panel')) $('#settings-panel').innerHTML = settingsPanel('ai');
+}
+
+async function loadAi() {
+  try {
+    AI = await api('/ai');
+  } catch (err) {
+    AI = { error: err.message };
+  }
+  drawAi();
+}
+
+document.addEventListener('change', async (e) => {
+  const { id, value } = e.target;
+  if ((id !== 'ai-provider' && id !== 'ai-model') || !value || !AI?.services) return;
+  const old = S.session.user.prefs?.ai;
+  const provider = id === 'ai-provider' ? value : AI.provider;
+  const ai = { provider, model: { ...(old?.model ?? {}), ...(id === 'ai-model' ? { [provider]: value } : {}) } };
+  AI.provider = provider;
+  if (id === 'ai-model') AI.services.find((s) => s.id === provider).model = value;
+  drawAi();
+  $(`#${id}`)?.focus();
+  try {
+    await api('/prefs', { method: 'PATCH', body: { set: { ai } } });
+    S.session.user.prefs = { ...(S.session.user.prefs ?? {}), ai };
+  } catch (err) {
+    handleError(err);
+    loadAi();
+  }
+});
 
 // Picking a key comes before everything else that listens for keys.
 document.addEventListener('keydown', (e) => shortcutKeydown(e), true);
@@ -6636,6 +6713,9 @@ function handleShortcut(e) {
       return true;
     case 'add':
       openAddToList();
+      return true;
+    case 'log':
+      openLogUpdates();
       return true;
     case 'layout':
       setLayout(S.layout === 'map' ? 'table' : 'map');
