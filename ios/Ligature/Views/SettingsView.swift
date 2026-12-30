@@ -7,6 +7,51 @@ struct SettingsView: View {
     @AppStorage("appearance") private var appearance = Appearance.auto.rawValue
     @State private var confirmSignOut = false
     @State private var showFields = false
+    @State private var ai: AiSettings?
+    @State private var aiError: String?
+
+    /// Which AI reads Log Updates, and which of its models.
+    @ViewBuilder private var aiSection: some View {
+        Section {
+            if let ai {
+                if let on = ai.services.first(where: { $0.id == ai.provider }) {
+                    Picker("Service", selection: Binding(get: { on.id }, set: { id in pickAi { $0.provider = id } })) {
+                        ForEach(ai.services.filter(\.ready)) { Text($0.name).tag($0.id) }
+                    }
+                    Picker("Model", selection: Binding(get: { on.model }, set: { m in
+                        pickAi { s in
+                            s.chosen[on.id] = m
+                            if let i = s.services.firstIndex(where: { $0.id == on.id }) { s.services[i].model = m }
+                        }
+                    })) {
+                        ForEach(on.models) { Text($0.name).tag($0.id) }
+                    }
+                } else {
+                    Text("No AI service has a key yet").foregroundStyle(.secondary)
+                }
+            } else if let aiError {
+                Text(aiError).foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+        } header: {
+            Text("AI")
+        } footer: {
+            let missing = ai?.services.filter { !$0.ready }.map(\.name) ?? []
+            Text("Reads what you say or type in Log Updates. It gets your note, your contacts’ names and companies, and your field and list names. Bigger models are better at working out who you mean, and cost more. Also used on the web."
+                 + (missing.isEmpty ? "" : " To use \(missing.joined(separator: " or ")), add its API key in Cloudflare."))
+        }
+        .task {
+            do { ai = try await store.loadAi() } catch is CancellationError {} catch { aiError = error.localizedDescription }
+        }
+    }
+
+    private func pickAi(_ change: (inout AiSettings) -> Void) {
+        guard var next = ai else { return }
+        change(&next)
+        ai = next
+        Task { await store.saveAi(next) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -74,6 +119,7 @@ struct SettingsView: View {
                         Text("Shows your messages on each contact, through a Mac that stays on. Connect or disconnect it on the web, in Settings.")
                     }
                 }
+                aiSection
                 if !store.demo {
                     Section {
                         Button("Demo Mode") { switchDemo(true) }

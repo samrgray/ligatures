@@ -68,6 +68,10 @@ final class Store {
     /// Turned on in Settings, or by launching with `-demo` (screenshots and UI tests).
     private(set) var demo = ProcessInfo.processInfo.arguments.contains("-demo") || UserDefaults.standard.bool(forKey: "demo")
     /// Screens the demo build opens straight into, for screenshots.
+    var demoAi = AiSettings(provider: "claude", services: [
+        .init(id: "claude", name: "Claude", ready: true, model: "demo-small", models: [.init(id: "demo-small", name: "Demo Small"), .init(id: "demo-large", name: "Demo Large")]),
+        .init(id: "openai", name: "OpenAI", ready: false, model: "", models: []),
+    ], chosen: [:])
     let demoScreen: String? = {
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "-screen"), i + 1 < args.count else { return nil }
@@ -315,6 +319,48 @@ final class Store {
     func parseBulk(_ text: String) async throws -> BulkParse {
         if demo { return demoParseBulk(text) }
         return try await api.post("/contacts/parse", ["text": text])
+    }
+
+    /// What an AI makes of a note about people: changes to check, none made yet.
+    func readLog(_ text: String, accountId: String?) async throws -> LogReading {
+        if demo { return demoReadLog(text) }
+        var body: [String: Any] = ["text": text, "today": LogDay.string(.now)]
+        if let accountId { body["accountId"] = accountId }
+        return try await api.post("/updates/parse", body)
+    }
+
+    /// Make checked changes to one person. Follow with `finishAdding()`.
+    func applyLog(_ id: String, _ changes: [[String: Any]]) async throws -> LogResult {
+        if demo { return demoApplyLog(id, changes) }
+        let r: LogResult = try await api.post("/updates/apply", ["contactId": id, "changes": changes])
+        apply(r.contact)
+        return r
+    }
+
+    /// After reminders were added from a note: load them, and see that they can show.
+    func loggedReminders() async {
+        if demo { return }
+        await loadReminders()
+        if !(await ReminderAlerts.allowed()) {
+            alert("Notifications are off", "Turn on notifications for Ligatures in Settings to be reminded on this iPhone.")
+        }
+        await scheduleReminders()
+    }
+
+    /// The AI services the server has keys for, and which is in use.
+    func loadAi() async throws -> AiSettings {
+        if demo { return demoAi }
+        return try await api.get("/ai")
+    }
+
+    /// Choose the AI service or its model. Shared with the web.
+    func saveAi(_ ai: AiSettings) async {
+        if demo { return demoAi = ai }
+        do {
+            let _: Empty = try await api.patch("/prefs", ["set": ["ai": ["provider": ai.provider ?? "", "model": ai.chosen]]])
+        } catch {
+            handle(error)
+        }
     }
 
     /// Save one view’s table setup (sort, say), keeping every other view’s as the web left it.

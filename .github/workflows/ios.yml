@@ -147,6 +147,7 @@ jobs:
           shoot lists -screen lists
           shoot manage -screen manage
           shoot settings -screen settings
+          shoot log -screen log
           shoot select -screen select
           shoot compose -screen compose
           shoot review -screen review

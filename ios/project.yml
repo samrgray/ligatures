@@ -46,8 +46,9 @@ targets:
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
-        # Recording how to say someone’s name.
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Ligatures records how to say someone’s name when you ask it to."
+        # Recording how to say someone’s name, and talking to Log Updates.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Ligatures listens when you log updates by talking, and when you record how to say someone’s name."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Ligatures turns what you say into text when you log updates by talking."
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
   LigatureUITests:
     type: bundle.ui-testing

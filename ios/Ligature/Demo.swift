@@ -22,6 +22,8 @@ extension Store {
             FieldDef(id: "notes", label: "Private notes", type: "longtext"),
             FieldDef(id: "signal", label: "On Signal", type: "checkbox", key: "signal"),
             FieldDef(id: "signalUser", label: "Signal username", type: "text", key: "signal_username"),
+            FieldDef(id: "seen", label: "Last seen", type: "date", key: "last_seen"),
+            FieldDef(id: "seenAt", label: "Last seen at", type: "text", key: "last_seen_at"),
             FieldDef(id: "gate", label: "Gate code", type: "text", accountId: "demo", listId: "contactGroups/neighbors", listName: "Neighbors"),
         ]
         let people: [(String, String, String, String, [String])] = [
@@ -220,6 +222,47 @@ extension Store {
             ChatMessage(id: "g\(i)", service: "signal", direction: m.0 == nil ? "out" : "in", text: m.2, attachments: [],
                         at: Date().addingTimeInterval(-m.1 * 3600).timeIntervalSince1970 * 1000, status: m.0 == nil ? "sent" : nil, sender: m.0)
         }
+    }
+
+    /// A simple stand-in for the AI: everyone whose first name is in the note was seen today, and “met Lee Moon” is someone new.
+    func demoReadLog(_ text: String) -> LogReading {
+        func find(_ pattern: String) -> [String]? {
+            guard let re = try? NSRegularExpression(pattern: pattern), let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+            return (1..<m.numberOfRanges).map { i in Range(m.range(at: i), in: text).map { String(text[$0]) } ?? "" }
+        }
+        let event = find("\\bat (?:the )?([^.,;]+)")?.first ?? ""
+        let seen = { LoggedChange(kind: "seen", value: event, date: LogDay.string(.now)) }
+        var people = contacts.filter { c in find("\\b(\(c.givenName))\\b") != nil }.map { c in
+            var changes = [seen()]
+            if let w = find("\(c.givenName) works at ([^.,;]+)")?.first { changes.append(LoggedChange(kind: "company", value: w)) }
+            return LoggedPerson(heard: c.givenName, contactId: c.id, others: [], isNew: false, givenName: c.givenName, familyName: c.familyName, changes: changes)
+        }
+        if let n = find("\\bmet ([A-Z]\\w+) ([A-Z]\\w+)") {
+            people.append(LoggedPerson(heard: n.joined(separator: " "), contactId: nil, others: [], isNew: true, givenName: n[0], familyName: n[1], changes: [seen()]))
+        }
+        return LogReading(people: people, unclear: [])
+    }
+
+    func demoApplyLog(_ id: String, _ changes: [[String: Any]]) -> LogResult {
+        var edit: [String: Any] = [:]
+        var set: [String: String] = [:]
+        for c in changes {
+            let value = c["value"] as? String ?? ""
+            switch c["kind"] as? String {
+            case "seen":
+                set["seen"] = c["date"] as? String ?? ""
+                set["seenAt"] = value
+            case "company": edit["organization"] = value
+            case "title": edit["title"] = value
+            case "field": if let f = c["fieldId"] as? String { set[f] = value }
+            default: break
+            }
+        }
+        var d = demoEdit(id, edit)
+        d.fields.merge(set) { $1 }
+        details[id] = d
+        if let i = contacts.firstIndex(where: { $0.id == id }) { contacts[i].fields = d.fields }
+        return LogResult(contact: d, done: Array(changes.indices), error: nil)
     }
 
     /// A few made-up emails with someone, newest first.
