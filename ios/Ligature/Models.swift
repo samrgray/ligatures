@@ -111,7 +111,7 @@ struct FieldDef: Codable, Identifiable, Hashable {
     let id: String
     let label: String
     let type: String // text, longtext, date, url, checkbox
-    /// Built-in fields: "pronunciation", "neighborhood", "signal", "signal_username".
+    /// Built-in fields: "pronunciation", "neighborhood", "signal", "signal_username", "last_seen", "last_seen_at".
     var key: String?
     /// A list’s own field: only on people in that list. listName outlives the list.
     var accountId: String? = nil
