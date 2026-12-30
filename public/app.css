@@ -928,6 +928,9 @@ dialog.rel-dlg { width: min(420px, calc(100vw - 32px)); }
 .chat.out .chat-bubble { background: var(--pill); }
 .chat-bubble a { color: var(--accent); }
 .chat-attached { color: var(--secondary); font-style: italic; }
+.chat-sender { padding: 4px 4px 2px; color: var(--secondary); font-size: 12px; }
+.chat-groups-h { margin: 12px 0 0; font-size: 13px; font-weight: 600; }
+.chats .mail-row .chat-list { padding-top: 6px; }
 .chat-when { padding: 2px 4px 6px; color: var(--secondary); font-size: 12px; }
 .chat-failed { color: var(--danger); }
 .chat-day { padding: 8px 0 6px; color: var(--secondary); font-size: 12px; text-align: center; }

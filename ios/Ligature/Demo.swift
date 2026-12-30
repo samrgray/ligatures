@@ -205,7 +205,21 @@ extension Store {
                         at: Date().addingTimeInterval(-m.2 * 3600).timeIntervalSince1970 * 1000, status: m.1 ? "sent" : nil)
         }
         let targets = ["imessage", "signal"].map { ChatTarget(id: $0, service: $0, address: phone, existing: true) }
-        return ChatPage(connected: true, messages: made + (demoSentChats[id] ?? []), targets: targets, next: nil, from: nil)
+        return ChatPage(connected: true, messages: made + (demoSentChats[id] ?? []), targets: targets, next: nil, from: nil,
+                        groups: [ChatGroup(id: "dinner", service: "signal", name: "Dinner Crew", count: 6, message: demoGroupMessages(id)[1])])
+    }
+
+    /// A made-up group chat.
+    func demoGroupMessages(_ id: String) -> [ChatMessage] {
+        let sample: [(String?, Double, String)] = [
+            ("Priya", 70, "Last week was fun."),
+            (nil, 46, "Dinner at ours on Friday?"),
+            (details[id]?.card.givenName ?? "Them", 45, "Count me in. I’ll bring wine."),
+        ]
+        return sample.enumerated().map { i, m in
+            ChatMessage(id: "g\(i)", service: "signal", direction: m.0 == nil ? "out" : "in", text: m.2, attachments: [],
+                        at: Date().addingTimeInterval(-m.1 * 3600).timeIntervalSince1970 * 1000, status: m.0 == nil ? "sent" : nil, sender: m.0)
+        }
     }
 
     /// A few made-up emails with someone, newest first.

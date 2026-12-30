@@ -619,6 +619,13 @@ final class Store {
         return try await api.get("/chats/history?" + query([("contact", id)] + (page.map { [("page", $0)] } ?? [])))
     }
 
+    /// The latest in a group chat they’re in.
+    func chatGroup(_ id: String, group: String) async throws -> [ChatMessage] {
+        if demo { return demoGroupMessages(id) }
+        let page: ChatGroupPage = try await api.get("/chats/group?" + query([("contact", id), ("group", group)]))
+        return page.messages
+    }
+
     func sendChat(_ id: String, target: ChatTarget, text: String, requestId: String) async throws {
         if demo {
             try await Task.sleep(nanoseconds: 300_000_000)

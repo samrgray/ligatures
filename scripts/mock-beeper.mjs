@@ -31,6 +31,12 @@ add('im-ava', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: av
 add('sig-ava', 'signal', 'single', [person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' })], [[1.5, 0, 'Did you see the Signal one? https://example.com'], [26, 1, 'On Signal']]);
 add('im-other', 'imessage', 'single', [person('imessage:+15035550199', { phoneNumber: '+15035550199', fullName: 'Ava' })], [[0.1, 0, 'WRONG PERSON']]);
 add('im-group', 'imessage', 'group', [person(`imessage:${ava}`, { phoneNumber: ava }), person('imessage:+15035550199', {})], [[0.2, 0, 'GROUP CHAT']]);
+// Groups: by number, by a Signal person whose number is hidden, one with too many people to list, and one they’re not in.
+const crowd = Array.from({ length: 30 }, (_, i) => person(`@signal_c${i}:beeper.local`));
+add('sig-group', 'signal', 'group', [person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' }), person('@signal_77:beeper.local', { fullName: 'Ben' })], [
+  [0.6, 0, 'Count me in <i>!</i>', { senderID: '@signal_77:beeper.local', senderName: 'Ben' }], [7, 1, 'Dinner Friday at ours?'], [8, 0, 'Ben joined', { type: 'NOTICE' }]], { title: 'Dinner <crew>' });
+add('sig-big', 'signal', 'group', [...crowd, person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' })], [[50, 0, 'Block party is on', { senderName: 'Someone' }]], { title: 'Block party' });
+add('sig-notin', 'signal', 'group', crowd.slice(0, 3), [[0.1, 1, 'NOT IN THIS ONE']], { title: 'Others' });
 add('merged', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: ava })], [[0.3, 0, 'MERGED COPY']], { merge: { chatIDs: ['im-ava', 'sig-ava'] } });
 add('wa-ava', 'whatsapp', 'single', [person('wa', { phoneNumber: ava })], [[0.4, 0, 'OTHER NETWORK']]);
 for (let i = 0; i < 260; i++) add(`im-x${i}`, 'imessage', 'single', [person(`imessage:+1415555${String(1000 + i)}`)], [[0.5, 0, 'x']]);
@@ -62,7 +68,7 @@ http
       const acct = (accountID, type, status = 'connected') => ({ accountID, bridge: { id: type, type, provider: 'local' }, status, user: { id: 'self' } });
       return out([acct('imessage', 'imessage'), acct('signal', 'signal'), acct('whatsapp', 'whatsapp')]);
     }
-    if (route === 'GET chats') return out(page([...chats].sort((a, c) => last(c).localeCompare(last(a))), Number(q.get('limit') ?? 25), (c) => ({ ...c, lastActivity: last(c) })));
+    if (route === 'GET chats') return out(page([...chats].sort((a, c) => last(c).localeCompare(last(a))), Number(q.get('limit') ?? 25), (c) => ({ ...c, lastActivity: last(c), participants: { ...c.participants, items: c.participants.items.slice(0, 20), hasMore: c.participants.items.length > 20 } })));
     if (p[1] === 'accounts' && p[3] === 'contacts') {
       lookups.push(p[2]);
       const u = p[2] === 'signal' ? signalPeople[q.get('query')] : null;
@@ -78,6 +84,7 @@ http
       }
       return out(c);
     }
+    if (req.method === 'GET' && p[1] === 'chats' && p.length === 3) return out(chats.find((c) => c.id === p[2]) ?? {});
     const list = p[1] === 'chats' && messages[p[2]];
     if (list && p[3] === 'messages') {
       if (req.method === 'POST') {

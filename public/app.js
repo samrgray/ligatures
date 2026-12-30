@@ -3262,6 +3262,7 @@ initChats({
   confirm: confirmDialog,
   session: () => S.session,
   contact: () => (S.mode === 'view' ? S.detail : null),
+  whenText: (at) => whenText(at),
   whenParts: (at) => [whenText(at).replace(` at ${timeText(at)}`, ''), timeText(at)],
   autosize: (ta) => autosize(ta),
 });

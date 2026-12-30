@@ -330,6 +330,13 @@ final class LigatureUITests: XCTestCase {
         app.buttons["Send"].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "You: No rush.")).firstMatch.waitForExistence(timeout: 5), "the sent message didn’t show")
         shot("ui-chat-sent")
+        app.buttons["Close"].firstMatch.tap()
+        let group = element("chat-group")
+        for _ in 0..<4 where !onScreen(group) { app.swipeUp(); sleep(1) }
+        shot("ui-chat-groups")
+        group.tap()
+        XCTAssertTrue(app.navigationBars["Dinner Crew"].waitForExistence(timeout: 5), "the group didn’t open")
+        shot("ui-chat-group")
     }
 
     /// The card’s Email section opens a message, and a reply can be sent from it.

@@ -552,7 +552,8 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
     }
     case 'GET chats': {
       const c = find(q.get('contact'));
-      return copy({ connected: true, messages: demoChats(c), targets: demoTargets(c), services: [], next: null, from: 0 });
+      if (id === 'group') return copy({ messages: demoGroup(c) });
+      return copy({ connected: true, messages: demoChats(c), groups: c.card.phones.length ? [{ id: 'dinner', service: 'signal', name: 'Dinner Crew', count: 6, message: demoGroup(c)[1] }] : [], targets: demoTargets(c), services: [], next: null, from: 0 });
     }
     case 'POST chats': {
       const c = find(b.contactId);
@@ -579,6 +580,14 @@ const demoTargets = (c) => {
   const phone = c.card.phones[0]?.value;
   return phone ? ['imessage', 'signal'].map((service) => ({ id: service, service, address: phone, existing: true })) : [];
 };
+
+/** A made-up group chat, newest first. */
+const demoGroup = (c) =>
+  [
+    [false, 45, 'Count me in. I’ll bring wine.', c.card.givenName || 'Them'],
+    [true, 46, 'Dinner at ours on Friday?', ''],
+    [false, 70, 'Last week was fun.', 'Priya'],
+  ].map(([out, hours, text, sender], i) => ({ id: `g${i}`, service: 'signal', direction: out ? 'out' : 'in', sender, text, attachments: [], at: Date.now() - hours * 3600_000, status: out ? 'sent' : null }));
 
 /** A few made-up texts and Signal messages with someone, newest first. */
 function demoChats(c) {

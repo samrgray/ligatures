@@ -31,7 +31,7 @@ export async function macOnline(env: Env, userId: string): Promise<boolean> {
 }
 
 /** Asks the Mac to do something and waits for the answer. */
-export async function askMac<T>(env: Env, userId: string, op: 'history' | 'send', args: unknown): Promise<T> {
+export async function askMac<T>(env: Env, userId: string, op: 'history' | 'group' | 'send', args: unknown): Promise<T> {
   if (!(await macFor(env, userId))) throw new HttpError(409, 'Connect your Mac first.', 'no_mac');
   const sending = op === 'send';
   let r: { ok: true; result: T } | { ok: false; code: string; error?: string };

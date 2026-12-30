@@ -20,7 +20,7 @@ function stateFor(d) {
   const key = addresses(d).join('\n').toLowerCase();
   let st = people.get(d.id);
   if (!st || st.key !== key) {
-    st = { key, status: 'idle', error: '', messages: [], targets: [], services: [], next: null, from: 0, shown: FIRST, older: false, at: 0, more: false, text: st?.text ?? '', target: null, busy: false, request: null };
+    st = { key, status: 'idle', error: '', messages: [], groups: [], group: null, threads: {}, targets: [], services: [], next: null, from: 0, shown: FIRST, older: false, at: 0, more: false, text: st?.text ?? '', target: null, busy: false, request: null };
     people.set(d.id, st);
   }
   return st;
@@ -36,7 +36,7 @@ function targetLabel(t, all) {
   return same.length > 1 ? `${NAMES[t.service]}, ${pretty(t.address)}` : NAMES[t.service];
 }
 
-function bubbles(list) {
+function bubbles(list, sender = false) {
   let day = '';
   let service = '';
   return list
@@ -46,15 +46,38 @@ function bubbles(list) {
       day = d;
       service = m.service;
       const following = list[i + 1];
-      const last = !following || following.direction !== m.direction || following.at - m.at > 10 * 60_000 || following.service !== m.service;
+      const last = !following || following.direction !== m.direction || following.at - m.at > 10 * 60_000 || following.service !== m.service || following.sender !== m.sender;
+      const first = sender && m.sender && (head || list[i - 1].sender !== m.sender || list[i - 1].direction !== 'in');
       const what = m.attachments.length ? `<span class="chat-attached">${esc(m.attachments.map((a) => a[0].toUpperCase() + a.slice(1)).join(', '))}</span>` : '';
       const status = m.status === 'failed' ? '<span class="chat-failed">Not sent</span>' : m.status === 'sending' ? 'Sending…' : '';
       return `${head ? `<li class="chat-day">${esc(d)} · ${esc(NAMES[m.service])}</li>` : ''}<li class="chat ${m.direction}">
+          ${first ? `<div class="chat-sender">${esc(m.sender)}</div>` : ''}
           <div class="chat-bubble"><span class="sr-only">${m.direction === 'out' ? 'You' : 'Them'}: </span>${app.linked(m.text)}${what}</div>
           ${last || status ? `<div class="chat-when">${status || esc(time)}</div>` : ''}
         </li>`;
     })
     .join('');
+}
+
+/** The groups they’re in with you: when you last wrote there and what it said. Opens to the latest. */
+function groups(st) {
+  if (!st.groups.length) return '';
+  return `<h3 class="chat-groups-h">In groups with them</h3><ul class="mail-list">${st.groups
+    .map((g) => {
+      const open = st.group === g.id;
+      const m = g.message;
+      const thread = st.threads[g.id];
+      const said = [m.text, ...m.attachments.map((a) => a[0].toUpperCase() + a.slice(1))].filter(Boolean).join(' · ');
+      return `<li class="mail-row">
+        <button type="button" class="mail-head" data-chat="group" data-id="${esc(g.id)}" aria-expanded="${open}">
+          <span class="mail-top"><span class="mail-who">${esc(g.name || 'Group')}</span><span class="mail-when">${esc(app.whenText(m.at))}</span></span>
+          <span class="mail-note">${esc(NAMES[g.service])} · ${g.count} people</span>
+          ${open ? '' : `<span class="mail-snippet">${esc(m.direction === 'out' ? 'You' : m.sender || 'Someone')}: ${esc(said)}</span>`}
+        </button>
+        ${open ? (thread?.messages ? `<ul class="chat-list">${bubbles([...thread.messages].reverse(), true)}</ul>` : `<p class="mail-note${thread?.error ? ' error' : ''}">${esc(thread?.error ?? 'Loading…')}</p>`) : ''}
+      </li>`;
+    })
+    .join('')}</ul>`;
 }
 
 function inner(d) {
@@ -82,7 +105,8 @@ function inner(d) {
     ${more && !loading ? `<div><button type="button" class="link" data-chat="more"${st.more ? ' disabled' : ''}>${st.more ? 'Loading…' : 'Show earlier'}</button></div>` : ''}
     ${list.length ? `<ul class="chat-list">${bubbles(list.slice(0, st.shown).reverse())}</ul>` : ''}
     ${note}
-    ${form}`;
+    ${form}
+    ${groups(st)}`;
 }
 
 /** The Messages section of a contact’s card. Only there once a Mac is connected. */
@@ -135,7 +159,7 @@ async function load(id, st) {
       const fresh = new Set(r.messages.map((m) => m.id));
       st.messages = [...r.messages, ...st.messages.filter((m) => m.at < oldest && !fresh.has(m.id))].sort((a, b) => b.at - a.at);
     } else Object.assign(st, { messages: r.messages, next: r.next, from: r.from ?? 0, older: false });
-    Object.assign(st, { status: 'ready', targets: r.targets, services: r.services, error: '' });
+    Object.assign(st, { status: 'ready', groups: r.groups ?? [], targets: r.targets, services: r.services, error: '' });
     // Keep sending the way the last message came, unless you’ve picked another.
     if (!st.targets.some((t) => t.id === st.target)) st.target = st.targets[0]?.id ?? null;
   } catch (e) {
@@ -144,6 +168,17 @@ async function load(id, st) {
   }
   st.at = Date.now();
   st.loading = false;
+  redraw(id);
+  if (st.group && st.status === 'ready') loadGroup(id, st);
+}
+
+async function loadGroup(id, st) {
+  const group = st.group;
+  try {
+    st.threads[group] = await app.api(`/chats/group?contact=${encodeURIComponent(id)}&group=${encodeURIComponent(group)}`);
+  } catch (e) {
+    if (!st.threads[group]?.messages) st.threads[group] = { error: e.message };
+  }
   redraw(id);
 }
 
@@ -272,7 +307,11 @@ export function initChats(deps) {
     if (!t || t.disabled || !d) return;
     const st = stateFor(d);
     if (t.dataset.chat === 'more') more(d.id, st);
-    else if (t.dataset.chat === 'send') send(d, st);
+    else if (t.dataset.chat === 'group') {
+      st.group = st.group === t.dataset.id ? null : t.dataset.id;
+      redraw(d.id);
+      if (st.group) loadGroup(d.id, st);
+    } else if (t.dataset.chat === 'send') send(d, st);
     else if (t.dataset.chat === 'retry') load(d.id, st);
   });
   document.addEventListener('input', (e) => {

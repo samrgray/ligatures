@@ -17,6 +17,8 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     let at: Double
     /// For yours: sent, sending or failed.
     let status: String?
+    /// Who wrote it, in a group.
+    var sender: String? = nil
 
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
     var mine: Bool { direction == "out" }
@@ -31,6 +33,21 @@ struct ChatTarget: Codable, Identifiable, Hashable {
     let existing: Bool
 }
 
+/// A group chat they’re in with you, and your latest message there (or theirs, if you’ve said nothing lately).
+struct ChatGroup: Codable, Identifiable, Hashable {
+    let id: String
+    let service: String
+    let name: String
+    let count: Int
+    let message: ChatMessage
+
+    var title: String { name.isEmpty ? "Group" : name }
+}
+
+struct ChatGroupPage: Codable {
+    let messages: [ChatMessage]
+}
+
 struct ChatPage: Codable {
     let connected: Bool
     let messages: [ChatMessage]
@@ -38,6 +55,7 @@ struct ChatPage: Codable {
     let next: String?
     /// How far back `messages` is complete: anything before this may have gaps.
     let from: Double?
+    var groups: [ChatGroup]? = nil
 }
 
 func chatServiceName(_ service: String) -> String { service == "signal" ? "Signal" : "iMessage or text" }
@@ -51,6 +69,7 @@ final class ChatModel {
 
     private(set) var messages: [ChatMessage] = []
     private(set) var targets: [ChatTarget] = []
+    private(set) var groups: [ChatGroup] = []
     private(set) var next: String?
     private(set) var loaded = false
     private(set) var loading = false
@@ -93,6 +112,7 @@ final class ChatModel {
                 hasOlder = false
             }
             targets = page.targets
+            groups = page.groups ?? []
             // Keep sending the way the last message came, unless you’ve picked another.
             if !targets.contains(where: { $0.id == picked }) { picked = targets.first?.id }
             loadedAt = .now
@@ -163,6 +183,7 @@ struct ChatSection: View {
     @Environment(\.scenePhase) private var phase
     @State private var model: ChatModel?
     @State private var open = false
+    @State private var group: ChatGroup?
 
     var body: some View {
         CardSection(title: "Messages", note: "Signal, iMessage and texts, live from your Mac. Ligatures doesn’t keep a copy.") {
@@ -196,6 +217,17 @@ struct ChatSection: View {
                     .accessibilityIdentifier("chat-open")
                     .cardRow()
                 }
+                if !model.groups.isEmpty {
+                    Text("In groups with them")
+                        .font(.app(.subheadline, .semibold))
+                        .cardRow()
+                    ForEach(model.groups) { g in
+                        Button { group = g } label: { groupRow(g) }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("chat-group")
+                            .cardRow()
+                    }
+                }
             }
         }
         .task(id: "\(id) \(phase == .active)") {
@@ -210,6 +242,25 @@ struct ChatSection: View {
         .sheet(isPresented: $open) {
             if let model { ChatView(model: model, name: name) }
         }
+        .sheet(item: $group) { ChatGroupView(contactId: id, group: $0) }
+    }
+
+    private func groupRow(_ g: ChatGroup) -> some View {
+        let m = g.message
+        let who = m.mine ? "You" : (m.sender ?? "").isEmpty ? "Someone" : m.sender!
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(g.title).font(.app(.body, .medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(Reminder.whenText(m.date)).font(.app(.caption)).foregroundStyle(.secondary)
+            }
+            Text("\(chatServiceName(g.service)) · \(g.count) people").font(.app(.footnote)).foregroundStyle(.secondary)
+            Text("\(who): \([m.text, m.attached].filter { !$0.isEmpty }.joined(separator: " · "))")
+                .font(.app(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 
@@ -302,6 +353,51 @@ struct ChatView: View {
     }
 }
 
+/// The latest in a group chat they’re in. Only for reading: messages go to one person at a time.
+struct ChatGroupView: View {
+    let contactId: String
+    let group: ChatGroup
+
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var messages: [ChatMessage]?
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 14) {
+                    if let messages {
+                        ChatBubbles(messages: messages, links: true)
+                    } else if let error {
+                        Text(error).font(.app(.subheadline)).foregroundStyle(.red)
+                    } else {
+                        ProgressView().padding(.vertical, 20)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+            }
+            .defaultScrollAnchor(.bottom)
+            .background(PaperBackground())
+            .navigationTitle(group.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+        .task {
+            do {
+                messages = try await store.chatGroup(contactId, group: group.id).sorted { $0.at < $1.at }
+            } catch is CancellationError {
+                return
+            } catch {
+                if (error as? APIError)?.code == "signed_out" { store.handle(error) }
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
 /// Messages as bubbles, oldest first, with the day and service above each run.
 struct ChatBubbles: View {
     let messages: [ChatMessage]
@@ -317,6 +413,12 @@ struct ChatBubbles: View {
                     Text("\(day(m.date)) · \(chatServiceName(m.service))")
                         .font(.app(.caption)).foregroundStyle(.secondary)
                         .padding(.top, i == 0 ? 0 : 8).padding(.bottom, 4)
+                }
+                if let sender = m.sender, !sender.isEmpty, startsRun(m, after: before) || before?.sender != sender || before?.direction != m.direction {
+                    Text(sender)
+                        .font(.app(.caption)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4).padding(.top, 4)
                 }
                 bubble(m)
                 if endsRun(m, before: after) {
@@ -337,7 +439,7 @@ struct ChatBubbles: View {
 
     private func endsRun(_ m: ChatMessage, before after: ChatMessage?) -> Bool {
         guard let after, m.status != "failed", m.status != "sending" else { return true }
-        return after.direction != m.direction || after.service != m.service || after.at - m.at > 600_000
+        return after.direction != m.direction || after.service != m.service || after.sender != m.sender || after.at - m.at > 600_000
     }
 
     private func bubble(_ m: ChatMessage) -> some View {
@@ -358,7 +460,7 @@ struct ChatBubbles: View {
         .padding(m.mine ? .leading : .trailing, 48)
         .frame(maxWidth: .infinity, alignment: m.mine ? .trailing : .leading)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(m.mine ? "You" : "Them"): \([m.text, m.attached].filter { !$0.isEmpty }.joined(separator: ", "))")
+        .accessibilityLabel("\(m.mine ? "You" : (m.sender ?? "").isEmpty ? "Them" : m.sender!): \([m.text, m.attached].filter { !$0.isEmpty }.joined(separator: ", "))")
     }
 
     private func day(_ d: Date) -> String {

@@ -1,5 +1,6 @@
-// The Ligatures helper for Mac. It keeps one connection open to Ligatures and answers two
-// requests, “recent messages with these numbers” and “send this”, using Beeper on this Mac.
+// The Ligatures helper for Mac. It keeps one connection open to Ligatures and answers a
+// few requests, such as “recent messages with these numbers” and “send this”, using Beeper on
+// this Mac.
 // It stores no messages and logs no names, numbers or text. Installed by install.sh.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -19,7 +20,7 @@ export class HelperError extends Error {
 
 /* Beeper --------------------------------------------------------------------------------------
  * Everything that knows about Beeper is in this class. To use something else, replace it with
- * one that has the same history() and send(). */
+ * one that has the same history(), group() and send(). */
 
 const phoneKey = (s) => {
   const m = /\+\d{7,15}(?!\d)/.exec(String(s ?? '').replace(/[\s().-]/g, ''));
@@ -29,17 +30,19 @@ const emailKey = (s) => /^(?:imessage[:_]|mailto:)?([\w.+'-]+@[\w-]+(?:\.[\w-]+)
 
 const NAMES = { signal: 'Signal', imessage: 'Messages' };
 const PAGE_CHATS = 60; // at most this many pages of conversations
-const FRESH = 15_000;
+const SHOW_GROUPS = 10; // on each contact, the most recent
+const FRESH = 10_000;
 const REBUILD = 6 * 3600_000;
 
 export class Beeper {
   constructor({ url = 'http://localhost:23373', token }) {
     this.url = url;
     this.token = token;
-    this.chats = new Map(); // ID → { id, service, accountId, people, keys, last, readOnly }
+    this.chats = new Map(); // ID → { id, service, accountId, group, name, count, people, keys, last, readOnly }
     this.built = 0;
     this.checked = 0;
     this.found = new Map(); // `${account} ${phone}` → { user, until }
+    this.latest = new Map(); // group ID → { last, item }: its row, until something new is said
     this.sends = new Map(); // requestId → promise
   }
 
@@ -78,8 +81,8 @@ export class Beeper {
 
   keep(chat, accounts) {
     const account = accounts.find((a) => a.id === chat.accountID);
-    // One-to-one only. A merged chat repeats what its member chats already have.
-    if (!account || chat.type !== 'single' || chat.merge) return;
+    // A merged chat repeats what its member chats already have.
+    if (!account || !['single', 'group'].includes(chat.type) || chat.merge) return;
     const people = (chat.participants?.items ?? []).filter((p) => !p.isSelf);
     const keys = new Set();
     for (const p of people) {
@@ -87,7 +90,7 @@ export class Beeper {
       for (const s of [p.email, p.username, p.id]) if (emailKey(s)) keys.add(emailKey(s));
     }
     this.chats.set(chat.id, {
-      id: chat.id, service: account.service, accountId: account.id, people: new Set(people.map((p) => p.id)), keys,
+      id: chat.id, service: account.service, accountId: account.id, group: chat.type === 'group', name: chat.title ?? '', count: chat.participants?.total ?? people.length, people: new Set(people.map((p) => p.id)), keys,
       last: Date.parse(chat.lastActivity ?? '') || 0, readOnly: !!chat.isReadOnly,
     });
   }
@@ -96,13 +99,27 @@ export class Beeper {
   async refresh(accounts) {
     if (Date.now() - this.checked < FRESH) return;
     const all = Date.now() - this.built > REBUILD;
+    const before = new Map(this.chats);
     if (all) this.chats.clear();
+    const large = [];
     let cursor;
     for (let i = 0; i < (all ? PAGE_CHATS : 1); i++) {
       const r = await this.call('/v1/chats', { query: { limit: 200, cursor, direction: cursor && 'before' } });
-      for (const c of r.items ?? []) this.keep(c, accounts);
+      for (const c of r.items ?? []) {
+        this.keep(c, accounts);
+        const now = this.chats.get(c.id);
+        if (!now?.group || !c.participants?.hasMore) continue;
+        // Lists only name 20 people in a group. Ask for the rest, unless nobody’s come or gone.
+        const known = before.get(c.id);
+        if (known?.count === now.count && known.people.size > now.people.size) Object.assign(now, { people: known.people, keys: known.keys });
+        else large.push(c.id);
+      }
       if (!r.hasMore || !r.oldestCursor || r.oldestCursor === cursor) break;
       cursor = r.oldestCursor;
+    }
+    for (const id of large) {
+      const chat = await this.call(`/v1/chats/${encodeURIComponent(id)}`, { query: { maxParticipantCount: -1 } }).catch(() => null);
+      if (chat) this.keep(chat, accounts);
     }
     this.checked = Date.now();
     if (all) this.built = this.checked;
@@ -125,7 +142,7 @@ export class Beeper {
     return user;
   }
 
-  /** Someone’s conversations, and where a new message could go. */
+  /** Someone’s conversations, the groups they’re in, and where a new message could go. */
   async match({ phones, emails }) {
     const accounts = await this.accounts();
     await this.refresh(accounts);
@@ -139,13 +156,15 @@ export class Beeper {
         }),
       ),
     );
-    const chats = [...this.chats.values()]
+    const everything = [...this.chats.values()]
       .map((c) => {
         const address = [...c.keys].find((k) => mine.has(k)) ?? signal.find((s) => s.account.id === c.accountId && c.people.has(s.user.id))?.phone;
         return address && { ...c, address };
       })
       .filter(Boolean)
       .sort((a, b) => b.last - a.last);
+    const chats = everything.filter((c) => !c.group);
+    const groups = everything.filter((c) => c.group);
 
     const targets = chats
       .filter((c) => !c.readOnly && accounts.find((a) => a.id === c.accountId)?.ok)
@@ -155,7 +174,34 @@ export class Beeper {
     for (const a of accounts.filter((x) => x.service === 'imessage' && x.ok)) {
       for (const phone of phones) if (!has('imessage', phone)) targets.push({ id: `new ${a.id} ${phone}`, service: 'imessage', address: phone, existing: false, account: a });
     }
-    return { accounts, chats, targets };
+    return { accounts, chats, groups, targets };
+  }
+
+  /** What’s worth showing: not reactions, deleted messages or the service’s own notes. */
+  real(items) {
+    return (items ?? []).filter((m) => !m.isDeleted && !m.isHidden && !['REACTION', 'NOTICE'].includes(m.type) && (m.text || m.attachments?.length || m.type === 'LOCATION'));
+  }
+
+  /** A group’s row on a contact: your latest message there, or theirs if you haven’t said anything lately. */
+  async groupRow(chat) {
+    const hit = this.latest.get(chat.id);
+    if (hit && hit.last === chat.last) return hit.row;
+    const r = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages`);
+    const list = this.real(r.items).map((m) => this.message(m, chat)).sort((a, b) => b.at - a.at);
+    const m = list.find((x) => x.direction === 'out') ?? list[0];
+    const row = m ? { id: chat.id, service: chat.service, name: chat.name, count: chat.count, message: m } : null;
+    // One still on its way will change without anything new being said.
+    if (m?.status !== 'sending') this.latest.set(chat.id, { last: chat.last, row });
+    return row;
+  }
+
+  // { phones, emails, group } → { messages }: the latest in a group they’re in
+  async group({ phones, emails, group: id }) {
+    const { groups } = await this.match({ phones, emails });
+    const chat = groups.find((g) => g.id === id);
+    if (!chat) throw new HelperError('gone', 'They’re not in that group any more.');
+    const r = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages`);
+    return { messages: this.real(r.items).map((m) => this.message(m, chat)).sort((a, b) => b.at - a.at) };
   }
 
   message(m, chat) {
@@ -163,16 +209,17 @@ export class Beeper {
     if (!kinds.length && m.type === 'LOCATION') kinds.push('location');
     const s = m.sendStatus?.status;
     return {
-      id: `${chat.id} ${m.id}`, service: chat.service, address: chat.address, direction: m.isSender ? 'out' : 'in',
+      id: `${chat.id} ${m.id}`, service: chat.service, direction: m.isSender ? 'out' : 'in',
+      ...(chat.group ? { sender: m.isSender ? '' : (m.senderName ?? '') } : { address: chat.address }),
       text: m.text ?? '', attachments: kinds, at: Date.parse(m.timestamp) || 0,
       status: !m.isSender ? null : s?.startsWith('FAIL') ? 'failed' : s === 'PENDING' ? 'sending' : 'sent',
     };
   }
 
-  // { phones, emails, page } → { messages, targets, services, next }
+  // { phones, emails, page } → { messages, groups, targets, services, next }
   // `next` holds where each conversation left off; `from` is how far back the list is complete.
   async history({ phones, emails, page }) {
-    const { accounts, chats, targets } = await this.match({ phones, emails });
+    const { accounts, chats, groups, targets } = await this.match({ phones, emails });
     let cursors = null;
     if (page) {
       try {
@@ -183,6 +230,8 @@ export class Beeper {
     }
     // Only this person’s conversations, whatever the page says.
     const reading = chats.filter((c) => !cursors || typeof cursors[c.id] === 'string').slice(0, 8);
+    // One group that can’t be read shouldn’t hide the rest.
+    const rows = page ? [] : await Promise.all(groups.slice(0, SHOW_GROUPS).map((g) => this.groupRow(g).catch(() => null)));
     const pages = await Promise.all(
       reading.map((c) => this.call(`/v1/chats/${encodeURIComponent(c.id)}/messages`, { query: cursors ? { cursor: cursors[c.id], direction: 'before' } : {} })),
     );
@@ -194,10 +243,11 @@ export class Beeper {
         next[reading[i].id] = r.oldestCursor;
         from = Math.max(from, Math.min(...items.map((m) => Date.parse(m.timestamp))));
       }
-      return items.filter((m) => !m.isDeleted && !m.isHidden && m.type !== 'REACTION' && (m.text || m.attachments?.length || m.type === 'LOCATION')).map((m) => this.message(m, reading[i]));
+      return this.real(items).map((m) => this.message(m, reading[i]));
     });
     return {
       messages: messages.sort((a, b) => b.at - a.at),
+      groups: rows.filter(Boolean).sort((a, b) => b.message.at - a.message.at),
       targets: targets.map(({ id, service, address, existing }) => ({ id, service, address, existing })),
       services: ['signal', 'imessage'].map((service) => ({ service, connected: accounts.some((a) => a.service === service && a.ok) })),
       next: Object.keys(next).length ? JSON.stringify(next) : null,
@@ -258,7 +308,7 @@ export class Beeper {
 
 export async function run({ site, token, beeper }) {
   const app = new Beeper(beeper);
-  const ops = { history: (a) => app.history(a), send: (a) => app.send(a) };
+  const ops = { history: (a) => app.history(a), group: (a) => app.group(a), send: (a) => app.send(a) };
   let pause = 1000;
   for (;;) {
     const began = Date.now();
