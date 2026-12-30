@@ -45,7 +45,7 @@ export interface AiService {
 }
 
 /** Every service, the models its key can use, and what’s picked, for Settings. */
-export async function aiSettings(env: Env, user: UserRow): Promise<{ provider: string | null; services: AiService[] }> {
+export async function aiSettings(env: Env, user: UserRow): Promise<{ provider: string | null; services: AiService[]; chosen: Record<string, string> }> {
   const model = picked(user).model;
   const services = await Promise.all(
     Object.entries(SERVICES).map(async ([id, s]): Promise<AiService> => {
@@ -64,5 +64,6 @@ export async function aiSettings(env: Env, user: UserRow): Promise<{ provider: s
       return { id, name: ai.name, ready, model: now, models };
     }),
   );
-  return { provider: current(env, user), services };
+  // `chosen`: models picked so far, to keep when changing one.
+  return { provider: current(env, user), services, chosen: model };
 }
