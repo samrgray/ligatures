@@ -85,6 +85,7 @@ struct SettingsView: View {
                     if !store.demo {
                         NavigationLink("Devices") { DevicesView() }
                         Button("Sign Out", role: .destructive) { confirmSignOut = true }
+                        NavigationLink("Delete Account…") { DeleteAccountView(done: { dismiss() }) }
                     }
                 } footer: {
                     Text("Ligatures \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
@@ -111,6 +112,61 @@ struct SettingsView: View {
     private func switchDemo(_ on: Bool) {
         dismiss()
         Task { await store.setDemo(on) }
+    }
+}
+
+/// Deleting your account: what goes, what stays, and typing “delete” to confirm.
+struct DeleteAccountView: View {
+    @Environment(Store.self) private var store
+    let done: () -> Void
+    @State private var word = ""
+    @State private var deleting = false
+    @State private var error: String?
+
+    private var confirmed: Bool { word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "delete" }
+
+    var body: some View {
+        Form {
+            Section {
+                Text("This deletes everything Ligatures keeps for you: your fields, notes, relationships, reminders, pins and recordings. Drafts and archived contacts exist only in Ligatures, so they’ll be gone too. It can’t be undone.")
+                Text("Your contacts in Google stay as they are, and Ligatures loses access to them.")
+            } footer: {
+                Text("To keep a copy, download a backup first. It’s on the web, in Settings › Data.")
+            }
+            Section {
+                TextField("Type “delete” to confirm", text: $word)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .disabled(deleting)
+                Button(role: .destructive) {
+                    Task { await delete() }
+                } label: {
+                    HStack {
+                        Text(deleting ? "Deleting…" : "Delete Account")
+                        if deleting { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(!confirmed || deleting)
+            } footer: {
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+        }
+        .navigationTitle("Delete Account")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(deleting)
+        .interactiveDismissDisabled(deleting)
+    }
+
+    private func delete() async {
+        deleting = true
+        error = nil
+        do {
+            try await store.deleteAccount()
+            done()
+        } catch {
+            self.error = error.localizedDescription
+            deleting = false
+        }
     }
 }
 

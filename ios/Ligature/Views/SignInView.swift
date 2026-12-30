@@ -27,6 +27,13 @@ struct SignInView: View {
                 .padding(.top, 6)
             Spacer()
 
+            if let notice = store.signInNotice, error == nil {
+                Text(notice)
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.bottom, 12)
+            }
             if let error {
                 Text(error)
                     .font(.app(.footnote))
