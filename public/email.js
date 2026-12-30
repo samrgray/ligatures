@@ -24,8 +24,8 @@ function stateFor(d) {
   return st;
 }
 
-/** Web addresses in an email’s text, as links. */
-function linked(text) {
+/** Web addresses in a message’s text, as links. */
+export function linked(text) {
   return String(text)
     .split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'’”])/g)
     .map((s, i) => (i % 2 ? `<a href="${esc(s)}" target="_blank" rel="noopener noreferrer">${esc(s.length > 70 ? `${s.slice(0, 68)}…` : s)}</a>` : esc(s)))

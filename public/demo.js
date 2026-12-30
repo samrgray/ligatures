@@ -252,6 +252,7 @@ function session() {
     user: { id: 'demo', name: 'Demo', prefs: D.prefs },
     accounts: [{ id: ACCOUNT, provider: 'google', providerName: 'Google', label: 'Google', canEmail: true, canReadEmail: true, lastSyncedAt: D.syncedAt, groups: sortLists(D.groups) }],
     fields: D.fields,
+    messages: 'on',
   });
 }
 
@@ -549,6 +550,16 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       if (!m) throw new DemoError(404, 'That email is no longer in Gmail.');
       return copy(m);
     }
+    case 'GET chats': {
+      const c = find(q.get('contact'));
+      return copy({ connected: true, messages: demoChats(c), targets: demoTargets(c), services: [], next: null, from: 0 });
+    }
+    case 'POST chats': {
+      const c = find(b.contactId);
+      const t = demoTargets(c).find((x) => x.id === b.target);
+      demoChats(c).unshift({ id: uid(), service: t.service, address: t.address, direction: 'out', text: b.text, attachments: [], at: Date.now(), status: 'sent' });
+      return { status: 'sent' };
+    }
     case 'POST messages':
       if (id === 'thread') {
         const c = find(b.contactId);
@@ -562,6 +573,28 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       return { ok: true, messageId: uid(), sent: (b.recipients ?? []).length };
   }
   throw new DemoError(404, 'Not available in the demo.');
+}
+
+const demoTargets = (c) => {
+  const phone = c.card.phones[0]?.value;
+  return phone ? ['imessage', 'signal'].map((service) => ({ id: service, service, address: phone, existing: true })) : [];
+};
+
+/** A few made-up texts and Signal messages with someone, newest first. */
+function demoChats(c) {
+  D.chats ??= {};
+  if (D.chats[c.id] || !c.card.phones.length) return D.chats[c.id] ?? [];
+  const m = (n, service, out, hours, text, attachments = []) => ({
+    id: `${c.id}-c${n}`, service, address: c.card.phones[0].value, direction: out ? 'out' : 'in', text, attachments, at: Date.now() - hours * 3600_000, status: out ? 'sent' : null,
+  });
+  D.chats[c.id] = [
+    m(5, 'imessage', false, 2, 'Running ten minutes late, sorry!'),
+    m(4, 'imessage', true, 2.6, 'We’re at the table by the window.'),
+    m(3, 'signal', false, 27, 'Sent you the address here.'),
+    m(2, 'signal', false, 27.02, '', ['photo']),
+    m(1, 'signal', true, 28, 'What’s the address again?'),
+  ];
+  return D.chats[c.id];
 }
 
 /** A few made-up emails with someone, newest first. Kept in this tab, like the rest of the demo. */

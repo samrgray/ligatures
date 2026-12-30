@@ -15,14 +15,17 @@ The app is called **Ligatures** in everything people see. Internal names stay `l
 
 ```
 functions/api/      HTTP routes (Pages Functions): auth, contacts, fields, lists, map, messages,
-                    pins, relationships, archive, backup, prefs, sync, session, ai, updates
+                    pins, relationships, archive, backup, prefs, sync, session, ai, updates,
+                    mac, chats
 lib/                server code: schema.ts (D1 tables), session, sync engine, crypto, geo, email
 lib/providers/      contacts backends behind one interface (google.ts today)
 lib/ai/             AI services behind one interface (claude.ts, openai.ts), used by Log Updates
 public/             web front end, no build step: app.js, app.css, map.js, messaging.js,
                     relations.js, theme.js, vendor/
 ios/                SwiftUI app; project.yml (XcodeGen), Ligature/, LigatureUITests/
-scripts/            mock-google.mjs (fake OAuth + People API), make-test-contacts.py
+scripts/            mock-google.mjs (fake OAuth + People API), make-test-contacts.py,
+                    mock-beeper.mjs (fake Beeper API)
+workers/relay/      Durable Object that passes requests to Sam’s Mac and back (Signal, iMessage, texts)
 workers/reminders/  cron Worker (every minute) that sends due reminders as APNs pushes; shares D1
 .github/workflows/  ios.yml, reminders-worker.yml (deploys workers/reminders)
 ```
@@ -31,6 +34,7 @@ workers/reminders/  cron Worker (every minute) that sends due reminders as APNs 
 
 - **Google People API**, server-side OAuth (authorization code flow, PKCE, refresh tokens), contacts scope only at sign-in. Gmail send and read are asked for separately, when someone turns them on.
 - **Email history** on a contact is fetched live from Gmail (`lib/providers/gmail.ts`) and never stored: no message text in D1, logs or the backup. Keep it that way for Signal and iMessage too.
+- **Signal, iMessage and texts** come live from a Mac running Beeper. `public/mac/helper.mjs` (installed by `public/mac/install.sh`) keeps a WebSocket open to `workers/relay`; `lib/mac.ts` asks it for history or to send. Everything Beeper-specific stays in the helper’s `Beeper` class. The helper only answers for the contact’s own numbers and addresses, one-to-one chats only. Never say a message wasn’t sent unless that’s certain (`unsure`). To run it locally: `npx wrangler dev` in `workers/relay`, `wrangler pages dev --do RELAY=Relay@ligature-relay`, and `node scripts/mock-beeper.mjs`.
 - Each contact’s Ligatures data is keyed to Google’s contact ID, and Ligatures’s own ID is also stamped into the contact’s `clientData` so links survive merges.
 - **Send the etag on every write.** Never overwrite a newer change in Google. There is deliberately no read-only switch: two-way sync is the point of the app.
 - **Providers:** Google is one provider among future ones (CardDAV, iCloud). Don’t write Google-specific logic outside `lib/providers/`.

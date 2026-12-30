@@ -2,6 +2,7 @@ import type { Data, Env, Group } from '../../lib/types';
 import { json } from '../../lib/http';
 import { accountsFor } from '../../lib/contacts';
 import { canReadEmail, canSendEmail, googleConfigured } from '../../lib/providers/google';
+import { macFor } from '../../lib/mac';
 import { provider } from '../../lib/providers';
 
 const safeJson = (s: string | null) => {
@@ -36,5 +37,7 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
       groups: JSON.parse(a.groups_json ?? '[]') as Group[],
     })),
     fields,
+    // Signal, iMessage and texts from a Mac: “off” if this server has no relay for them.
+    messages: !env.RELAY ? 'off' : (await macFor(env, user.id)) ? 'on' : 'none',
   });
 };

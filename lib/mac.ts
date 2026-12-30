@@ -22,16 +22,25 @@ export function relay(env: Env, userId: string): DurableObjectStub {
 }
 
 export async function macOnline(env: Env, userId: string): Promise<boolean> {
-  const r = await relay(env, userId).fetch('https://relay/status');
-  return (await r.json<{ online: boolean }>()).online;
+  try {
+    const r = await relay(env, userId).fetch('https://relay/status');
+    return (await r.json<{ online: boolean }>()).online;
+  } catch {
+    return false; // the relay itself is down or being updated
+  }
 }
 
 /** Asks the Mac to do something and waits for the answer. */
 export async function askMac<T>(env: Env, userId: string, op: 'history' | 'send', args: unknown): Promise<T> {
   if (!(await macFor(env, userId))) throw new HttpError(409, 'Connect your Mac first.', 'no_mac');
   const sending = op === 'send';
-  const res = await relay(env, userId).fetch('https://relay/call', { method: 'POST', body: JSON.stringify({ op, args, timeout: sending ? 50_000 : 25_000 }) });
-  const r = await res.json<{ ok: true; result: T } | { ok: false; code: string; error?: string }>();
+  let r: { ok: true; result: T } | { ok: false; code: string; error?: string };
+  try {
+    const res = await relay(env, userId).fetch('https://relay/call', { method: 'POST', body: JSON.stringify({ op, args, timeout: sending ? 50_000 : 25_000 }) });
+    r = await res.json();
+  } catch {
+    r = { ok: false, code: 'mac_lost' }; // the relay went away partway
+  }
   if (r.ok) return r.result;
   if (r.code === 'mac_offline') throw new HttpError(503, sending ? 'Your Mac isn’t connected, so this wasn’t sent.' : 'Your Mac isn’t connected. It may be asleep or offline.', 'mac_offline');
   if (r.code === 'mac_timeout' || r.code === 'mac_lost') {

@@ -5,7 +5,8 @@ import {
 } from './messaging.js';
 import { ROLES, otherId, relationshipBody, roleLabel, roleOf, togetherGroups, togetherName } from './relations.js';
 import { demoApi, demoOn, setDemo } from './demo.js';
-import { initMail, mailSection, mailShown } from './email.js';
+import { initMail, linked, mailSection, mailShown } from './email.js';
+import { chatsSection, chatsShown, initChats, macSettings, macShown } from './chats.js';
 import { initMentions, mentionHtml, mentionLinks } from './mentions.js';
 import { MAX_SECONDS, playSay, startRecording, stopPlaying } from './pronounce.js';
 
@@ -846,7 +847,7 @@ function settingsPanel(tab) {
                 .join('')
             : '<p>No accounts yet.</p>'
         }</div>
-        ${DEMO ? '' : `<a class="nav-add" href="/api/auth/google/start?link=1">${ICON.plus} Add Google Account</a>`}`;
+        ${DEMO ? '' : `<a class="nav-add" href="/api/auth/google/start?link=1">${ICON.plus} Add Google Account</a>${macSettings()}`}`;
     case 'fields': {
       const fields = S.session?.fields ?? [];
       return `<h3>Fields</h3>
@@ -3203,6 +3204,8 @@ function renderDetail() {
 
       ${d.archived ? '' : remindersSection(d.id)}
 
+      ${d.archived ? '' : chatsSection(d)}
+
       ${d.archived ? '' : mailSection(d)}
 
       <section class="own" aria-labelledby="own-h">
@@ -3243,8 +3246,21 @@ function renderDetail() {
   for (const m of el.querySelectorAll('.menu[popover]')) anchorMenu(m);
   detailTop(el);
   drawHeroMap(d);
+  chatsShown(d);
   mailShown(d);
 }
+
+initChats({
+  api,
+  toast,
+  handleError,
+  linked,
+  confirm: confirmDialog,
+  session: () => S.session,
+  contact: () => (S.mode === 'view' ? S.detail : null),
+  whenParts: (at) => [whenText(at).replace(` at ${timeText(at)}`, ''), timeText(at)],
+  autosize: (ta) => autosize(ta),
+});
 
 initMail({
   api,
