@@ -884,6 +884,7 @@ function showSettingsTab(tab, focus = false) {
   if (tab === 'fields' && !$('#columns-dlg').open) $('#columns-dlg').innerHTML = '';
   panel.innerHTML = settingsPanel(tab);
   if (tab === 'ai') loadAi();
+  if (tab === 'accounts') macShown();
   if (tab === 'devices') loadDevices();
   panel.scrollTop = 0;
   // Set from here: the security policy doesn’t allow style attributes in the markup.

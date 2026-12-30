@@ -7,6 +7,9 @@ const esc = (s) =>
 
 const FIRST = 6; // shown before “Show earlier”
 const POLL = 15_000;
+const TYPING_POLL = 3000;
+const TYPING_AGAIN = 8000; // while you type, say so this often
+const TYPING_STOPS = 6000; // this long after the last letter, you’ve stopped
 const POLL_OFF = 60_000; // while the Mac can’t be reached
 const PHOTO_MAX = 8 * 1024 * 1024;
 const PHOTO_SIDE = 2048;
@@ -24,7 +27,7 @@ function stateFor(d) {
   const key = addresses(d).join('\n').toLowerCase();
   let st = people.get(d.id);
   if (!st || st.key !== key) {
-    st = { key, status: 'idle', error: '', messages: [], groups: [], group: null, threads: {}, targets: [], services: [], next: null, from: 0, shown: FIRST, older: false, at: 0, more: false, drafts: st?.drafts ?? {}, menu: null, target: null };
+    st = { key, status: 'idle', error: '', messages: [], groups: [], group: null, threads: {}, targets: [], services: [], next: null, from: 0, shown: FIRST, older: false, at: 0, more: false, drafts: st?.drafts ?? {}, menu: null, target: null, extras: {}, typists: [], typed: null, typingAt: 0 };
     people.set(d.id, st);
   }
   return st;
@@ -152,6 +155,7 @@ function inner(d) {
   return `${head}
     ${more && !loading ? `<div><button type="button" class="link" data-chat="more"${st.more ? ' disabled' : ''}>${st.more ? 'Loading…' : 'Show earlier'}</button></div>` : ''}
     ${list.length ? `<ul class="chat-list">${bubbles(st, list.slice(0, st.shown).reverse())}</ul>` : ''}
+    ${st.typists.length ? `<p class="mail-note chat-typing">Typing on ${esc(st.typists.map((s) => (s === 'signal' ? 'Signal' : 'iMessage')).join(' and '))}…</p>` : ''}
     ${note}
     ${form}
     ${groups(st)}`;
@@ -188,6 +192,42 @@ function redraw(id) {
 }
 
 const size = (el) => el.querySelectorAll('textarea').forEach((t) => app.autosize(t));
+
+/* Typing, both ways, if you’ve turned on those extras for the Mac. `st.typed` is what they’ve been shown. */
+
+const shows = (st, target) => st.extras[st.targets.find((t) => t.id === target)?.service];
+
+async function typing(d, st, target, on) {
+  st.typingAt = Date.now();
+  if (target) st.typed = on ? { target, at: Date.now(), last: st.typed?.last ?? Date.now() } : null;
+  try {
+    const { typing: now } = await app.api('/chats/typing', { method: 'POST', body: { contactId: d.id, target, on } });
+    if (String(now) === String(st.typists)) return;
+    st.typists = now;
+    redraw(d.id);
+  } catch {
+    /* only a nicety: the messages themselves say when the Mac is out of reach */
+  }
+}
+
+/** As you write to them. Not in groups, which the extras can’t match up. */
+function wrote(d, st, key, text) {
+  if (key !== 'one' || draftFor(st, key).edit) return;
+  const target = st.target ?? st.targets[0]?.id;
+  if (st.typed && (st.typed.target !== target || !text.trim())) typing(d, st, st.typed.target, false);
+  if (!text.trim() || !shows(st, target)) return;
+  if (!st.typed || Date.now() - st.typed.at > TYPING_AGAIN) typing(d, st, target, true);
+  if (st.typed) st.typed.last = Date.now();
+}
+
+/** Every few seconds: have they started or stopped, and have you? */
+function typingTick() {
+  for (const [id, st] of people) if (st.typed && (Date.now() - st.typed.last > TYPING_STOPS || app.contact()?.id !== id)) typing({ id }, st, st.typed.target, false);
+  const d = app.contact();
+  if (!d || document.hidden || !document.getElementById('chats')) return;
+  const st = stateFor(d);
+  if (Object.values(st.extras).some(Boolean) && Date.now() - st.typingAt >= TYPING_POLL) typing(d, st);
+}
 
 let fetchingPhotos = false;
 
@@ -251,7 +291,7 @@ async function fetchChats(id, st) {
       const fresh = new Set(r.messages.map((m) => m.id));
       st.messages = [...r.messages, ...st.messages.filter((m) => m.at < oldest && !fresh.has(m.id))].sort((a, b) => b.at - a.at);
     } else Object.assign(st, { messages: r.messages, next: r.next, from: r.from ?? 0, older: false });
-    Object.assign(st, { status: 'ready', groups: withExtra(r.groups ?? [], st.extra), targets: r.targets, services: r.services, error: '' });
+    Object.assign(st, { status: 'ready', groups: withExtra(r.groups ?? [], st.extra), targets: r.targets, services: r.services, extras: r.typing ?? {}, error: '' });
     // Keep sending the way the last message came, unless you’ve picked another.
     if (!st.targets.some((t) => t.id === st.target)) st.target = st.targets[0]?.id ?? null;
   } catch (e) {
@@ -409,6 +449,7 @@ async function send(d, st, key) {
   if (!target) return;
   // A reply belongs to one conversation, so it goes there whichever is picked.
   const replyTo = f.reply?.id;
+  st.typed = null; // the message itself ends it
   // If the connection drops, trying again reuses the same request, so it can’t send twice.
   const same = [target, text, f.photo?.id, replyTo].join('\n');
   if (f.request?.same !== same) f.request = { same, id: crypto.randomUUID() };
@@ -441,7 +482,7 @@ async function send(d, st, key) {
 
 /* Settings ----------------------------------------------------------------------------------- */
 
-const mac = { info: null, command: '', error: '', timer: null };
+const mac = { info: null, command: '', extra: null, error: '', timer: null };
 
 export function macSettings() {
   if (app.session()?.messages === 'off' || !app.session()?.messages) return '';
@@ -466,12 +507,49 @@ function macInner() {
       m
         ? row(esc(m.name), m.online ? 'Connected' : 'Not reachable right now. It may be asleep or offline.', '<button type="button" class="btn" data-mac="remove">Disconnect</button>')
         : mac.command ? '' : row('Mac', mac.info ? 'None connected' : mac.error ? esc(mac.error) : 'Checking…', '<button type="button" class="btn" data-mac="connect">Connect a Mac…</button>')
-    }</div>${m ? '' : setup}`;
+    }</div>${m ? typingRows(m, row) : setup}`;
+}
+
+const PROTECTIONS = `<p>This uses <a href="https://docs.bluebubbles.app" target="_blank" rel="noopener noreferrer">BlueBubbles</a>, a free app that puts its own code inside Messages. macOS blocks that, so two protections have to be off, for as long as you use it:</p>
+  <ul>
+    <li><b>System Integrity Protection</b> keeps software, even with your administrator password, from changing macOS or getting inside Apple’s apps.</li>
+    <li><b>Library Validation</b> makes apps load only code signed by their own developer or Apple.</li>
+  </ul>
+  <p>With both off, malicious software that gets onto this Mac can go much deeper, and is harder to find and remove. This Mac holds your Signal, iMessage and text history, and the keys to send as you. Apple says to turn System Integrity Protection off only briefly, and that leaving it off <a href="https://developer.apple.com/documentation/security/disabling-and-enabling-system-integrity-protection" target="_blank" rel="noopener noreferrer">“leaves your computer vulnerable to malicious code.”</a> iPhone and iPad apps also stop working on an Apple silicon Mac. If you do this, use a Mac that does little else.</p>
+  <p>It may still not work: some recent versions of macOS refuse typing even with both off.</p>`;
+
+/** The two optional extras. Each has its own switch, on the Mac itself. */
+function typingRows(m, row) {
+  const state = (s) => (!(s in (m.typing ?? {})) ? 'Off' : m.typing[s] ? 'On' : 'On, but not working right now');
+  const line = (s, name) => row(name, m.online ? state(s) : 'Can’t check while the Mac is out of reach', `<button type="button" class="btn" data-mac="extra" data-extra="${s}" aria-expanded="${mac.extra === s}">${s in (m.typing ?? {}) ? 'Turn Off…' : 'Set Up…'}</button>`);
+  const s = mac.extra;
+  const off = s && s in (m.typing ?? {});
+  const command = s && `curl -fsSL ${location.origin}/mac/typing.sh | bash -s -- ${s}${off ? ' off' : ''}`;
+  const run = `<div class="mac-command"><code>${esc(command)}</code><button type="button" class="btn" data-mac="copy-extra" data-command="${esc(command)}">Copy</button></div>`;
+  const restore = `<ol class="mac-steps">
+      <li>In Terminal: <code>sudo defaults delete /Library/Preferences/com.apple.security.libraryvalidation.plist DisableLibraryValidation</code></li>
+      <li>Shut down and start in Recovery. On Apple silicon, hold the power button until startup options appear, then choose Options. On Intel, turn it on and hold Command-R.</li>
+      <li>In Utilities, open Terminal and type <code>csrutil enable</code>, then restart.</li>
+      <li>In Terminal, <code>csrutil status</code> should now say “enabled”.</li>
+    </ol>`;
+  const about = !s ? '' : `<div class="mac-extra">${
+    off
+      ? `<p>Paste this into Terminal on the Mac.</p>${run}${s === 'imessage' ? `<p>Then turn the Mac’s protections back on:</p>${restore}` : '<p>Then, in Signal on your phone, open Settings, Linked devices, and remove “Ligatures typing”.</p>'}`
+      : s === 'signal'
+        ? `<p>This links one more device to your Signal account, using <a href="https://github.com/AsamK/signal-cli" target="_blank" rel="noopener noreferrer">signal-cli</a>, a free tool that isn’t made by Signal. It receives your messages, as every linked device does, but the helper keeps only who’s typing. It doesn’t change your Mac’s security.</p>
+           <p>You need <a href="https://brew.sh" target="_blank" rel="noopener noreferrer">Homebrew</a> on the Mac, and your phone to scan a code. Paste this into Terminal on the Mac.</p>${run}`
+        : `${PROTECTIONS}
+           <p>To go ahead, follow <a href="https://docs.bluebubbles.app/private-api/installation" target="_blank" rel="noopener noreferrer">BlueBubbles’ steps</a> to turn both off and its Private API on. Skip its options for reaching the server from the internet. Then paste this into Terminal on the Mac.</p>${run}
+           <p>To turn both protections back on later:</p>${restore}`
+  }</div>`;
+  return `<h4>Typing Indicators</h4><p>Optional. Shows when someone is typing to you, and shows them when you are. Beeper doesn’t offer this, so each needs something extra on the Mac. For conversations with one person, not groups.</p>
+    <div class="set-group">${line('signal', 'Signal')}${line('imessage', 'iMessage')}</div>${about}`;
 }
 
 const macDraw = () => {
   const el = document.getElementById('mac-settings');
-  if (el) el.innerHTML = macInner();
+  const html = macInner();
+  if (el && el.dataset.drawn !== html) Object.assign(el, { innerHTML: html }).dataset.drawn = html;
   return !!el;
 };
 
@@ -490,8 +568,17 @@ export async function macShown() {
   if (macDraw() && document.getElementById('settings-dlg')?.open) mac.timer = setTimeout(macShown, mac.command ? 4000 : 20_000);
 }
 
-async function macClick(what) {
+async function macClick(what, t) {
   try {
+    if (what === 'extra') {
+      mac.extra = mac.extra === t.dataset.extra ? null : t.dataset.extra;
+      macDraw();
+      return document.querySelector(`[data-extra="${t.dataset.extra}"]`)?.focus();
+    }
+    if (what === 'copy-extra') {
+      await navigator.clipboard.writeText(t.dataset.command);
+      return app.toast('Copied.');
+    }
     if (what === 'connect') {
       mac.command = (await app.api('/mac', { method: 'POST' })).command;
       macDraw();
@@ -564,7 +651,7 @@ export function initChats(deps) {
   app = deps;
   document.addEventListener('click', (e) => {
     const m = e.target.closest?.('[data-mac]');
-    if (m) return macClick(m.dataset.mac);
+    if (m) return macClick(m.dataset.mac, m);
     const t = e.target.closest?.('[data-chat]');
     const d = app.contact();
     if (!t || t.disabled || !d) return;
@@ -588,7 +675,10 @@ export function initChats(deps) {
       const f = draftFor(st, 'one');
       if (f.reply && t.value !== targetOf(st, f.reply)) f.reply = null; // it was in the other conversation
       redraw(d.id);
-    } else draftFor(st, keyOf(t)).text = t.value;
+    } else {
+      draftFor(st, keyOf(t)).text = t.value;
+      wrote(d, st, keyOf(t), t.value);
+    }
     if (t.tagName === 'TEXTAREA') app.autosize(t);
   });
   document.addEventListener('change', (e) => {
@@ -622,6 +712,7 @@ export function initChats(deps) {
     const d = app.contact();
     if (!d || document.hidden || !document.getElementById('chats')) return;
     const st = stateFor(d);
+    typingTick();
     if (!Object.values(st.drafts).some((f) => f.busy) && !st.more && Date.now() - st.at > (st.status === 'error' ? POLL_OFF : POLL)) load(d.id, st);
   }, 3000);
 }

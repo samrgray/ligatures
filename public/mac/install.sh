@@ -16,6 +16,7 @@ main() {
   if [ "${1:-}" = uninstall ]; then
     launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
     rm -f "$PLIST"
+    [ -d "$DIR/signal" ] && echo "In Signal on your phone, open Settings, Linked devices, and remove “Ligatures typing”."
     rm -rf "$DIR"
     echo "Removed the Ligatures helper from this Mac."
     exit 0
@@ -45,6 +46,7 @@ main() {
   fi
   local node="$DIR/node/bin/node"
   curl -fsSL "$site/mac/helper.mjs" -o "$DIR/helper.mjs"
+  curl -fsSL "$site/mac/typing.mjs" -o "$DIR/typing.mjs"
 
   echo
   echo "In Beeper on this Mac, open Settings, then Integrations. Turn on the Desktop API,"
@@ -72,7 +74,9 @@ main() {
       .then(async (r) => {
         const b = await r.json();
         if (!r.ok) throw new Error(b.error);
-        fs.writeFileSync(to, JSON.stringify({ ...JSON.parse(fs.readFileSync(from, "utf8")), token: b.token }), { mode: 0o600 });
+        let typing; // keep the typing extras, if they were on
+        try { ({ typing } = JSON.parse(fs.readFileSync(to, "utf8"))); } catch {}
+        fs.writeFileSync(to, JSON.stringify({ ...JSON.parse(fs.readFileSync(from, "utf8")), token: b.token, typing }), { mode: 0o600 });
       })
       .catch((e) => { console.error(e.message); process.exit(1); });
   ' "$tmp/config.json" "$DIR/config.json" || fail "Couldn’t connect to Ligatures."

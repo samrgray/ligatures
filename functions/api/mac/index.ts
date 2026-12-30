@@ -2,16 +2,19 @@ import type { Data, Env } from '../../../lib/types';
 import { json, now } from '../../../lib/http';
 import { requireUser } from '../../../lib/session';
 import { randomToken, sha256Hex } from '../../../lib/crypto';
-import { macFor, macOnline, relay } from '../../../lib/mac';
+import { askMac, macFor, macOnline, relay } from '../../../lib/mac';
 
 const CODE_LASTS = 15 * 60_000;
 
-// GET /api/mac → { available, mac: { name, connectedAt, online } | null }
+// GET /api/mac → { available, mac: { name, connectedAt, online, typing } | null }
 export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data }) => {
   const user = requireUser(data.user);
   if (!env.RELAY) return json({ available: false, mac: null });
   const mac = await macFor(env, user.id);
-  return json({ available: true, mac: mac && { name: mac.name, connectedAt: mac.created_at, online: await macOnline(env, user.id) } });
+  const online = !!mac && (await macOnline(env, user.id));
+  // The optional typing extras: { signal: true } is on and working, false is on but not working.
+  const { typing } = online ? await askMac<{ typing: object }>(env, user.id, 'status', {}).catch(() => ({ typing: {} })) : { typing: {} };
+  return json({ available: true, mac: mac && { name: mac.name, connectedAt: mac.created_at, online, typing } });
 };
 
 // POST /api/mac → { command }: what to paste into Terminal on the Mac. Works once, for 15 minutes.

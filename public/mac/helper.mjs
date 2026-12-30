@@ -410,6 +410,17 @@ export class Beeper {
     return { done: true };
   }
 
+  // { phones, emails, target, on } → { typing: ['signal'] }: who’s typing to you, after showing whether you are
+  async typing({ phones, emails, target: id, on }) {
+    if (!this.extra) return { typing: [] };
+    const { chats, targets } = await this.match({ phones, emails });
+    if (id) {
+      const t = targets.find((x) => x.id === id && x.existing);
+      if (t) await this.extra.show(t.service, t.address, !!on);
+    }
+    return { typing: this.extra.who({ phones, emails, ids: chats.flatMap((c) => [...c.people]) }) };
+  }
+
   // { phones, emails, chat } → { done: true }: marks a conversation read, as opening it in Messages would
   async read({ phones, emails, chat: id }) {
     const { chats, groups } = await this.match({ phones, emails });
@@ -456,6 +467,7 @@ export class Beeper {
       targets: targets.map(({ id, service, address, existing }) => ({ id, service, address, existing })),
       services: ['signal', 'imessage'].map((service) => ({ service, connected: accounts.some((a) => a.service === service && a.ok) })),
       next: Object.keys(next).length ? JSON.stringify(next) : null,
+      typing: this.extra?.status() ?? {}, // which services can show it, if any
       from,
     };
   }
@@ -543,9 +555,18 @@ async function showable(bytes) {
 
 /* The connection to Ligatures ------------------------------------------------------------- */
 
-export async function run({ site, token, beeper }) {
+export async function run({ site, token, beeper, typing }) {
   const app = new Beeper(beeper);
-  const ops = { inbox: (a) => app.inbox(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), change: (a) => app.change(a), read: (a) => app.read(a) };
+  // Optional, and only there if typing.sh added it.
+  if (typing?.signal || typing?.imessage) {
+    try {
+      const { Typing } = await import('./typing.mjs');
+      app.extra = new Typing(typing, log);
+    } catch (e) {
+      log(`Typing indicators couldn’t start: ${e.code ?? e.name}`);
+    }
+  }
+  const ops = { inbox: (a) => app.inbox(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), change: (a) => app.change(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ typing: app.extra?.status() ?? {} }) };
   let pause = 1000;
   for (;;) {
     const began = Date.now();
