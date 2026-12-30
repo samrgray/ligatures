@@ -96,6 +96,9 @@ final class Store {
         didSet { UserDefaults.standard.set(server, forKey: "server") }
     }
 
+    /// Shown on the sign-in screen, such as after deleting your account.
+    var signInNotice: String?
+
     init() {
         let saved = UserDefaults.standard.string(forKey: "server") ?? Store.defaultServer
         server = saved
@@ -193,6 +196,7 @@ final class Store {
         let r: TokenResponse = try await api.post("/auth/app/token", ["code": code, "verifier": pkce.verifier])
         Keychain.write("session", r.token)
         api.token = r.token
+        signInNotice = nil
         phase = .loading
         await refresh(sync: true)
     }
@@ -218,6 +222,20 @@ final class Store {
     func signOutEverywhere() async throws {
         let _: Empty = try await api.post("/sessions/end", ["all": true])
         forget()
+    }
+
+    /// Deletes the account and everything Ligatures keeps for it, then signs out here. Throws, with
+    /// nothing changed on this iPhone, if the server couldn’t do it.
+    func deleteAccount() async throws {
+        guard !demo else { return }
+        struct Deleted: Decodable { let stillConnected: [String]? }
+        let r: Deleted = try await api.post("/account/delete", ["confirm": "delete"])
+        syncSoonTask?.cancel()
+        forget()
+        let name = (r.stillConnected ?? []).joined(separator: " and ")
+        signInNotice = name.isEmpty
+            ? "Your account was deleted."
+            : "Your account was deleted, but \(name) didn’t confirm that Ligatures was disconnected. You can remove it in your \(name) account’s settings."
     }
 
     /// Drop the sign-in and everything of yours kept on this iPhone.
