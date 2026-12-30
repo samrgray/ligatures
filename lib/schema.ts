@@ -316,6 +316,22 @@ const MIGRATIONS: string[][] = [
          (SELECT COALESCE(MAX(position), -1) + 1 FROM field_defs f WHERE f.user_id = u.id), CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'last_seen_at'
        FROM users u WHERE NOT EXISTS (SELECT 1 FROM field_defs f WHERE f.user_id = u.id AND f.key = 'last_seen_at')`,
   ],
+  [
+    // The Mac whose Signal, iMessage and texts Ligatures shows (one per person). Messages
+    // themselves are never stored: only that a Mac is connected, and a hash of its key.
+    `CREATE TABLE IF NOT EXISTS macs (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    )`,
+    // One-time codes for connecting a Mac.
+    `CREATE TABLE IF NOT EXISTS mac_codes (
+      code_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL
+    )`,
+  ],
 ];
 
 let ready: Promise<void> | null = null;

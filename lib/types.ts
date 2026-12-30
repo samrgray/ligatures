@@ -31,6 +31,8 @@ export interface Env {
   OPENAI_BASE_URL?: string;
   /** Used only for local testing against a mock. */
   ANTHROPIC_BASE_URL?: string;
+  /** The relay to your Mac (workers/relay), for Signal, iMessage and texts. Optional. */
+  RELAY?: DurableObjectNamespace;
 }
 
 export interface UserRow {

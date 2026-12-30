@@ -1,0 +1,61 @@
+// Talking to your Mac through the relay (workers/relay), for Signal, iMessage and texts.
+// The helper on the Mac (public/mac/helper.mjs) does the work. No message is ever stored here.
+import type { Env, UserRow } from './types';
+import { HttpError } from './http';
+import { loadContact } from './contacts';
+import { provider } from './providers';
+
+export type Service = 'signal' | 'imessage';
+
+export interface MacRow {
+  user_id: string;
+  token_hash: string;
+  name: string;
+  created_at: number;
+}
+
+export const macFor = (env: Env, userId: string) => env.DB.prepare('SELECT * FROM macs WHERE user_id = ?1').bind(userId).first<MacRow>();
+
+export function relay(env: Env, userId: string): DurableObjectStub {
+  if (!env.RELAY) throw new HttpError(501, 'Messages from a Mac aren’t set up on this server.', 'no_relay');
+  return env.RELAY.get(env.RELAY.idFromName(userId));
+}
+
+export async function macOnline(env: Env, userId: string): Promise<boolean> {
+  const r = await relay(env, userId).fetch('https://relay/status');
+  return (await r.json<{ online: boolean }>()).online;
+}
+
+/** Asks the Mac to do something and waits for the answer. */
+export async function askMac<T>(env: Env, userId: string, op: 'history' | 'send', args: unknown): Promise<T> {
+  if (!(await macFor(env, userId))) throw new HttpError(409, 'Connect your Mac first.', 'no_mac');
+  const sending = op === 'send';
+  const res = await relay(env, userId).fetch('https://relay/call', { method: 'POST', body: JSON.stringify({ op, args, timeout: sending ? 50_000 : 25_000 }) });
+  const r = await res.json<{ ok: true; result: T } | { ok: false; code: string; error?: string }>();
+  if (r.ok) return r.result;
+  if (r.code === 'mac_offline') throw new HttpError(503, sending ? 'Your Mac isn’t connected, so this wasn’t sent.' : 'Your Mac isn’t connected. It may be asleep or offline.', 'mac_offline');
+  if (r.code === 'mac_timeout' || r.code === 'mac_lost') {
+    // It may have gone out, so never say that it didn’t.
+    if (sending) throw new HttpError(504, 'Your Mac didn’t confirm this was sent. Check the conversation before sending it again.', 'unsure');
+    throw new HttpError(504, 'Your Mac took too long to answer.', 'mac_timeout');
+  }
+  throw new HttpError(r.code === 'unsure' ? 504 : 502, r.error || 'Your Mac couldn’t do that.', r.code);
+}
+
+/** +15035550117, or '' if it can’t be told. Numbers without a country code are taken as US/Canada. */
+export function e164(raw: string): string {
+  const s = raw.replace(/(?:x|ext\.?|extension)\s*\d+$/i, '').trim();
+  const d = s.replace(/\D/g, '');
+  if (s.startsWith('+')) return d.length >= 7 && d.length <= 15 ? `+${d}` : '';
+  if (s.startsWith('00') && d.length >= 9) return `+${d.slice(2)}`;
+  if (d.length === 10) return `+1${d}`;
+  return d.length === 11 && d[0] === '1' ? `+${d}` : '';
+}
+
+/** The numbers and addresses a contact can be messaged at. */
+export async function reachable(env: Env, user: UserRow, contactId: string) {
+  const { row, account } = await loadContact(env.DB, user, contactId);
+  const card = provider(account.provider).toCard(JSON.parse(row.data_json ?? '{}'));
+  const uniq = (list: string[]) => [...new Set(list.filter(Boolean))];
+  return { phones: uniq(card.phones.map((p) => e164(p.value))), emails: uniq(card.emails.map((e) => e.value.trim().toLowerCase())) };
+}

@@ -1,0 +1,95 @@
+// A stand-in for Beeper’s local API, for testing the Mac helper without a Mac or real messages.
+//   node scripts/mock-beeper.mjs   (port 8791; token “mock-beeper”)
+// /_mock/state shows what was sent; /_mock/set?key=value changes how it behaves:
+//   auth=0 (refuse the token), fail=1 (sends fail), hang=1 (sends never answer), wrong=1 (start opens someone else)
+import http from 'node:http';
+
+const PORT = 8791;
+const flags = { auth: 1, fail: 0, hang: 0, wrong: 0 };
+const sent = [];
+const started = [];
+const lookups = [];
+let n = 1000;
+
+const person = (id, extra) => ({ id, ...extra });
+const chats = [];
+const messages = {};
+const add = (id, accountID, type, people, list, extra = {}) => {
+  messages[id] = list.map(([hoursAgo, me, text, more]) => ({
+    id: String(n++), accountID, chatID: id, senderID: me ? 'self' : people[0].id, isSender: !!me, sortKey: String(n), type: 'TEXT',
+    timestamp: new Date(Date.now() - hoursAgo * 3600_000).toISOString(), text, ...more,
+  }));
+  chats.push({ id, accountID, type, title: people[0].fullName ?? id, network: accountID, unreadCount: 0, participants: { hasMore: false, total: people.length + 1, items: [...people, person('self', { isSelf: true, phoneNumber: '+15035550000' })] }, ...extra });
+};
+
+const ava = '+15035550142';
+add('im-ava', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: ava, fullName: 'Ava' })], [
+  [1, 0, 'Running ten late, sorry!'], [2, 1, 'See you at six'], [3, 0, '', { type: 'IMAGE', attachments: [{ type: 'img' }] }], [4, 0, 'Loved an image', { type: 'REACTION' }], [5, 0, 'gone', { isDeleted: true }],
+  ...Array.from({ length: 45 }, (_, i) => [30 + i * 10, i % 2, `Older text ${i + 1} <b>&</b>`]),
+]);
+// Signal: no number on the person, as for people who hide theirs. Only a lookup ties them together.
+add('sig-ava', 'signal', 'single', [person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' })], [[1.5, 0, 'Did you see the Signal one? https://example.com'], [26, 1, 'On Signal']]);
+add('im-other', 'imessage', 'single', [person('imessage:+15035550199', { phoneNumber: '+15035550199', fullName: 'Ava' })], [[0.1, 0, 'WRONG PERSON']]);
+add('im-group', 'imessage', 'group', [person(`imessage:${ava}`, { phoneNumber: ava }), person('imessage:+15035550199', {})], [[0.2, 0, 'GROUP CHAT']]);
+add('merged', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: ava })], [[0.3, 0, 'MERGED COPY']], { merge: { chatIDs: ['im-ava', 'sig-ava'] } });
+add('wa-ava', 'whatsapp', 'single', [person('wa', { phoneNumber: ava })], [[0.4, 0, 'OTHER NETWORK']]);
+for (let i = 0; i < 260; i++) add(`im-x${i}`, 'imessage', 'single', [person(`imessage:+1415555${String(1000 + i)}`)], [[0.5, 0, 'x']]);
+
+const signalPeople = { [ava]: person('@signal_9f2c:beeper.local', { fullName: 'Ava C.', phoneNumber: ava }) };
+const last = (c) => messages[c.id].reduce((m, x) => (x.timestamp > m ? x.timestamp : m), '');
+
+http
+  .createServer(async (req, res) => {
+    const url = new URL(req.url, `http://localhost:${PORT}`);
+    const p = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    const q = url.searchParams;
+    let body = '';
+    for await (const c of req) body += c;
+    const b = body ? JSON.parse(body) : {};
+    const out = (v, status = 200) => (res.writeHead(status, { 'content-type': 'application/json' }), res.end(JSON.stringify(v)));
+    if (p[0] === '_mock') {
+      if (p[1] === 'set') for (const [k, v] of q) flags[k] = Number(v);
+      return out({ flags, sent, started, lookups });
+    }
+    if (!flags.auth || req.headers.authorization !== 'Bearer mock-beeper') return out({ code: 'UNAUTHORIZED' }, 401);
+    const page = (list, size, key) => {
+      const at = q.get('cursor') ? Number(q.get('cursor')) : 0;
+      const items = list.slice(at, at + size);
+      return { items: key ? items.map(key) : items, hasMore: at + size < list.length, oldestCursor: String(at + size), newestCursor: '0' };
+    };
+    const route = `${req.method} ${p.slice(1).join('/')}`;
+    if (route === 'GET accounts') {
+      const acct = (accountID, type, status = 'connected') => ({ accountID, bridge: { id: type, type, provider: 'local' }, status, user: { id: 'self' } });
+      return out([acct('imessage', 'imessage'), acct('signal', 'signal'), acct('whatsapp', 'whatsapp')]);
+    }
+    if (route === 'GET chats') return out(page([...chats].sort((a, c) => last(c).localeCompare(last(a))), Number(q.get('limit') ?? 25), (c) => ({ ...c, lastActivity: last(c) })));
+    if (p[1] === 'accounts' && p[3] === 'contacts') {
+      lookups.push(p[2]);
+      const u = p[2] === 'signal' ? signalPeople[q.get('query')] : null;
+      return out({ items: [person('@signal_near:beeper.local', { fullName: 'Near match' }), ...(u ? [u] : [])] });
+    }
+    if (route === 'POST chats/start') {
+      started.push(b);
+      const phone = flags.wrong ? '+15035550199' : b.user.phoneNumber;
+      let c = chats.find((x) => x.accountID === b.accountID && x.type === 'single' && x.participants.items[0].phoneNumber === phone);
+      if (!c) {
+        add(`new-${phone}`, b.accountID, 'single', [person(`imessage:${phone}`, { phoneNumber: phone })], []);
+        c = chats.at(-1);
+      }
+      return out(c);
+    }
+    const list = p[1] === 'chats' && messages[p[2]];
+    if (list && p[3] === 'messages') {
+      if (req.method === 'POST') {
+        if (flags.hang) return; // never answers
+        const m = { id: String(n++), accountID: 'x', chatID: p[2], senderID: 'self', isSender: true, sortKey: String(n), type: 'TEXT', text: b.text, timestamp: new Date().toISOString(), sendStatus: { status: flags.fail ? 'FAIL_PERMANENT' : 'SUCCESS', timestamp: '', ...(flags.fail ? { message: 'Not registered with iMessage' } : {}) }, pending: `p${n}` };
+        list.unshift(m);
+        sent.push({ chat: p[2], text: b.text });
+        return out({ chatID: p[2], pendingMessageID: m.pending });
+      }
+      if (p[4]) return out(list.find((m) => m.id === p[4] || m.pending === p[4]) ?? {}, 200);
+      return out(page(list, 20));
+    }
+    out({ code: 'NOT_FOUND' }, 404);
+  })
+  .listen(PORT, () => console.log(`Mock Beeper on http://localhost:${PORT}`));

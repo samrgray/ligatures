@@ -12,6 +12,8 @@ const SKIP_TABLES = new Set([
   'geocodes', // a cache of OpenStreetMap lookups, shared and rebuildable
   'meta', // schema version and rate-limit locks
   'devices', // phones’ push tokens; they register again on their own
+  'macs', // the connected Mac’s key; connect it again instead
+  'mac_codes', // one-time codes for connecting a Mac
 ]);
 const SKIP_COLUMNS = new Set(['user_id', 'credentials_enc', 'sync_token']);
 
