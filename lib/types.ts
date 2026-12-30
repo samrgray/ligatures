@@ -4,6 +4,8 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   /** Optional base64 32-byte key. If unset, a key is derived from GOOGLE_CLIENT_SECRET. */
   TOKEN_ENCRYPTION_KEY?: string;
+  /** The previous TOKEN_ENCRYPTION_KEY, while changing it. */
+  TOKEN_ENCRYPTION_KEY_OLD?: string;
   /** "first" (default), "invite" or "open". */
   ALLOW_SIGNUPS?: string;
   /** Codes that let someone new in when ALLOW_SIGNUPS is "invite", separated by commas. A secret. */

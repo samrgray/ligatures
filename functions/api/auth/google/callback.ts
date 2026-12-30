@@ -36,12 +36,13 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
 
   try {
     const { accountId, credentials, scopes } = await exchangeCode(env, code, `${url.origin}/api/auth/google/callback`, state.verifier);
-    const sealed = await encryptJson(env, credentials);
     const granted = scopes.join(' ');
     const existing = await db
       .prepare(`SELECT * FROM accounts WHERE provider = 'google' AND provider_account_id = ?1`)
       .bind(accountId)
       .first<AccountRow>();
+    const id = existing?.id ?? crypto.randomUUID();
+    const sealed = await encryptJson(env, id, credentials);
 
     if (gmail) {
       if (!existing || existing.id !== state.account_id || existing.user_id !== state.user_id) {
@@ -84,7 +85,7 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
           `INSERT INTO accounts (id, user_id, provider, provider_account_id, label, credentials_enc, scopes, created_at)
            VALUES (?1, ?2, 'google', ?3, 'Google', ?4, ?5, ?6)`,
         )
-        .bind(crypto.randomUUID(), userId, accountId, sealed, granted, now())
+        .bind(id, userId, accountId, sealed, granted, now())
         .run();
     }
 

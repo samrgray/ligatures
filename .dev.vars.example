@@ -2,7 +2,8 @@
 GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-client-secret
 # Optional: 32 random bytes, base64 (openssl rand -base64 32). Encrypts Google tokens at rest.
-# If unset, a key is derived from GOOGLE_CLIENT_SECRET.
+# If unset, a key is derived from GOOGLE_CLIENT_SECRET. Adding one later signs no one out. To change it,
+# keep the previous one as TOKEN_ENCRYPTION_KEY_OLD for a while.
 # TOKEN_ENCRYPTION_KEY=
 
 # Log Updates (talking or typing changes to contacts) needs a key for one AI service. With keys for

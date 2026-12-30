@@ -172,7 +172,7 @@ function accountIdFromIdToken(env: Env, idToken: string | undefined): string {
 async function accessToken(ctx: ProviderCtx, force = false): Promise<string> {
   const { env, db, account } = ctx;
   if (!account.credentials_enc) throw new HttpError(401, 'Sign in with Google again.', 'reauth');
-  const creds = await decryptJson<GoogleCredentials>(env, account.credentials_enc);
+  const creds = await decryptJson<GoogleCredentials>(env, account.id, account.credentials_enc);
   if (!force && creds.accessToken && (creds.expiresAt ?? 0) > now() + 60_000) return creds.accessToken;
   const t = await tokenRequest(env, { grant_type: 'refresh_token', refresh_token: creds.refreshToken });
   const next: GoogleCredentials = {
@@ -180,7 +180,7 @@ async function accessToken(ctx: ProviderCtx, force = false): Promise<string> {
     accessToken: t.access_token,
     expiresAt: now() + t.expires_in * 1000,
   };
-  account.credentials_enc = await encryptJson(env, next);
+  account.credentials_enc = await encryptJson(env, account.id, next);
   await db.prepare('UPDATE accounts SET credentials_enc = ?1 WHERE id = ?2').bind(account.credentials_enc, account.id).run();
   return t.access_token;
 }
@@ -520,7 +520,7 @@ export const google: Provider = {
 
   async disconnect(env, account) {
     if (!account.credentials_enc) return true;
-    const { refreshToken } = await decryptJson<GoogleCredentials>(env, account.credentials_enc);
+    const { refreshToken } = await decryptJson<GoogleCredentials>(env, account.id, account.credentials_enc);
     const res = await fetch(urls(env).revoke, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
