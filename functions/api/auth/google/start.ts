@@ -2,6 +2,7 @@ import type { Data, Env } from '../../../../lib/types';
 import { HttpError, now, redirect } from '../../../../lib/http';
 import { pkceChallenge, randomToken } from '../../../../lib/crypto';
 import { requireFeature } from '../../../../lib/features';
+import { browserCookie } from '../../../../lib/browser-check';
 import { invited } from '../../../../lib/limits';
 import { authorizationUrl, GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE, googleConfigured } from '../../../../lib/providers/google';
 
@@ -53,5 +54,6 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
       await pkceChallenge(verifier),
       purpose === 'gmail-read' ? [GMAIL_SEND_SCOPE, GMAIL_READ_SCOPE] : purpose === 'gmail' ? [GMAIL_SEND_SCOPE] : [],
     ),
+    { 'set-cookie': browserCookie(request, state) },
   );
 };

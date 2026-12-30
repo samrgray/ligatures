@@ -2,13 +2,16 @@ import type { UserRow } from './types';
 import { randomToken, sha256Hex } from './crypto';
 import { HttpError, now } from './http';
 import { DEFAULT_FIELDS } from './schema';
+import { APP_DEVICE, deviceName } from './device';
 
 const COOKIE = 'lig_session';
 const MAX_AGE_S = 60 * 60 * 24 * 30;
 /** The iOS app stays signed in for a year (it can’t be phished for the cookie, and signing out ends it). */
 const APP_MAX_AGE_S = 60 * 60 * 24 * 365;
+/** How often a sign-in’s “last used” is written down. */
+const SEEN_EVERY = 60 * 60_000;
 
-function readCookie(request: Request, name: string): string | null {
+export function readCookie(request: Request, name: string): string | null {
   const header = request.headers.get('cookie') ?? '';
   for (const part of header.split(';')) {
     const [k, ...v] = part.trim().split('=');
@@ -17,7 +20,7 @@ function readCookie(request: Request, name: string): string | null {
   return null;
 }
 
-function cookieAttrs(request: Request): string {
+export function cookieAttrs(request: Request): string {
   const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
   return `; Path=/; HttpOnly; SameSite=Lax${secure}`;
 }
@@ -26,8 +29,8 @@ export async function createSession(db: D1Database, request: Request, userId: st
   const token = randomToken();
   const t = now();
   await db
-    .prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)')
-    .bind(await sha256Hex(token), userId, t, t + MAX_AGE_S * 1000)
+    .prepare('INSERT INTO sessions (id, user_id, created_at, expires_at, device, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?3)')
+    .bind(await sha256Hex(token), userId, t, t + MAX_AGE_S * 1000, deviceName(request.headers.get('user-agent')))
     .run();
   return `${COOKIE}=${token}${cookieAttrs(request)}; Max-Age=${MAX_AGE_S}`;
 }
@@ -37,8 +40,8 @@ export async function createAppSession(db: D1Database, userId: string): Promise<
   const token = randomToken();
   const t = now();
   await db
-    .prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)')
-    .bind(await sha256Hex(token), userId, t, t + APP_MAX_AGE_S * 1000)
+    .prepare('INSERT INTO sessions (id, user_id, created_at, expires_at, device, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?3)')
+    .bind(await sha256Hex(token), userId, t, t + APP_MAX_AGE_S * 1000, APP_DEVICE)
     .run();
   return token;
 }
@@ -50,23 +53,40 @@ function sessionToken(request: Request): string | null {
   return m ? m[1] : readCookie(request, COOKIE);
 }
 
-export async function loadSessionUser(db: D1Database, request: Request): Promise<UserRow | null> {
+/** The sign-in this request came with: its ID in the sessions table. */
+export async function sessionId(request: Request): Promise<string | null> {
   const token = sessionToken(request);
-  if (!token) return null;
-  return db
+  return token ? sha256Hex(token) : null;
+}
+
+export async function loadSessionUser(db: D1Database, request: Request): Promise<UserRow | null> {
+  const id = await sessionId(request);
+  if (!id) return null;
+  const t = now();
+  const row = await db
     .prepare(
-      `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+      `SELECT u.*, s.last_seen_at AS session_seen FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.id = ?1 AND s.expires_at > ?2`,
     )
-    .bind(await sha256Hex(token), now())
-    .first<UserRow>();
+    .bind(id, t)
+    .first<UserRow & { session_seen: number | null }>();
+  if (!row) return null;
+  const { session_seen, ...user } = row;
+  if (!session_seen || t - session_seen > SEEN_EVERY) {
+    // Also names sign-ins from before devices were listed.
+    const device = request.headers.has('authorization') ? APP_DEVICE : deviceName(request.headers.get('user-agent'));
+    await db.prepare('UPDATE sessions SET last_seen_at = ?2, device = COALESCE(device, ?3) WHERE id = ?1').bind(id, t, device).run();
+  }
+  return user;
 }
 
 export async function destroySession(db: D1Database, request: Request): Promise<string> {
-  const token = sessionToken(request);
-  if (token) await db.prepare('DELETE FROM sessions WHERE id = ?1').bind(await sha256Hex(token)).run();
-  return `${COOKIE}=${cookieAttrs(request)}; Max-Age=0`;
+  const id = await sessionId(request);
+  if (id) await db.prepare('DELETE FROM sessions WHERE id = ?1').bind(id).run();
+  return clearedCookie(request);
 }
+
+export const clearedCookie = (request: Request) => `${COOKIE}=${cookieAttrs(request)}; Max-Age=0`;
 
 export function requireUser(user: UserRow | null): UserRow {
   if (!user) throw new HttpError(401, 'Sign in first.', 'signed_out');

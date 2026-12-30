@@ -332,6 +332,13 @@ const MIGRATIONS: string[][] = [
       expires_at INTEGER NOT NULL
     )`,
   ],
+  [
+    // Signed-in devices in Settings: what each sign-in is on, and when it was last used (to the hour).
+    `ALTER TABLE sessions ADD COLUMN device TEXT`,
+    `ALTER TABLE sessions ADD COLUMN last_seen_at INTEGER`,
+    // Which sign-in a phone’s push notifications belong to, so ending it stops them.
+    `ALTER TABLE devices ADD COLUMN session_id TEXT`,
+  ],
 ];
 
 let ready: Promise<void> | null = null;

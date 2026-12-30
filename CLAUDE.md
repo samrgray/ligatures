@@ -16,7 +16,7 @@ The app is called **Ligatures** in everything people see. Internal names stay `l
 ```
 functions/api/      HTTP routes (Pages Functions): auth, contacts, fields, lists, map, messages,
                     pins, relationships, archive, backup, prefs, sync, session, ai, updates, account,
-                    mac, chats
+                    mac, chats, sessions
 lib/                server code: schema.ts (D1 tables), session, sync engine, crypto, geo, email
 lib/providers/      contacts backends behind one interface (google.ts today)
 lib/ai/             AI services behind one interface (claude.ts, openai.ts), used by Log Updates
@@ -45,6 +45,7 @@ workers/reminders/  cron Worker (every minute) that sends due reminders as APNs 
 - **Schema** lives in `lib/schema.ts` (`CREATE TABLE IF NOT EXISTS …` plus migrations). The JSON backup (`functions/api/backup.ts`) picks up new tables automatically; keep it that way.
 - **Deleting an account** (`lib/account.ts`) also finds tables by itself: give any table holding someone’s data a `user_id` column, and both the backup and deletion will cover it. It never touches contacts in Google.
 - **Log Updates** (say or type a note; an AI turns it into changes per person; you check them, then they’re made): `lib/updates.ts` holds the prompt and cleanup, `functions/api/updates/parse.ts` saves nothing, `apply.ts` makes checked changes to one person. The AI only ever gets the note, contacts’ names and companies, and field and list names. Service and model are picked in Settings (`prefs.ai`); don’t write service-specific code outside `lib/ai/`. Keys are Cloudflare secrets. Cloudflare Pages deploys without installing packages, so server code can’t import from npm. Last seen and Last seen at are built-in fields; each sighting is also a row in `interactions` (`channel = 'in_person'`).
+- **Sign-ins:** every Google consent goes through `functions/api/auth/google/start.ts` and must finish in the same browser (`lib/browser-check.ts`). Settings › Devices lists sign-ins (`functions/api/sessions/`): a short device name and last use to the hour, never an IP address.
 - **Drafts** are contacts kept only in Ligatures until promoted to Google. They mirror all fields.
 - **List-specific fields** only apply to people in that list, and show as columns only while viewing that list.
 

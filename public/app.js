@@ -6,6 +6,7 @@ import {
 import { ROLES, otherId, relationshipBody, roleLabel, roleOf, togetherGroups, togetherName } from './relations.js';
 import { demoApi, demoOn, setDemo } from './demo.js';
 import { initMail, linked, mailSection, mailShown } from './email.js';
+import { devicesSettings, initDevices, loadDevices } from './devices.js';
 import { deletedNotice, openDeleteAccount } from './account.js';
 import { chatsSection, chatsShown, initChats, macSettings, macShown } from './chats.js';
 import { initMentions, mentionHtml, mentionLinks } from './mentions.js';
@@ -128,7 +129,11 @@ function toast(msg, ms = 4000) {
 }
 
 function handleError(e) {
-  if (e.code === 'signed_out') return boot();
+  if (e.code === 'signed_out') {
+    // Signed out from another device, perhaps: nothing stays open over the sign-in page.
+    for (const d of document.querySelectorAll('dialog[open]')) d.close();
+    return boot();
+  }
   if (e.code === 'reauth') {
     toast('Google access expired. Sign in again to keep syncing.', 8000);
     return;
@@ -787,13 +792,14 @@ function renderSidebar() {
  *  Tabs down the left; each one’s settings to the right. */
 const SETTINGS_TABS = [
   ['accounts', 'Accounts'],
+  ['devices', 'Devices'],
   ['fields', 'Fields'],
   ['font', 'Font'],
   ['ai', 'AI'],
   ['shortcuts', 'Shortcuts'],
   ['data', 'Data'],
 ];
-const settingsTabs = () => SETTINGS_TABS.filter(([id]) => id !== 'ai' || has('ai'));
+const settingsTabs = () => SETTINGS_TABS.filter(([id]) => (id !== 'ai' || has('ai')) && (id !== 'devices' || !DEMO));
 let settingsTab = 'accounts';
 
 function openSettings(tab = settingsTab) {
@@ -860,6 +866,7 @@ function showSettingsTab(tab, focus = false) {
   if (tab === 'fields' && !$('#columns-dlg').open) $('#columns-dlg').innerHTML = '';
   panel.innerHTML = settingsPanel(tab);
   if (tab === 'ai') loadAi();
+  if (tab === 'devices') loadDevices();
   panel.scrollTop = 0;
   // Set from here: the security policy doesn’t allow style attributes in the markup.
   for (const b of panel.querySelectorAll('[data-font]')) b.style.fontFamily = `'${b.dataset.font}'`;
@@ -888,6 +895,8 @@ function settingsPanel(tab) {
             : '<p>No accounts yet.</p>'
         }</div>
         ${DEMO ? '' : `<a class="nav-add" href="/api/auth/google/start?link=1">${ICON.plus} Add Google Account</a>${macSettings()}`}`;
+    case 'devices':
+      return devicesSettings();
     case 'fields': {
       const fields = S.session?.fields ?? [];
       return `<h3>Fields</h3>
@@ -3290,6 +3299,8 @@ function renderDetail() {
   chatsShown(d);
   mailShown(d);
 }
+
+initDevices({ api, toast, handleError, confirm: confirmDialog, shortDate });
 
 initChats({
   api,

@@ -2,6 +2,7 @@ import type { AccountRow, Data, Env } from '../../../../lib/types';
 import { HttpError, now, redirect } from '../../../../lib/http';
 import { encryptJson } from '../../../../lib/crypto';
 import { exchangeCode, GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE } from '../../../../lib/providers/google';
+import { clearBrowserCookie, sameBrowser } from '../../../../lib/browser-check';
 import { mostUsers, signups } from '../../../../lib/limits';
 import { createSession, createUser } from '../../../../lib/session';
 import { randomToken, sha256Hex } from '../../../../lib/crypto';
@@ -11,7 +12,14 @@ export const APP_CALLBACK = 'ligature://auth';
 const failWeb = (message: string) => redirect(`/?auth_error=${encodeURIComponent(message)}`);
 const failApp = (message: string) => redirect(`${APP_CALLBACK}?error=${encodeURIComponent(message)}`);
 
-export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, env }) => {
+export const onRequestGet: PagesFunction<Env, string, Data> = async (ctx) => {
+  const res = await finish(ctx);
+  const state = new URL(ctx.request.url).searchParams.get('state');
+  if (state && sameBrowser(ctx.request, state)) res.headers.append('set-cookie', clearBrowserCookie(ctx.request, state));
+  return res;
+};
+
+const finish = async ({ request, env, data }: Parameters<PagesFunction<Env, string, Data>>[0]): Promise<Response> => {
   const url = new URL(request.url);
   const db = env.DB;
 
@@ -33,6 +41,12 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
     return fail(reading ? 'Gmail wasn’t connected, so email history is still off.' : gmail ? 'Gmail wasn’t connected, so nothing was sent.' : 'Google sign-in was cancelled.');
   }
   if (!state || !code || now() - state.created_at > 15 * 60_000) return fail('That sign-in link expired. Try again.');
+  // Finish only in the browser that started, and for whoever is signed in there. The iOS app’s Gmail
+  // consent starts outside the browser, so it can’t be checked this way; below, it only accepts a
+  // Google account that’s already connected to the person who asked.
+  const fromApp = gmail && toApp;
+  if (!fromApp && !sameBrowser(request, state.id)) return fail('That sign-in didn’t start in this browser. Try again from here.');
+  if (!fromApp && state.user_id && state.user_id !== data.user?.id) return fail('You’re no longer signed in to the account that started this. Sign in and try again.');
 
   try {
     const { accountId, credentials, scopes } = await exchangeCode(env, code, `${url.origin}/api/auth/google/callback`, state.verifier);
