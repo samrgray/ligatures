@@ -248,7 +248,7 @@ function session() {
     configured: true,
     demo: true,
     user: { id: 'demo', name: 'Demo', prefs: D.prefs },
-    accounts: [{ id: ACCOUNT, provider: 'google', providerName: 'Google', label: 'Google', canEmail: true, lastSyncedAt: D.syncedAt, groups: sortLists(D.groups) }],
+    accounts: [{ id: ACCOUNT, provider: 'google', providerName: 'Google', label: 'Google', canEmail: true, canReadEmail: true, lastSyncedAt: D.syncedAt, groups: sortLists(D.groups) }],
     fields: D.fields,
   });
 }
@@ -535,11 +535,53 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       if (text.length < 3) throw new DemoError(400, 'Type a bit more of the address.');
       return { places: [{ name: text, address: `${text}, Portland, OR`, lat: 45.523, lng: -122.676 }] };
     }
+    case 'GET messages': {
+      const c = find(q.get('contact'));
+      const mail = demoMail(c);
+      if (id === 'history') return copy({ connected: true, messages: mail.map(({ text, quoted, attachments, replyTo, url, ...m }) => m), next: null, errors: [] });
+      const m = mail.find((x) => x.id === q.get('message'));
+      if (!m) throw new DemoError(404, 'That email is no longer in Gmail.');
+      return copy(m);
+    }
     case 'POST messages':
+      if (id === 'thread') {
+        const c = find(b.contactId);
+        const m = demoMail(c).find((x) => x.id === b.messageId);
+        demoSent(c, m.subject.startsWith('Re:') ? m.subject : `Re: ${m.subject}`, b.body);
+      } else if ((b.recipients ?? []).length === 1) {
+        const c = D.contacts.find((x) => x.id === b.recipients[0].contactId);
+        if (c) demoSent(c, b.subject, b.body);
+      }
       // Pretend it went: nothing is sent from the demo.
       return { ok: true, messageId: uid(), sent: (b.recipients ?? []).length };
   }
   throw new DemoError(404, 'Not available in the demo.');
+}
+
+/** A few made-up emails with someone, newest first. Kept in this tab, like the rest of the demo. */
+function demoMail(c) {
+  D.mail ??= {};
+  if (D.mail[c.id]) return D.mail[c.id];
+  const them = { name: c.card.displayName, email: c.card.emails[0]?.value ?? '' };
+  const you = { name: 'You', email: 'you@example.com' };
+  const mail = (n, out, hours, subject, text, quoted = '', attachments = []) => ({
+    id: `${c.id}-m${n}`, threadId: `${c.id}-t`, accountId: ACCOUNT, channel: 'email', direction: out ? 'out' : 'in',
+    from: out ? you : them, to: [out ? them : you], subject, snippet: text.replace(/\s+/g, ' ').slice(0, 140),
+    at: Date.now() - hours * 3600_000, unread: false, text, quoted, attachments, replyTo: them, url: 'https://mail.google.com/',
+  });
+  const first = c.card.givenName || 'there';
+  D.mail[c.id] = [
+    mail(3, false, 5, 'Re: Saturday', `Six works for us. We’ll bring dessert.\n\nIs parking easy on your street?\n\n${first}`, `On Monday, you wrote:\n> Dinner at our place on Saturday? Six o’clock.`),
+    mail(2, true, 30, 'Saturday', `Hi ${first},\n\nDinner at our place on Saturday? Six o’clock.`),
+    mail(1, false, 24 * 16, 'Photos from the hike', 'Here are the ones that turned out. The view from the top is my favorite.', '', ['hike.zip']),
+  ];
+  return D.mail[c.id];
+}
+
+function demoSent(c, subject, text) {
+  const mail = demoMail(c);
+  const last = mail[mail.length - 1];
+  mail.unshift({ ...copy(last), id: `${c.id}-${uid()}`, direction: 'out', from: { name: 'You', email: 'you@example.com' }, to: [last.replyTo], subject, text, snippet: text.replace(/\s+/g, ' ').slice(0, 140), quoted: '', attachments: [], at: Date.now() });
 }
 
 function lists(b) {

@@ -118,6 +118,31 @@ const readBody = (req) =>
   });
 const authed = (req) => /^Bearer at-/.test(req.headers.authorization ?? '');
 
+// ---- mail: 20 with Ava (two pages), including HTML-only, quoted, and look-alike addresses
+const mail = [];
+function addMail(id, threadId, labelIds, raw, at) {
+  const [head, ...rest] = raw.split('\r\n\r\n');
+  const headers = head.replace(/\r\n[ \t]+/g, ' ').split('\r\n').map((l) => ({ name: l.slice(0, l.indexOf(':')), value: l.slice(l.indexOf(':') + 1).trim() }));
+  const type = headers.find((x) => x.name === 'Content-Type')?.value ?? 'text/plain';
+  let bytes = Buffer.from(rest.join('\r\n\r\n'), 'utf8');
+  if (headers.some((x) => x.name === 'Content-Transfer-Encoding' && x.value === 'base64')) bytes = Buffer.from(rest.join(''), 'base64');
+  const snippet = bytes.toString('utf8').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 150).replace(/&(?!\w+;)/g, '&amp;').replace(/'/g, '&#39;');
+  mail.push({ id, threadId, labelIds, snippet, internalDate: String(at), payload: { mimeType: type.split(';')[0], headers, body: { data: bytes.toString('base64url'), size: bytes.length } } });
+}
+{
+  const HOUR = 3600_000;
+  const ME = 'Sam Test <ligature.test@gmail.com>';
+  const AVA = '"Chen, Ava" <ava.chen@example.com>';
+  const m = (n, from, to, subject, body, hours, { html = false, labels = ['INBOX'], extra = '' } = {}) =>
+    addMail(`m${n}`, `th${n}`, labels, `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nMessage-ID: <m${n}@mail.example.com>\r\n${extra}Content-Type: text/${html ? 'html' : 'plain'}; charset="UTF-8"\r\n\r\n${body}`, Date.now() - hours * HOUR);
+  m(1, AVA, ME, 'Re: Saturday', 'Six works for us. See https://example.com/map?a=1&b=2.\r\n\r\nAva\r\n\r\nOn Mon, Dec 28, 2026 at 9:00 AM Sam Test\r\n<ligature.test@gmail.com> wrote:\r\n> Dinner Saturday?', 2, { labels: ['INBOX', 'UNREAD'], extra: 'References: <root@mail.example.com>\r\n' });
+  m(2, ME, AVA, 'Saturday', 'Dinner Saturday?', 30, { labels: ['SENT'] });
+  m(3, AVA, ME, '=?UTF-8?B?Q2Fmw6kg4oCUIHBsYW5z?=', '<html><head><style>p{color:red}</style></head><body><p>Hi Sam,</p><p>It&rsquo;s <b>open</b> &amp; ready.<script>alert(1)</script></p><img src=x onerror=alert(2)></body></html>', 50, { html: true });
+  m(4, 'Not Ava <not.ava.chen@example.com>', ME, 'A different person', 'You should not see this on Ava’s card.', 1);
+  m(5, AVA, ME, '<b>Tags</b> in a subject', '<img src=x onerror=alert(3)> stays text', 60, { extra: 'Reply-To: ava.studio@example.com\r\n' });
+  for (let i = 6; i < 22; i++) m(i, AVA, ME, `Older note ${i}`, `Note ${i}`, 100 + i * 10);
+}
+
 http
   .createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`);
@@ -189,6 +214,11 @@ http
       return send(res, 200, { ok: true });
     }
 
+    if (path === '/_mock/revoke-gmail-read') {
+      granted.delete('https://www.googleapis.com/auth/gmail.readonly');
+      return send(res, 200, { ok: true });
+    }
+
     // ---- People API
     if (!authed(req)) return send(res, 401, { error: { code: 401, status: 'UNAUTHENTICATED', message: 'bad token' } });
     if (path === '/gmail/v1/users/me/messages/send') {
@@ -197,7 +227,30 @@ http
       }
       const raw = Buffer.from(JSON.parse(body).raw, 'base64url').toString('latin1');
       sent.push(raw);
-      return send(res, 200, { id: `msg-${sent.length}`, threadId: `t-${sent.length}` });
+      const threadId = JSON.parse(body).threadId ?? `t-${sent.length}`;
+      addMail(`msg-${sent.length}`, threadId, ['SENT'], raw, Date.now());
+      return send(res, 200, { id: `msg-${sent.length}`, threadId });
+    }
+    if (path.startsWith('/gmail/v1/users/me/messages')) {
+      if (!granted.has('https://www.googleapis.com/auth/gmail.readonly')) {
+        return send(res, 403, { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Request had insufficient authentication scopes.' } });
+      }
+      const id = path.split('/')[6];
+      if (id) {
+        const m = mail.find((x) => x.id === id);
+        if (!m) return send(res, 404, { error: { code: 404, status: 'NOT_FOUND', message: 'Requested entity was not found.' } });
+        if (url.searchParams.get('format') !== 'metadata') return send(res, 200, m);
+        const want = url.searchParams.getAll('metadataHeaders').map((x) => x.toLowerCase());
+        return send(res, 200, { ...m, payload: { mimeType: m.payload.mimeType, headers: m.payload.headers.filter((x) => want.includes(x.name.toLowerCase())) } });
+      }
+      // Like Gmail, matches part of an address too.
+      const terms = [...(url.searchParams.get('q') ?? '').matchAll(/\b(from|to|cc|bcc):(\S+?)(?=[\s}])/g)].map((x) => [x[1], x[2].toLowerCase()]);
+      const hits = mail
+        .filter((m) => terms.some(([f, a]) => m.payload.headers.some((x) => x.name.toLowerCase() === f && x.value.toLowerCase().includes(a))))
+        .sort((a, b) => b.internalDate - a.internalDate);
+      const from = Number(url.searchParams.get('pageToken') ?? 0);
+      const max = Number(url.searchParams.get('maxResults') ?? 100);
+      return send(res, 200, { messages: hits.slice(from, from + max).map(({ id, threadId }) => ({ id, threadId })), ...(hits.length > from + max ? { nextPageToken: String(from + max) } : {}), resultSizeEstimate: hits.length });
     }
     if (path === '/v1/people/me') return send(res, 200, { resourceName: 'people/1234', etag: 'x', emailAddresses: [{ value: 'ligature.test@gmail.com' }] });
     // ---- contact groups (labels)

@@ -28,7 +28,8 @@ workers/reminders/  cron Worker (every minute) that sends due reminders as APNs 
 
 ## Architecture rules
 
-- **Google People API**, server-side OAuth (authorization code flow, PKCE, refresh tokens), contacts scope only.
+- **Google People API**, server-side OAuth (authorization code flow, PKCE, refresh tokens), contacts scope only at sign-in. Gmail send and read are asked for separately, when someone turns them on.
+- **Email history** on a contact is fetched live from Gmail (`lib/providers/gmail.ts`) and never stored: no message text in D1, logs or the backup. Keep it that way for Signal and iMessage too.
 - Each contact’s Ligatures data is keyed to Google’s contact ID, and Ligatures’s own ID is also stamped into the contact’s `clientData` so links survive merges.
 - **Send the etag on every write.** Never overwrite a newer change in Google. There is deliberately no read-only switch: two-way sync is the point of the app.
 - **Providers:** Google is one provider among future ones (CardDAV, iCloud). Don’t write Google-specific logic outside `lib/providers/`.
@@ -76,7 +77,7 @@ Several sessions may work on this repo at once. Each should:
 
 - Read-only mode.
 - Manual “last talked” / “last message” tracking.
-- Gmail / iMessage / Calendar interaction history (for now).
+- Calendar interaction history (for now). Message history was reopened Dec 30, 2026: Gmail first, then Signal and iMessage/SMS through Beeper on Sam’s Mac.
 - Syncing Ligatures lists to Apple Contacts.
 - Swiping between contact cards in the iOS list (replaced by the table layout).
 

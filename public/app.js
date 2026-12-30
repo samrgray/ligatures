@@ -5,6 +5,7 @@ import {
 } from './messaging.js';
 import { ROLES, otherId, relationshipBody, roleLabel, roleOf, togetherGroups, togetherName } from './relations.js';
 import { demoApi, demoOn, setDemo } from './demo.js';
+import { initMail, mailSection, mailShown } from './email.js';
 import { initMentions, mentionHtml, mentionLinks } from './mentions.js';
 import { MAX_SECONDS, playSay, startRecording, stopPlaying } from './pronounce.js';
 
@@ -209,6 +210,7 @@ async function boot() {
   await loadContacts();
   await applyUrl();
   if (authError) toast(authError, 8000);
+  else if (gmail === 'reading') toast('Gmail connected. Recent email now shows on your contacts.', 5000);
   else if (gmail === 'connected') toast('Gmail connected. Ligatures can now send email for you.', 5000);
   if (gmail || authError) await resumeComposer();
   checkIfStale(CHECK_AFTER_AWAY);
@@ -3163,6 +3165,8 @@ function renderDetail() {
 
       ${d.archived ? '' : remindersSection(d.id)}
 
+      ${d.archived ? '' : mailSection(d)}
+
       <section class="own" aria-labelledby="own-h">
         <div class="own-h">
           <h2 id="own-h">Your fields</h2>
@@ -3201,7 +3205,28 @@ function renderDetail() {
   for (const m of el.querySelectorAll('.menu[popover]')) anchorMenu(m);
   detailTop(el);
   drawHeroMap(d);
+  mailShown(d);
 }
+
+initMail({
+  api,
+  toast,
+  handleError,
+  session: () => S.session,
+  contact: () => (S.mode === 'view' ? S.detail : null),
+  whenText: (at) => whenText(at),
+  autosize: (ta) => autosize(ta),
+  icons: ICON,
+  // Off to Google for permission, and back to this contact.
+  connect(accountId) {
+    try {
+      sessionStorage.setItem(RETURN_KEY, location.pathname);
+    } catch {
+      /* comes back to All Contacts instead */
+    }
+    location.href = `/api/auth/google/start?purpose=gmail&read=1&account=${encodeURIComponent(accountId)}`;
+  },
+});
 
 /** Who the open contact’s @-mentions point to, as the server remembers them, for one source. */
 function knownMentions(source) {
@@ -5141,7 +5166,7 @@ function viewReview() {
        }
        ${
          acct && !acct.canEmail
-           ? `<p class="note">To send, Ligatures needs your permission to send email from this Gmail account. Google asks once. Ligatures can send email only; it can’t read your mail.</p>`
+           ? `<p class="note">To send, Ligatures needs your permission to send email from this Gmail account. Google asks once. This lets Ligatures send email, not read it.</p>`
            : ''
        }</div>`
     : '';

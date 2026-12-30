@@ -1,7 +1,7 @@
 import type { AccountRow, Data, Env } from '../../../../lib/types';
 import { HttpError, now, redirect } from '../../../../lib/http';
 import { encryptJson } from '../../../../lib/crypto';
-import { exchangeCode, GMAIL_SEND_SCOPE } from '../../../../lib/providers/google';
+import { exchangeCode, GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE } from '../../../../lib/providers/google';
 import { createSession, createUser } from '../../../../lib/session';
 import { randomToken, sha256Hex } from '../../../../lib/crypto';
 
@@ -23,11 +23,13 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
   await db.prepare('DELETE FROM oauth_states WHERE id = ?1').bind(stateId).run();
   const purpose = state?.purpose ?? (state?.user_id ? 'link' : 'signin');
   // Gmail consent started from the iOS app goes back to the app too.
-  const toApp = purpose === 'app' || (purpose === 'gmail' && state?.app_challenge === 'app');
+  const reading = purpose === 'gmail-read';
+  const gmail = purpose === 'gmail' || reading;
+  const toApp = purpose === 'app' || (gmail && state?.app_challenge === 'app');
   const fail = toApp ? failApp : failWeb;
 
   if (url.searchParams.get('error')) {
-    return fail(purpose === 'gmail' ? 'Gmail wasn’t connected, so nothing was sent.' : 'Google sign-in was cancelled.');
+    return fail(reading ? 'Gmail wasn’t connected, so email history is still off.' : gmail ? 'Gmail wasn’t connected, so nothing was sent.' : 'Google sign-in was cancelled.');
   }
   if (!state || !code || now() - state.created_at > 15 * 60_000) return fail('That sign-in link expired. Try again.');
 
@@ -40,15 +42,19 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
       .bind(accountId)
       .first<AccountRow>();
 
-    if (purpose === 'gmail') {
+    if (gmail) {
       if (!existing || existing.id !== state.account_id || existing.user_id !== state.user_id) {
         return fail('That was a different Google account from the one connected to Ligatures. Try again and choose the same account.');
       }
       if (!scopes.includes(GMAIL_SEND_SCOPE)) {
         return fail('Ligatures needs permission to send email. Try again and leave “Send email on your behalf” checked.');
       }
+      if (reading && !scopes.includes(GMAIL_READ_SCOPE)) {
+        return fail('Ligatures needs permission to see your email. Try again and leave both Gmail boxes checked.');
+      }
       await db.prepare('UPDATE accounts SET credentials_enc = ?2, scopes = ?3 WHERE id = ?1').bind(existing.id, sealed, granted).run();
-      return redirect(toApp ? `${APP_CALLBACK}?gmail=connected` : '/?gmail=connected');
+      const done = reading ? 'reading' : 'connected';
+      return redirect(toApp ? `${APP_CALLBACK}?gmail=${done}` : `/?gmail=${done}`);
     }
 
     let userId: string;

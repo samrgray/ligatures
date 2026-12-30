@@ -1,7 +1,7 @@
 import type { Data, Env, Group } from '../../lib/types';
 import { json } from '../../lib/http';
 import { accountsFor } from '../../lib/contacts';
-import { canSendEmail, googleConfigured } from '../../lib/providers/google';
+import { canReadEmail, canSendEmail, googleConfigured } from '../../lib/providers/google';
 import { provider } from '../../lib/providers';
 
 const safeJson = (s: string | null) => {
@@ -31,6 +31,7 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
       providerName: provider(a.provider).name,
       label: a.label,
       canEmail: a.provider === 'google' && canSendEmail(a),
+      canReadEmail: a.provider === 'google' && canReadEmail(a),
       lastSyncedAt: a.last_synced_at,
       groups: JSON.parse(a.groups_json ?? '[]') as Group[],
     })),

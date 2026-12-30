@@ -10,9 +10,15 @@ export const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/contacts';
 const SCOPES = ['openid', GOOGLE_SCOPE];
 /** Asked for only when you first send email from Ligature. Send-only: no reading your mail. */
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+/** Asked for only when you turn on email history on a contact. */
+export const GMAIL_READ_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 
 export function canSendEmail(account: { scopes: string | null }): boolean {
   return (account.scopes ?? '').split(/\s+/).includes(GMAIL_SEND_SCOPE);
+}
+
+export function canReadEmail(account: { scopes: string | null }): boolean {
+  return (account.scopes ?? '').split(/\s+/).includes(GMAIL_READ_SCOPE);
 }
 
 const LINK_KEY = 'ligatureId';
@@ -49,7 +55,7 @@ export interface GoogleCredentials {
   expiresAt?: number;
 }
 
-function urls(env: Env) {
+export function urls(env: Env) {
   return {
     auth: env.GOOGLE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth',
     token: env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
@@ -184,7 +190,7 @@ interface GoogleError {
   error?: { code?: number; message?: string; status?: string; details?: { reason?: string }[] };
 }
 
-class GoogleApiError extends Error {
+export class GoogleApiError extends Error {
   constructor(public status: number, public body: GoogleError) {
     super(body.error?.message || `Google API error ${status}`);
   }
@@ -203,7 +209,7 @@ function api<T>(ctx: ProviderCtx, path: string, init: RequestInit = {}): Promise
   return request<T>(ctx, urls(ctx.env).api + path, init);
 }
 
-async function request<T>(ctx: ProviderCtx, url: string, init: RequestInit = {}, retried = false): Promise<T> {
+export async function request<T>(ctx: ProviderCtx, url: string, init: RequestInit = {}, retried = false): Promise<T> {
   const token = await accessToken(ctx, retried);
   const res = await fetch(url, {
     ...init,
@@ -229,12 +235,12 @@ function toHttpError(e: unknown): never {
 
 // ---------------------------------------------------------------- Gmail
 
-/** Send one RFC 2822 message (base64url) through the account’s Gmail. */
-export async function sendGmail(ctx: ProviderCtx, raw: string): Promise<{ id: string }> {
+/** Send one RFC 2822 message (base64url) through the account’s Gmail, in an existing thread if given. */
+export async function sendGmail(ctx: ProviderCtx, raw: string, threadId?: string): Promise<{ id: string }> {
   try {
     return await request<{ id: string }>(ctx, `${urls(ctx.env).gmail}/gmail/v1/users/me/messages/send`, {
       method: 'POST',
-      body: JSON.stringify({ raw }),
+      body: JSON.stringify({ raw, ...(threadId ? { threadId } : {}) }),
     });
   } catch (e) {
     if (e instanceof GoogleApiError) {
