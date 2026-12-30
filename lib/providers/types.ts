@@ -48,6 +48,8 @@ export interface Provider {
   id: string;
   name: string;
   toCard(raw: unknown): Card;
+  /** Give up access to the account, for good. False if the provider didn’t confirm it. */
+  disconnect(env: Env, account: AccountRow): Promise<boolean>;
   sync(ctx: ProviderCtx, syncToken: string | null): Promise<SyncResult>;
   get(ctx: ProviderCtx, providerContactId: string): Promise<ProviderContact>;
   update(ctx: ProviderCtx, contact: CachedContact, edit: CardEdit): Promise<ProviderContact>;

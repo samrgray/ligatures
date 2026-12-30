@@ -9,6 +9,7 @@ export interface Env {
   /** Endpoint overrides, used only for local testing against a mock. */
   GOOGLE_AUTH_URL?: string;
   GOOGLE_TOKEN_URL?: string;
+  GOOGLE_REVOKE_URL?: string;
   GOOGLE_API_URL?: string;
   GOOGLE_GMAIL_URL?: string;
   /** A Nominatim-compatible geocoder. Defaults to OpenStreetMap’s. */

@@ -59,6 +59,7 @@ export function urls(env: Env) {
   return {
     auth: env.GOOGLE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth',
     token: env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
+    revoke: env.GOOGLE_REVOKE_URL || 'https://oauth2.googleapis.com/revoke',
     api: env.GOOGLE_API_URL || 'https://people.googleapis.com',
     gmail: env.GOOGLE_GMAIL_URL || 'https://gmail.googleapis.com',
   };
@@ -516,6 +517,21 @@ function mergePeople(raws: unknown[], pick: MergePick): GooglePerson {
 export const google: Provider = {
   id: 'google',
   name: 'Google',
+
+  async disconnect(env, account) {
+    if (!account.credentials_enc) return true;
+    const { refreshToken } = await decryptJson<GoogleCredentials>(env, account.credentials_enc);
+    const res = await fetch(urls(env).revoke, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token: refreshToken }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.ok) return true;
+    // Already revoked or expired: nothing left to give up.
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    return body.error === 'invalid_token';
+  },
 
   toCard(raw): Card {
     const p = raw as GooglePerson;

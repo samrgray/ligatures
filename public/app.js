@@ -6,6 +6,7 @@ import {
 import { ROLES, otherId, relationshipBody, roleLabel, roleOf, togetherGroups, togetherName } from './relations.js';
 import { demoApi, demoOn, setDemo } from './demo.js';
 import { initMail, linked, mailSection, mailShown } from './email.js';
+import { deletedNotice, openDeleteAccount } from './account.js';
 import { chatsSection, chatsShown, initChats, macSettings, macShown } from './chats.js';
 import { initMentions, mentionHtml, mentionLinks } from './mentions.js';
 import { MAX_SECONDS, playSay, startRecording, stopPlaying } from './pronounce.js';
@@ -219,11 +220,13 @@ async function boot() {
 
 function renderSignIn(error) {
   const configured = S.session.configured;
+  const deleted = deletedNotice();
   $('#root').innerHTML = `
     <main class="center">
       <div class="signin">
         <h1 class="logo" role="img" aria-label="Ligatures"></h1>
         <p>A personal CRM on top of Google Contacts. Your own fields stay here and never sync back to Google, iPhone or Mac.</p>
+        ${deleted ? `<p role="status">${h(deleted)}</p>` : ''}
         ${error ? `<p class="error" role="alert">${h(error)}</p>` : ''}
         ${
           configured
@@ -907,7 +910,8 @@ function settingsPanel(tab) {
           DEMO
             ? row('Demo mode', 'Made-up contacts, kept only in this tab. Nothing you do here reaches Google or your real contacts.', '<button type="button" class="btn" data-action="demo-off">Exit Demo</button>')
             : `${row('Backup', 'Everything Ligatures keeps for you, as one file.', '<a class="btn" href="/api/backup" download>Download</a>')}
-          ${row('Demo mode', 'Made-up contacts instead of yours, to try things or show Ligatures to someone.', '<button type="button" class="btn" data-action="demo-on">Start Demo</button>')}`
+          ${row('Demo mode', 'Made-up contacts instead of yours, to try things or show Ligatures to someone.', '<button type="button" class="btn" data-action="demo-on">Start Demo</button>')}
+          ${row('Delete account', 'Deletes everything Ligatures keeps for you. Your contacts stay in Google.', '<button type="button" class="btn danger" data-action="delete-account">Delete…</button>')}`
         }</div>`;
     default:
       return '';
@@ -5874,6 +5878,8 @@ document.addEventListener('click', async (e) => {
       setDemo(t.dataset.action === 'demo-on');
       location.href = '/';
       return;
+    case 'delete-account':
+      return openDeleteAccount(api);
     case 'logout':
       await api('/auth/logout', { method: 'POST' }).catch(() => {});
       location.href = '/';

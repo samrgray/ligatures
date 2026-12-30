@@ -204,6 +204,11 @@ http
       return send(res, 400, { error: 'unsupported_grant_type' });
     }
 
+    if (path === '/revoke') {
+      const ok = new URLSearchParams(body).get('token') === 'rt-mock';
+      return send(res, ok ? 200 : 400, ok ? {} : { error: 'invalid_token' });
+    }
+
     // ---- a stand-in for OpenStreetMap’s geocoder: Portland, Oregon places, made up but stable
     if (path === '/geo/search') {
       const q = Object.fromEntries(url.searchParams);

@@ -17,6 +17,7 @@ GOOGLE_CLIENT_SECRET=your-client-secret
 # GOOGLE_CLIENT_SECRET=mock-secret
 # GOOGLE_AUTH_URL=http://localhost:8790/auth
 # GOOGLE_TOKEN_URL=http://localhost:8790/token
+# GOOGLE_REVOKE_URL=http://localhost:8790/revoke
 # GOOGLE_API_URL=http://localhost:8790
 # GOOGLE_GMAIL_URL=http://localhost:8790
 # And without an AI service (the mock server answers for both):
