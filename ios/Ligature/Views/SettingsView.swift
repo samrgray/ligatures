@@ -65,6 +65,15 @@ struct SettingsView: View {
                 } footer: {
                     Text("Where the directions button on a contact’s map takes you. Also used on the web.")
                 }
+                if !store.demo, store.macMessages != "off" {
+                    Section {
+                        LabeledContent("Mac", value: store.macMessages == "on" ? "Connected" : "None")
+                    } header: {
+                        Text("Signal, iMessage and Texts")
+                    } footer: {
+                        Text("Shows your messages on each contact, through a Mac that stays on. Connect or disconnect it on the web, in Settings.")
+                    }
+                }
                 if !store.demo {
                     Section {
                         Button("Demo Mode") { switchDemo(true) }

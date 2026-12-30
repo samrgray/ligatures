@@ -8,6 +8,8 @@ struct SessionResponse: Decodable {
     let user: SessionUser?
     let accounts: [Account]?
     let fields: [FieldDef]?
+    /// Signal, iMessage and texts from a Mac: on, none (no Mac connected) or off (not on this server).
+    let messages: String?
 }
 
 struct SessionUser: Codable, Hashable {

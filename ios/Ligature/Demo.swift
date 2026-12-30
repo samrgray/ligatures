@@ -11,6 +11,7 @@ extension Store {
             ContactList(id: "contactGroups/neighbors", name: "Neighbors", system: false),
             ContactList(id: "contactGroups/work", name: "Work", system: false),
         ]
+        macMessages = "on"
         accounts = [Account(id: "demo", provider: "google", providerName: "Google", label: "Google", canEmail: true, canReadEmail: true, lastSyncedAt: Date().timeIntervalSince1970 * 1000, groups: lists)]
         fields = [
             FieldDef(id: "say", label: "Pronunciation", type: "text", key: "pronunciation"),
@@ -187,6 +188,24 @@ extension Store {
         }
         let fields = ["emails", "phones"].filter { f in people.contains { f == "emails" ? !$0.emails.isEmpty : !$0.phones.isEmpty } }
         return BulkParse(fields: fields, people: people)
+    }
+
+    /// A few made-up texts and Signal messages with someone.
+    func demoChats(_ id: String) -> ChatPage {
+        guard let phone = details[id]?.card.phones.first?.value else { return ChatPage(connected: true, messages: [], targets: [], next: nil, from: nil) }
+        let sample: [(String, Bool, Double, String, [String])] = [
+            ("signal", true, 28, "What’s the address again?", []),
+            ("signal", false, 27.02, "", ["photo"]),
+            ("signal", false, 27, "Sent you the address here.", []),
+            ("imessage", true, 2.6, "We’re at the table by the window.", []),
+            ("imessage", false, 2, "Running ten minutes late, sorry!", []),
+        ]
+        let made = sample.enumerated().map { i, m in
+            ChatMessage(id: "\(id)-c\(i)", service: m.0, direction: m.1 ? "out" : "in", text: m.3, attachments: m.4,
+                        at: Date().addingTimeInterval(-m.2 * 3600).timeIntervalSince1970 * 1000, status: m.1 ? "sent" : nil)
+        }
+        let targets = ["imessage", "signal"].map { ChatTarget(id: $0, service: $0, address: phone, existing: true) }
+        return ChatPage(connected: true, messages: made + (demoSentChats[id] ?? []), targets: targets, next: nil, from: nil)
     }
 
     /// A few made-up emails with someone, newest first.

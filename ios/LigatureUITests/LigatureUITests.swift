@@ -311,6 +311,27 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No Archived Contacts"].waitForExistence(timeout: 3), "restore didn’t empty the archive")
     }
 
+    /// The card’s Messages section opens the conversation, and a message can be sent from it.
+    func testChatHistoryAndSend() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-screen", "detail"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
+        let open = element("chat-open")
+        for _ in 0..<6 where !onScreen(open) { app.swipeUp(); sleep(1) }
+        shot("ui-chat-card")
+        XCTAssertTrue(onScreen(open), "no messages on the card")
+        open.tap()
+        let box = element("chat-text")
+        XCTAssertTrue(box.waitForExistence(timeout: 5), "the conversation didn’t open")
+        shot("ui-chat")
+        box.tap()
+        box.typeText("No rush.")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "You: No rush.")).firstMatch.waitForExistence(timeout: 5), "the sent message didn’t show")
+        shot("ui-chat-sent")
+    }
+
     /// The card’s Email section opens a message, and a reply can be sent from it.
     func testEmailHistoryAndReply() {
         app.terminate()

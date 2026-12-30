@@ -14,6 +14,9 @@ final class Store {
     var phase: Phase = .loading
     var accounts: [Account] = []
     var fields: [FieldDef] = []
+    /// Signal, iMessage and texts from a Mac: on, none or off.
+    var macMessages = "off"
+    var demoSentChats: [String: [ChatMessage]] = [:]
     var contacts: [ContactRow] = []
     var relationships: [Relationship] = []
     var reminders: [Reminder] = []
@@ -233,6 +236,7 @@ final class Store {
             guard s.user != nil else { return expired() }
             accounts = s.accounts ?? []
             fields = s.fields ?? []
+            macMessages = s.messages ?? "off"
             pinned = s.user?.prefs?.pinnedLists ?? []
             listOrder = s.user?.prefs?.listOrder ?? []
             listParents = s.user?.prefs?.listParents ?? []
@@ -609,6 +613,21 @@ final class Store {
         let _: Empty = try await api.post("/messages/thread", ["contactId": id, "accountId": m.accountId, "messageId": m.id, "to": to, "body": body])
     }
 
+    /// Recent Signal, iMessage and text messages, live from your Mac.
+    func chats(_ id: String, page: String?) async throws -> ChatPage {
+        if demo { return demoChats(id) }
+        return try await api.get("/chats/history?" + query([("contact", id)] + (page.map { [("page", $0)] } ?? [])))
+    }
+
+    func sendChat(_ id: String, target: ChatTarget, text: String, requestId: String) async throws {
+        if demo {
+            try await Task.sleep(nanoseconds: 300_000_000)
+            demoSentChats[id, default: []].append(ChatMessage(id: requestId, service: target.service, direction: "out", text: text, attachments: [], at: Date().timeIntervalSince1970 * 1000, status: "sent"))
+            return
+        }
+        let _: Empty = try await api.post("/chats/send", ["contactId": id, "target": target.id, "text": text, "requestId": requestId])
+    }
+
     private func query(_ items: [(String, String)]) -> String {
         var c = URLComponents()
         c.queryItems = items.map { URLQueryItem(name: $0.0, value: $0.1) }
@@ -633,6 +652,7 @@ final class Store {
         if let s: SessionResponse = try? await api.get("/session"), s.user != nil {
             accounts = s.accounts ?? accounts
             fields = s.fields ?? fields
+            macMessages = s.messages ?? macMessages
             saveCache()
         }
     }
