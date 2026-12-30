@@ -244,7 +244,7 @@ function whoHtml(p) {
        <span class="log-new">New</span>`
     : `${avatar(c ?? {})}<span class="log-name"><b>${esc(nameOf(c ?? {}))}</b>${c?.organization && c.organization !== nameOf(c) ? ` <span>${esc(c.organization)}</span>` : ''}</span>`;
   return `<div class="log-who">${who}<span class="grow"></span>
-      <button type="button" class="btn small" data-log-change="${p.key}">Not Them?</button>
+      <button type="button" class="btn small" data-log-change="${p.key}">${p.create && !c ? 'Not New?' : 'Not Them?'}</button>
       <button type="button" class="icon-btn" data-log-drop="${p.key}" aria-label="Leave out ${esc(p.heard)}" title="Leave out">${L.icons.x}</button></div>`;
 }
 

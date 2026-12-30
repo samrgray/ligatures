@@ -1481,13 +1481,13 @@ dialog.log-dlg[open] { display: flex; flex-direction: column; }
 .log-value .input { flex: 1 1 140px; min-width: 0; min-height: 30px; font-size: 13px; }
 .log-value input.input { height: 30px; }
 .log-value textarea.input { flex-basis: 100%; resize: vertical; padding: 6px 8px; }
-.log-value .input[type='date'], .log-value .input[type='datetime-local'] { flex: 0 1 auto; }
+.log-value .input[type='date'], .log-value .input[type='datetime-local'] { flex: 0 1 auto; width: auto; }
 .log-fixed { line-height: 30px; font-size: 13px; }
 .log-was { flex-basis: 100%; font-size: 12px; color: var(--secondary); }
 .log-change.off .log-label, .log-change.off .input, .log-change.off .log-fixed { color: color-mix(in srgb, var(--text) 45%, var(--bg)); }
 .log-unclear { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 9%, var(--bg)); font-size: 13px; }
 .set-row select.input { flex: none; max-width: 220px; }
-@media (max-width: 520px) { .log-change { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .log-change { grid-template-columns: 1fr; } .log-new { display: none; } .log-who .input { padding: 0 8px; } }
 
 /* ---------------------------------------------------------------- merging people */
 dialog.merge-dlg { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; }

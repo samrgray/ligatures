@@ -116,6 +116,40 @@ const readBody = (req) =>
     req.on('data', (c) => (s += c));
     req.on('end', () => r(s));
   });
+// A stand-in for the AI that reads Log Updates notes. It only knows first names and a few phrases:
+// “works at X”, “likes X”, “add to Work”, “remind”, and “met Dana Fox” for someone new.
+function readNote(prompt) {
+  const part = (tag) => new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`).exec(prompt)?.[1] ?? '';
+  const rows = (tag) => part(tag).split('\n').map((l) => l.split(' | '));
+  const note = part('note');
+  const today = /(\d{4}-\d\d-\d\d)\.\n/.exec(prompt)[1];
+  const day = (n) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const change = (kind, value, more) => ({ kind, value, target: '', date: '', time: '', add: false, ...more });
+  const event = /\bat the ([^.,;]+?)(?: yesterday|[.,;]|$)/.exec(note)?.[1] ?? '';
+  const seen = change('seen', event, { date: day(/yesterday/.test(note) ? -1 : 0) });
+  const people = [];
+  for (const [ref, name] of rows('contacts')) {
+    const first = name.split(' ')[0];
+    const said = note.split(/(?<=\.)\s+/).filter((x) => new RegExp(`\\b${first}\\b`).test(x)).join(' ');
+    if (!said || people.some((p) => p.heard === first)) continue;
+    const same = rows('contacts').filter((r) => r[1].split(' ')[0] === first).map((r) => r[0]);
+    const changes = [seen];
+    const works = /works at ([^.,;]+)/.exec(said);
+    if (works) changes.push(change('company', works[1]));
+    const likes = /likes ([^.,;]+)/.exec(said);
+    const interests = rows('fields').find((f) => f[1] === 'Interests');
+    if (likes && interests) changes.push(change('field', likes[1], { target: interests[0], add: true }));
+    const list = rows('lists').find((l) => said.includes(`to ${l[1]}`));
+    if (list) changes.push(change('list', '', { target: list[0] }));
+    if (/remind/i.test(said)) changes.push(change('reminder', 'Follow up', { date: day(1) }));
+    if (/note:/.test(said)) changes.push(change('note', /note: ([^.]+)/.exec(said)[1]));
+    people.push({ heard: first, contact: same.length > 1 ? '' : ref, others: same.length > 1 ? same : [], is_new: false, given_name: first, family_name: '', changes });
+  }
+  for (const m of note.matchAll(/\bmet ([A-Z]\w+) ([A-Z]\w+)/g)) {
+    people.push({ heard: `${m[1]} ${m[2]}`, contact: '', others: [], is_new: true, given_name: m[1], family_name: m[2], changes: [seen] });
+  }
+  return { people, unclear: /mumble/.test(note) ? ['mumble'] : [] };
+}
 const authed = (req) => /^Bearer at-/.test(req.headers.authorization ?? '');
 
 // ---- mail: 20 with Ava (two pages), including HTML-only, quoted, and look-alike addresses
@@ -188,6 +222,22 @@ http
       return send(res, 200, [{ lat: String(lat), lon: String(lng), display_name: text }]);
     }
     if (path === '/_mock/geocalls') return send(res, 200, { calls: geoCalls });
+
+    // ---- AI services
+    if (path === '/v1/models') {
+      const claude = Boolean(req.headers['anthropic-version']);
+      return send(res, 200, { has_more: false, data: (claude ? ['claude-haiku-5-5', 'claude-sonnet-5-6'] : ['gpt-6-luna', 'gpt-6']).map((id, i) => ({ id, type: 'model', display_name: id, created: i, created_at: '2026-01-01T00:00:00Z' })) });
+    }
+    if (path === '/v1/messages') {
+      const b = JSON.parse(body);
+      console.log('  model', b.model);
+      return send(res, 200, { id: 'msg_mock', type: 'message', role: 'assistant', model: b.model, stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'text', text: JSON.stringify(readNote(b.messages[0].content)) }] });
+    }
+    if (path === '/v1/chat/completions') {
+      const b = JSON.parse(body);
+      console.log('  model', b.model);
+      return send(res, 200, { id: 'mock', model: b.model, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(readNote(b.messages[1].content)) } }] });
+    }
 
     // ---- test hooks
     if (path.startsWith('/_mock/edit/')) {
