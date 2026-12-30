@@ -7,6 +7,7 @@ import http from 'node:http';
 const PORT = 8791;
 const flags = { auth: 1, fail: 0, hang: 0, wrong: 0 };
 const sent = [];
+const changes = [];
 const started = [];
 const lookups = [];
 const uploads = new Map();
@@ -27,11 +28,11 @@ const add = (id, accountID, type, people, list, extra = {}) => {
 
 const ava = '+15035550142';
 add('im-ava', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: ava, fullName: 'Ava' })], [
-  [1, 0, 'Running ten late, sorry!'], [2, 1, 'See you at six'], [3, 0, '', { type: 'IMAGE', attachments: [{ type: 'img', id: 'mxc://mock/photo' }] }], [4, 0, 'Loved an image', { type: 'REACTION' }], [5, 0, 'gone', { isDeleted: true }],
+  [1, 0, 'Running ten late, sorry!'], [2, 1, 'See you at six', { seen: true, reactions: [{ id: 'a', participantID: `imessage:${ava}`, reactionKey: 'heart' }] }], [3, 0, '', { type: 'IMAGE', attachments: [{ type: 'img', id: 'mxc://mock/photo' }] }], [4, 0, 'Loved an image', { type: 'REACTION' }], [5, 0, 'gone', { isDeleted: true }],
   ...Array.from({ length: 45 }, (_, i) => [30 + i * 10, i % 2, `Older text ${i + 1} <b>&</b>`]),
 ]);
 // Signal: no number on the person, as for people who hide theirs. Only a lookup ties them together.
-add('sig-ava', 'signal', 'single', [person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' })], [[1.5, 0, 'Did you see the Signal one? https://example.com'], [26, 1, 'On Signal']]);
+add('sig-ava', 'signal', 'single', [person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' })], [[1.5, 0, 'Did you see the Signal one? https://example.com'], [26, 1, 'On Signal']], { unreadCount: 2 });
 add('im-other', 'imessage', 'single', [person('imessage:+15035550199', { phoneNumber: '+15035550199', fullName: 'Ava' })], [[0.1, 0, 'WRONG PERSON']]);
 add('im-group', 'imessage', 'group', [person(`imessage:${ava}`, { phoneNumber: ava }), person('imessage:+15035550199', {})], [[0.2, 0, 'GROUP CHAT']]);
 // Groups: by number, by a Signal person whose number is hidden, one with too many people to list, and one they’re not in.
@@ -58,7 +59,7 @@ http
     const out = (v, status = 200) => (res.writeHead(status, { 'content-type': 'application/json' }), res.end(JSON.stringify(v)));
     if (p[0] === '_mock') {
       if (p[1] === 'set') for (const [k, v] of q) flags[k] = Number(v);
-      return out({ flags, sent, started, lookups });
+      return out({ flags, sent, changes, started, lookups });
     }
     if (!flags.auth || req.headers.authorization !== 'Bearer mock-beeper') return out({ code: 'UNAUTHORIZED' }, 401);
     const page = (list, size, key) => {
@@ -94,14 +95,26 @@ http
       return out(c);
     }
     if (req.method === 'GET' && p[1] === 'chats' && p.length === 3) return out(chats.find((c) => c.id === p[2]) ?? {});
+    if (req.method === 'POST' && p[3] === 'read') return changes.push({ do: `read ${p[2]}` }), (chats.find((c) => c.id === p[2]).unreadCount = 0), out({});
     const list = p[1] === 'chats' && messages[p[2]];
     if (list && p[3] === 'messages') {
-      if (req.method === 'POST') {
+      if (req.method === 'POST' && !p[4]) {
         if (flags.hang) return; // never answers
         const m = { id: String(n++), accountID: 'x', chatID: p[2], senderID: 'self', isSender: true, sortKey: String(n), type: 'TEXT', text: b.text ?? '', linkedMessageID: b.replyToMessageID, attachments: b.attachment ? [{ type: 'img', id: 'mxc://mock/sent' }] : undefined, timestamp: new Date().toISOString(), sendStatus: { status: flags.fail ? 'FAIL_PERMANENT' : 'SUCCESS', timestamp: '', ...(flags.fail ? { message: 'Not registered with iMessage' } : {}) }, pending: `p${n}` };
         list.unshift(m);
         sent.push({ chat: p[2], text: b.text, replyTo: b.replyToMessageID, photoBytes: b.attachment && uploads.get(b.attachment.uploadID) });
         return out({ chatID: p[2], pendingMessageID: m.pending });
+      }
+      const it = p[4] && list.find((m) => m.id === p[4]);
+      if (it && req.method !== 'GET') {
+        if (flags.fail) return out({ code: 'NOT_SUPPORTED' }, 400);
+        changes.push({ do: route.replace(/^(\w+) .*messages/, '$1'), ...b, ...Object.fromEntries(q) });
+        if (p[5] === 'reactions') {
+          it.reactions = (it.reactions ?? []).filter((r) => r.participantID !== 'self');
+          if (req.method === 'POST') it.reactions.push({ id: 'self', participantID: 'self', reactionKey: b.reactionKey, emoji: true });
+        } else if (req.method === 'PUT') Object.assign(it, { text: b.text, editedTimestamp: new Date().toISOString() });
+        else it.isDeleted = true;
+        return out({ success: true });
       }
       if (p[4]) return out(list.find((m) => m.id === p[4] || m.pending === p[4]) ?? {}, 200);
       return out(page(list, 20));

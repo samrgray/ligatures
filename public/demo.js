@@ -563,12 +563,27 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       }
       const c = find(q.get('contact'));
       if (id === 'group') return copy({ messages: demoGroup(c) });
-      return copy({ connected: true, messages: demoChats(c), groups: c.card.phones.length ? [{ id: 'dinner', service: 'signal', name: 'Dinner Crew', count: 6, message: demoGroup(c)[1] }] : [], targets: demoTargets(c), services: [], next: null, from: 0 });
+      return copy({ connected: true, messages: demoChats(c), groups: c.card.phones.length ? [{ id: 'dinner', service: 'signal', name: 'Dinner Crew', count: 6, target: 'chat dinner', message: demoGroup(c)[0] }] : [], targets: demoTargets(c), services: [], next: null, from: 0 });
     }
     case 'POST chats': {
       const c = find(b.contactId);
-      const t = demoTargets(c).find((x) => x.id === b.target);
-      demoChats(c).unshift({ id: uid(), service: t.service, address: t.address, direction: 'out', text: b.text, attachments: [], at: Date.now(), status: 'sent' });
+      if (id === 'read') return { done: true };
+      const all = [demoChats(c), demoGroup(c)];
+      if (id === 'change') {
+        const list = all.find((l) => l.some((m) => m.id === b.message));
+        const m = list?.find((x) => x.id === b.message);
+        if (!m) throw new DemoError(404, 'That message isn’t available any more.');
+        if (b.action === 'unsend') list.splice(list.indexOf(m), 1);
+        else if (b.action === 'edit') Object.assign(m, { text: b.text, edited: true });
+        else m.reactions = [...(m.reactions ?? []).filter((r) => !r.mine), ...(b.action === 'react' ? [{ emoji: b.emoji, count: 1, mine: true }] : [])];
+        return { done: true };
+      }
+      const group = b.target === 'chat dinner';
+      const t = group ? { service: 'signal' } : demoTargets(c).find((x) => x.id === b.target);
+      const list = all[group ? 1 : 0];
+      const to = list.find((m) => m.id === b.replyTo);
+      const now = Date.now();
+      list.unshift({ id: uid(), service: t.service, address: t.address, sender: '', direction: 'out', text: b.text, attachments: b.photo ? ['photo'] : [], at: now, status: 'sent', reactions: [], can: { reply: true, react: true, editUntil: now + 900_000, unsendUntil: now + 120_000 }, ...(to ? { reply: { sender: to.sender ?? '', mine: to.direction === 'out', text: to.text } } : {}) });
       return { status: 'sent' };
     }
     case 'POST messages':
@@ -593,18 +608,20 @@ const demoTargets = (c) => {
 
 /** A made-up group chat, newest first. */
 const demoGroup = (c) =>
-  [
-    [false, 45, 'Count me in. I’ll bring wine.', c.card.givenName || 'Them'],
-    [true, 46, 'Dinner at ours on Friday?', ''],
+  ((D.group ??= {})[c.id] ??= [
+    [false, 45, 'Count me in. I’ll bring wine.', c.card.givenName || 'Them', { reply: { sender: '', mine: true, text: 'Dinner at ours on Friday?' } }],
+    [true, 46, 'Dinner at ours on Friday?', '', { reactions: [{ emoji: '❤️', count: 3, mine: false }] }],
     [false, 70, 'Last week was fun.', 'Priya'],
-  ].map(([out, hours, text, sender], i) => ({ id: `g${i}`, service: 'signal', direction: out ? 'out' : 'in', sender, text, attachments: [], at: Date.now() - hours * 3600_000, status: out ? 'sent' : null }));
+  ].map(([out, hours, text, sender, more], i) => ({ id: `g${i}`, service: 'signal', direction: out ? 'out' : 'in', sender, text, attachments: [], at: Date.now() - hours * 3600_000, status: out ? 'sent' : null, ...DEMO_CAN(), ...more })));
+
+const DEMO_CAN = () => ({ reactions: [], can: { reply: true, react: true, editUntil: 0, unsendUntil: 0 } });
 
 /** A few made-up texts and Signal messages with someone, newest first. */
 function demoChats(c) {
   D.chats ??= {};
   if (D.chats[c.id] || !c.card.phones.length) return D.chats[c.id] ?? [];
   const m = (n, service, out, hours, text, attachments = []) => ({
-    id: `${c.id}-c${n}`, service, address: c.card.phones[0].value, direction: out ? 'out' : 'in', text, attachments, at: Date.now() - hours * 3600_000, status: out ? 'sent' : null,
+    id: `${c.id}-c${n}`, service, address: c.card.phones[0].value, direction: out ? 'out' : 'in', text, attachments, at: Date.now() - hours * 3600_000, status: out ? 'sent' : null, ...DEMO_CAN(),
   });
   D.chats[c.id] = [
     m(5, 'imessage', false, 2, 'Running ten minutes late, sorry!'),

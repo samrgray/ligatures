@@ -80,6 +80,18 @@ async function api(path, { method = 'GET', body } = {}, tries = 3) {
   return data;
 }
 
+/** Files, straight through: gets one as a Blob, or sends one and returns the answer. */
+async function rawApi(path, blob) {
+  if (DEMO) {
+    if (blob) return { photo: 'demo' };
+    throw Object.assign(new Error('Not available in the demo.'), { code: 'demo' });
+  }
+  const res = await fetch('/api' + path, blob ? { method: 'POST', body: blob, headers: { 'content-type': blob.type }, credentials: 'same-origin' } : { credentials: 'same-origin' });
+  if (res.ok) return blob ? res.json() : res.blob();
+  const data = await res.json().catch(() => ({}));
+  throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status, code: data.code });
+}
+
 // ---------------------------------------------------------------- staying current
 // Edits go to Google as you make them. After one, Ligature also checks Google for anything
 // changed elsewhere, so the “Synced” time means “current as of”. It checks again when you come
@@ -3321,6 +3333,8 @@ initDevices({ api, toast, handleError, confirm: confirmDialog, shortDate });
 
 initChats({
   api,
+  raw: rawApi,
+  icons: ICON,
   cleared: clearInbox,
   toast,
   handleError,

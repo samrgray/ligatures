@@ -26,8 +26,8 @@ export class HelperError extends Error {
 
 /* Beeper --------------------------------------------------------------------------------------
  * Everything that knows about Beeper is in this class. To use something else, replace it with
- * one that has the same inbox(), history(), group(), photo(), upload()
- * and send(). */
+ * one that has the same inbox(), history(), group(), photo(), upload(),
+ * send(), change() and read(). */
 
 const phoneKey = (s) => {
   const m = /\+\d{7,15}(?!\d)/.exec(String(s ?? '').replace(/[\s().-]/g, ''));
@@ -39,6 +39,10 @@ const NAMES = { signal: 'Signal', imessage: 'Messages' };
 const PAGE_CHATS = 60; // at most this many pages of conversations
 const SHOW_GROUPS = 10; // on each contact, the most recent
 const INBOX = 40; // conversations at a time
+// iMessage’s own names for its reactions.
+const TAPBACKS = { heart: '❤️', like: '👍', dislike: '👎', laugh: '😂', emphasize: '‼️', question: '❓' };
+// How long after sending you can edit or unsend, in seconds, when Beeper doesn’t say.
+const AGES = { signal: { edit: 86_400, unsend: 86_400 }, imessage: { edit: 900, unsend: 120 } };
 const FRESH = 10_000;
 const REBUILD = 6 * 3600_000;
 
@@ -86,7 +90,7 @@ export class Beeper {
     return (Array.isArray(r) ? r : (r.items ?? [])).flatMap((a) => {
       const says = `${a.bridge?.type ?? ''} ${a.bridge?.id ?? ''} ${a.accountID} ${a.network ?? ''}`.toLowerCase();
       const service = says.includes('imessage') ? 'imessage' : says.includes('signal') ? 'signal' : null;
-      return service ? [{ id: a.accountID, service, ok: ['connected', 'backfilling'].includes(a.status) }] : [];
+      return service ? [{ id: a.accountID, service, me: a.user?.id, ok: ['connected', 'backfilling'].includes(a.status) }] : [];
     });
   }
 
@@ -103,6 +107,7 @@ export class Beeper {
     this.chats.set(chat.id, {
       id: chat.id, service: account.service, accountId: account.id, group: chat.type === 'group', name: chat.title ?? '', count: chat.participants?.total ?? people.length, people: new Set(people.map((p) => p.id)), keys,
       last: Date.parse(chat.lastActivity ?? '') || 0, readOnly: !!chat.isReadOnly,
+      me: (chat.participants?.items ?? []).find((p) => p.isSelf)?.id ?? account.me, can: chat.capabilities ?? {},
       unread: chat.unreadCount ?? 0, preview: chat.preview ?? null,
     });
   }
@@ -345,8 +350,75 @@ export class Beeper {
       text: m.text ?? '', attachments: this.kinds(m),
       // Which of those can be shown.
       photos: (m.attachments ?? []).flatMap((a, i) => (a.type === 'img' ? [i] : [])), at: Date.parse(m.timestamp) || 0,
+      ...this.extras(m, chat),
       status: !m.isSender ? null : s?.startsWith('FAIL') ? 'failed' : s === 'PENDING' ? 'sending' : 'sent',
     };
+  }
+
+  /** Reactions, whether it’s been edited or read, and what you can still do to it. */
+  extras(m, chat) {
+    const reactions = new Map();
+    for (const r of m.reactions ?? []) {
+      const emoji = TAPBACKS[r.reactionKey] ?? r.reactionKey;
+      const x = reactions.get(emoji) ?? { emoji, count: 0, mine: false };
+      x.count++;
+      if (chat.me && r.participantID === chat.me) x.mine = true;
+      reactions.set(emoji, x);
+    }
+    const { can } = chat;
+    const works = (level) => level == null || level > 0;
+    const until = (level, age, otherwise) => (m.isSender && works(level) ? Date.parse(m.timestamp) + (age ?? otherwise) * 1000 : 0);
+    const age = AGES[chat.service];
+    return {
+      reactions: [...reactions.values()], edited: !!m.editedTimestamp,
+      // A group’s receipts name each person; anyone else having read it counts.
+      seen: !!m.isSender && (m.seen && typeof m.seen === 'object' ? Object.entries(m.seen).some(([id, v]) => v && id !== chat.me) : !!m.seen),
+      can: chat.readOnly ? {} : {
+        reply: works(can.reply), react: works(can.reaction), ...(can.allowedReactions ? { emoji: can.allowedReactions } : {}),
+        editUntil: m.text && !m.attachments?.length ? until(can.edit, can.editMaxAge, age.edit) : 0, unsendUntil: until(can.delete, can.deleteMaxAge, age.unsend),
+      },
+    };
+  }
+
+  // { phones, emails, message, action: 'react' | 'unreact' | 'edit' | 'unsend', emoji, text } → { done: true }
+  async change({ phones, emails, message, action, emoji, text }) {
+    const { chats, groups } = await this.match({ phones, emails });
+    const { chat, messageId } = this.find(message, [...chats, ...groups]);
+    const path = `/v1/chats/${encodeURIComponent(chat.id)}/messages/${encodeURIComponent(messageId)}`;
+    const m = await this.call(path);
+    if (!m.id || m.isDeleted) throw new HelperError('gone', 'That message isn’t available any more.');
+    const { can } = this.extras(m, chat);
+    const late = { edit: 'can’t be edited any more', unsend: 'can’t be unsent any more' };
+    if ((action === 'edit' && !(can.editUntil > Date.now())) || (action === 'unsend' && !(can.unsendUntil > Date.now()))) throw new HelperError('too_late', `That message ${late[action]}.`);
+    const timeout = 20_000;
+    try {
+      if (action === 'react') await this.call(`${path}/reactions`, { method: 'POST', body: { reactionKey: emoji }, timeout });
+      else if (action === 'unreact') {
+        const mine = (m.reactions ?? []).find((r) => r.participantID === chat.me && (TAPBACKS[r.reactionKey] ?? r.reactionKey) === emoji);
+        if (mine) await this.call(`${path}/reactions/${encodeURIComponent(mine.reactionKey)}`, { method: 'DELETE', timeout });
+      } else if (action === 'edit') await this.call(path, { method: 'PUT', body: { text }, timeout });
+      else if (action === 'unsend') await this.call(path, { method: 'DELETE', query: { forEveryone: true }, timeout });
+    } catch (e) {
+      if (e.code === 'slow' || e.code === 'beeper_closed' || e.status >= 500) throw new HelperError('unsure', 'Beeper didn’t confirm that. Check the conversation.');
+      if (e.code === 'beeper_error') throw new HelperError('refused', chat.service === 'signal' ? 'Signal couldn’t do that.' : 'Messages couldn’t do that. It works with iMessage, but often not with texts to Android.');
+      throw e;
+    }
+    this.latest.clear();
+    this.quotes.delete(`${chat.id} ${messageId}`);
+    this.checked = 0;
+    await wait(500); // so the next look shows it
+    return { done: true };
+  }
+
+  // { phones, emails, chat } → { done: true }: marks a conversation read, as opening it in Messages would
+  async read({ phones, emails, chat: id }) {
+    const { chats, groups } = await this.match({ phones, emails });
+    const chat = [...chats, ...groups].find((c) => c.id === id);
+    if (!chat) throw new HelperError('gone', 'That conversation isn’t available any more.');
+    if (chat.unread) await this.call(`/v1/chats/${encodeURIComponent(id)}/read`, { method: 'POST', body: {} });
+    chat.unread = 0;
+    if (this.chats.has(id)) this.chats.get(id).unread = 0;
+    return { done: true };
   }
 
   // { phones, emails, page } → { messages, groups, targets, services, next }
@@ -473,7 +545,7 @@ async function showable(bytes) {
 
 export async function run({ site, token, beeper }) {
   const app = new Beeper(beeper);
-  const ops = { inbox: (a) => app.inbox(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a) };
+  const ops = { inbox: (a) => app.inbox(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), change: (a) => app.change(a), read: (a) => app.read(a) };
   let pause = 1000;
   for (;;) {
     const began = Date.now();

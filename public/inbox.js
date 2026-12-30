@@ -148,6 +148,8 @@ export function initInbox(deps) {
     const r = rows().find((x) => x.key === t.dataset.key);
     if (!r) return;
     open = r.key;
+    // Opening one reads it, on your phone and Mac too. Email stays as it is in Gmail.
+    if (r.message) src.chats.rows.get(r.key).unread = false;
     draw();
     app.open(r.people[0].id, r);
   });

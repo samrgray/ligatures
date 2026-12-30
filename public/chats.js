@@ -8,10 +8,14 @@ const esc = (s) =>
 const FIRST = 6; // shown before “Show earlier”
 const POLL = 15_000;
 const POLL_OFF = 60_000; // while the Mac can’t be reached
+const PHOTO_MAX = 8 * 1024 * 1024;
+const PHOTO_SIDE = 2048;
+const QUICK = ['❤️', '👍', '👎', '😂', '😮', '😢', '‼️', '❓'];
 const NAMES = { signal: 'Signal', imessage: 'iMessage or text' };
 
-let app = null; // { api, toast, handleError, session, contact, whenText, autosize, linked }
+let app = null; // { api, raw, icons, toast, handleError, session, contact, whenText, autosize, linked }
 const people = new Map(); // contact ID → what’s loaded and typed for them
+const photos = new Map(); // `${message} ${n}` → { url } | { error } | { loading }, only until the tab closes
 
 const on = () => app.session()?.messages === 'on';
 const addresses = (d) => [...d.card.phones, ...d.card.emails].map((x) => x.value.trim()).filter(Boolean);
@@ -20,11 +24,16 @@ function stateFor(d) {
   const key = addresses(d).join('\n').toLowerCase();
   let st = people.get(d.id);
   if (!st || st.key !== key) {
-    st = { key, status: 'idle', error: '', messages: [], groups: [], group: null, threads: {}, targets: [], services: [], next: null, from: 0, shown: FIRST, older: false, at: 0, more: false, text: st?.text ?? '', target: null, busy: false, request: null };
+    st = { key, status: 'idle', error: '', messages: [], groups: [], group: null, threads: {}, targets: [], services: [], next: null, from: 0, shown: FIRST, older: false, at: 0, more: false, drafts: st?.drafts ?? {}, menu: null, target: null };
     people.set(d.id, st);
   }
   return st;
 }
+
+/** What you’re writing: to them (`one`), or in one of the groups. */
+const draftFor = (st, key) => (st.drafts[key] ??= { text: '', reply: null, photo: null, edit: null, kept: '', busy: false, request: null });
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const said = (m) => [m.text, ...m.attachments.map(cap)].filter(Boolean).join(' · ');
 
 /** (503) 555-0142 for US numbers; others as they are. */
 const pretty = (a) => a.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
@@ -36,9 +45,29 @@ function targetLabel(t, all) {
   return same.length > 1 ? `${NAMES[t.service]}, ${pretty(t.address)}` : NAMES[t.service];
 }
 
-function bubbles(list, sender = false) {
+/** A photo in a message, or its name until it’s here. */
+function photo(m, n) {
+  const p = photos.get(`${m.id} ${n}`);
+  if (p?.url) return `<a class="chat-photo" href="${p.url}" target="_blank" rel="noopener" aria-label="Open photo"><img src="${p.url}" alt="Photo"></a>`;
+  return `<span class="chat-attached"${p ? '' : ` data-chat-photo="${esc(m.id)}" data-n="${n}"`}>${p?.error ? 'Photo (not on your Mac)' : 'Photo'}</span>`;
+}
+
+function menu(m) {
+  const now = Date.now();
+  const button = (act, label) => `<button type="button" class="link" data-chat="${act}" data-id="${esc(m.id)}">${label}</button>`;
+  const emoji = m.can.emoji ? QUICK.filter((e) => m.can.emoji.includes(e)) : QUICK;
+  const mine = new Set((m.reactions ?? []).filter((r) => r.mine).map((r) => r.emoji));
+  return `<div class="chat-menu">
+      ${m.can.react ? `<div class="chat-emoji" role="group" aria-label="React">${emoji.map((e) => `<button type="button" data-chat="react" data-id="${esc(m.id)}" data-emoji="${e}" aria-pressed="${mine.has(e)}">${e}</button>`).join('')}${m.can.emoji ? '' : `<input data-chat-emoji="${esc(m.id)}" aria-label="Another emoji" placeholder="Other" maxlength="20" autocomplete="off">`}</div>` : ''}
+      <div class="chat-acts">${m.can.reply ? button('reply', 'Reply') : ''}${m.text ? button('copy', 'Copy') : ''}${m.can.editUntil > now ? button('edit', 'Edit') : ''}${m.can.unsendUntil > now ? button('unsend', 'Unsend') : ''}</div>
+    </div>`;
+}
+
+function bubbles(st, list, sender = false) {
   let day = '';
   let service = '';
+  // Only the latest one they’ve read says so, as in Messages.
+  const read = list.findLast((m) => m.seen)?.id;
   return list
     .map((m, i) => {
       const [d, time] = app.whenParts(m.at);
@@ -48,15 +77,41 @@ function bubbles(list, sender = false) {
       const following = list[i + 1];
       const last = !following || following.direction !== m.direction || following.at - m.at > 10 * 60_000 || following.service !== m.service || following.sender !== m.sender;
       const first = sender && m.sender && (head || list[i - 1].sender !== m.sender || list[i - 1].direction !== 'in');
-      const what = m.attachments.length ? `<span class="chat-attached">${esc(m.attachments.map((a) => a[0].toUpperCase() + a.slice(1)).join(', '))}</span>` : '';
+      const shows = new Set(m.photos ?? []);
+      const labels = m.attachments.filter((_, n) => !shows.has(n));
+      const what = [...shows].map((n) => photo(m, n)).join('') + (labels.length ? `<span class="chat-attached">${esc(labels.map(cap).join(', '))}</span>` : '');
       const status = m.status === 'failed' ? '<span class="chat-failed">Not sent</span>' : m.status === 'sending' ? 'Sending…' : '';
+      const quote = m.reply ? `<span class="chat-quote">${m.reply.text ? `${esc(m.reply.mine ? 'You' : m.reply.sender || 'Them')}: ${esc(m.reply.text)}` : 'A message from earlier'}</span>` : '';
+      const reactions = m.reactions?.length
+        ? `<div class="chat-reactions">${m.reactions.map((x) => `<button type="button" data-chat="react" data-id="${esc(m.id)}" data-emoji="${esc(x.emoji)}" aria-pressed="${x.mine}" title="${x.mine ? 'Remove your reaction' : 'React with this'}"${m.can?.react ? '' : ' disabled'}>${esc(x.emoji)}${x.count > 1 ? ` ${x.count}` : ''}</button>`).join('')}</div>`
+        : '';
+      const more = m.can && (m.can.reply || m.can.react || m.text) ? `<button type="button" class="chat-more" data-chat="menu" data-id="${esc(m.id)}" aria-expanded="${st.menu === m.id}" aria-label="Reply, react and more" title="Reply, react and more">${app.icons.more}</button>` : '';
+      const under = [status || (last || m.id === read || m.edited ? esc(time) : ''), m.edited ? 'Edited' : '', m.id === read ? 'Read' : ''].filter(Boolean).join(' · ');
       return `${head ? `<li class="chat-day">${esc(d)} · ${esc(NAMES[m.service])}</li>` : ''}<li class="chat ${m.direction}">
           ${first ? `<div class="chat-sender">${esc(m.sender)}</div>` : ''}
-          <div class="chat-bubble"><span class="sr-only">${m.direction === 'out' ? 'You' : 'Them'}: </span>${app.linked(m.text)}${what}</div>
-          ${last || status ? `<div class="chat-when">${status || esc(time)}</div>` : ''}
+          <div class="chat-line"><div class="chat-bubble"><span class="sr-only">${m.direction === 'out' ? 'You' : 'Them'}: </span>${quote}${app.linked(m.text)}${what}</div>${more}</div>
+          ${reactions}${st.menu === m.id ? menu(m) : ''}
+          ${under ? `<div class="chat-when">${under}</div>` : ''}
         </li>`;
     })
     .join('');
+}
+
+/** Where you write. `via` is what goes beside the Send button. */
+function composer(st, key, label, via) {
+  const f = draftFor(st, key);
+  const off = f.busy ? ' disabled' : '';
+  const about = f.edit
+    ? '<div class="chat-about"><span>Editing your message</span><button type="button" class="link" data-chat="cancel-edit">Cancel</button></div>'
+    : f.reply
+      ? `<div class="chat-about"><span class="chat-quote">${esc(f.reply.direction === 'out' ? 'You' : f.reply.sender || 'Them')}: ${esc(said(f.reply))}</span><button type="button" class="link" data-chat="cancel-reply"${off}>Cancel reply</button></div>`
+      : '';
+  return `<div class="mail-form chat-form" data-chat-key="${esc(key)}">
+        ${about}
+        ${f.photo && !f.edit ? `<div class="chat-about"><img src="${f.photo.url}" alt="Photo to send"><button type="button" class="link" data-chat="remove-photo"${off}>Remove</button></div>` : ''}
+        <textarea ${key === 'one' ? 'id="chat-text" ' : ''}data-chat-input="text" rows="1" aria-label="Message" placeholder="${esc(label)}"${off}>${esc(f.text)}</textarea>
+        <div class="mail-actions">${via}<span class="grow"></span>${f.edit ? '' : `<label class="btn chat-add${f.busy ? ' off' : ''}">Photo<input type="file" accept="image/*" data-chat-file${off}></label>`}<button type="button" class="btn primary" data-chat="send"${off}>${f.busy ? (f.edit ? 'Saving…' : 'Sending…') : f.edit ? 'Save' : key === 'one' ? 'Send' : 'Send to group'}</button></div>
+      </div>`;
 }
 
 /** The groups they’re in with you: when you last wrote there and what it said. Opens to the latest. */
@@ -67,14 +122,13 @@ function groups(st) {
       const open = st.group === g.id;
       const m = g.message;
       const thread = st.threads[g.id];
-      const said = [m.text, ...m.attachments.map((a) => a[0].toUpperCase() + a.slice(1))].filter(Boolean).join(' · ');
       return `<li class="mail-row">
         <button type="button" class="mail-head" data-chat="group" data-id="${esc(g.id)}" aria-expanded="${open}">
           <span class="mail-top"><span class="mail-who">${esc(g.name || 'Group')}</span><span class="mail-when">${esc(app.whenText(m.at))}</span></span>
           <span class="mail-note">${esc(NAMES[g.service])} · ${g.count} people</span>
-          ${open ? '' : `<span class="mail-snippet">${esc(m.direction === 'out' ? 'You' : m.sender || 'Someone')}: ${esc(said)}</span>`}
+          ${open ? '' : `<span class="mail-snippet">${esc(m.direction === 'out' ? 'You' : m.sender || 'Someone')}: ${esc(said(m))}</span>`}
         </button>
-        ${open ? (thread?.messages ? `<ul class="chat-list">${bubbles([...thread.messages].reverse(), true)}</ul>` : `<p class="mail-note${thread?.error ? ' error' : ''}">${esc(thread?.error ?? 'Loading…')}</p>`) : ''}
+        ${open ? (thread?.messages ? `<ul class="chat-list">${bubbles(st, [...thread.messages].reverse(), true)}</ul>${g.target ? composer(st, g.id, `Message ${g.name || 'the group'}`, `<span class="mail-note chat-via">Goes to everyone in the group</span>`) : ''}` : `<p class="mail-note${thread?.error ? ' error' : ''}">${esc(thread?.error ?? 'Loading…')}</p>`) : ''}
       </li>`;
     })
     .join('')}</ul>`;
@@ -90,20 +144,14 @@ function inner(d) {
     ? `<p class="mail-note error">${esc(st.error)} <button type="button" class="link" data-chat="retry">Try again</button></p>`
     : !list.length ? `<p class="mail-note">${loading ? 'Loading…' : st.targets.length || st.next ? 'No recent messages with them.' : 'No way to message them from your Mac. They need a phone number, and Signal or Messages connected in Beeper.'}</p>` : '';
   const target = st.targets.find((t) => t.id === st.target) ?? st.targets[0];
-  const off = st.busy ? ' disabled' : '';
-  const form = !target
-    ? ''
-    : `<div class="mail-form chat-form">
-        <textarea id="chat-text" data-chat-input="text" rows="1" aria-label="Message" placeholder="${target.existing ? 'Message' : 'Start a conversation'}"${off}>${esc(st.text)}</textarea>
-        <div class="mail-actions">${
-          st.targets.length > 1
-            ? `<select data-chat-input="target" aria-label="Send with"${off}>${st.targets.map((t) => `<option value="${esc(t.id)}"${t === target ? ' selected' : ''}>${esc(targetLabel(t, st.targets))}</option>`).join('')}</select>`
-            : `<span class="mail-note chat-via">${esc(NAMES[target.service])}</span>`
-        }<button type="button" class="btn primary" data-chat="send"${off}>${st.busy ? 'Sending…' : 'Send'}</button></div>
-      </div>`;
+  const off = draftFor(st, 'one').busy ? ' disabled' : '';
+  const via = st.targets.length > 1
+    ? `<select data-chat-input="target" aria-label="Send with"${off}>${st.targets.map((t) => `<option value="${esc(t.id)}"${t === target ? ' selected' : ''}>${esc(targetLabel(t, st.targets))}</option>`).join('')}</select>`
+    : target ? `<span class="mail-note chat-via">${esc(NAMES[target.service])}</span>` : '';
+  const form = target ? composer(st, 'one', target.existing ? 'Message' : 'Start a conversation', via) : '';
   return `${head}
     ${more && !loading ? `<div><button type="button" class="link" data-chat="more"${st.more ? ' disabled' : ''}>${st.more ? 'Loading…' : 'Show earlier'}</button></div>` : ''}
-    ${list.length ? `<ul class="chat-list">${bubbles(list.slice(0, st.shown).reverse())}</ul>` : ''}
+    ${list.length ? `<ul class="chat-list">${bubbles(st, list.slice(0, st.shown).reverse())}</ul>` : ''}
     ${note}
     ${form}
     ${groups(st)}`;
@@ -123,25 +171,64 @@ function redraw(id) {
   const html = inner(d);
   if (el.dataset.drawn === html) return; // nothing new: leave selections and menus alone
   const a = document.activeElement;
-  const field = el.contains(a) ? a.dataset.chatInput : null;
-  const place = field === 'text' ? [a.selectionStart, a.selectionEnd] : null;
+  // The same box again: which one, and whose.
+  const again = el.contains(a) && (a.dataset.chatInput ? `[data-chat-key="${CSS.escape(a.closest('[data-chat-key]').dataset.chatKey)}"] [data-chat-input="${a.dataset.chatInput}"]` : a.dataset.chatEmoji ? `[data-chat-emoji="${CSS.escape(a.dataset.chatEmoji)}"]` : a.dataset.chat && a.dataset.id ? `[data-chat="${a.dataset.chat}"][data-id="${CSS.escape(a.dataset.id)}"]` : null);
+  const place = again && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+  const typed = again && a.dataset.chatEmoji ? a.value : null;
   el.innerHTML = html;
   el.dataset.drawn = html;
   size(el);
-  if (field) {
-    const again = el.querySelector(`[data-chat-input="${field}"]`);
-    again?.focus({ preventScroll: true });
-    if (place) again?.setSelectionRange(...place);
+  fetchPhotos(id);
+  if (again) {
+    const b = el.querySelector(again);
+    if (b && typed != null) b.value = typed;
+    b?.focus({ preventScroll: true });
+    if (place && b) b.setSelectionRange(...place);
   }
 }
 
 const size = (el) => el.querySelectorAll('textarea').forEach((t) => app.autosize(t));
+
+let fetchingPhotos = false;
+
+/** Loads the photos on show, a few at a time. */
+async function fetchPhotos(id) {
+  if (fetchingPhotos) return;
+  fetchingPhotos = true;
+  try {
+    for (;;) {
+      const next = [...document.querySelectorAll('#chats [data-chat-photo]')].slice(-3);
+      if (!next.length || app.contact()?.id !== id) break;
+      await Promise.all(next.map(async (el) => {
+        const key = `${el.dataset.chatPhoto} ${el.dataset.n}`;
+        photos.set(key, { loading: true });
+        try {
+          const blob = await app.raw(`/chats/photo?contact=${encodeURIComponent(id)}&message=${encodeURIComponent(el.dataset.chatPhoto)}&n=${el.dataset.n}`);
+          photos.set(key, { url: URL.createObjectURL(blob) });
+        } catch (e) {
+          // Try again later if the Mac was out of reach.
+          if (e.code === 'gone' || e.code === 'no_photo' || e.code === 'demo') photos.set(key, { error: true });
+          else setTimeout(() => photos.get(key)?.url || photos.delete(key), 60_000);
+        }
+      }));
+      while (photos.size > 150) {
+        const [key, p] = photos.entries().next().value;
+        if (p.url) URL.revokeObjectURL(p.url);
+        photos.delete(key);
+      }
+      redraw(id);
+    }
+  } finally {
+    fetchingPhotos = false;
+  }
+}
 
 /** Called after the card is drawn. */
 export function chatsShown(d) {
   const el = document.getElementById('chats');
   if (!el || !d) return;
   size(el);
+  fetchPhotos(d.id);
   const st = stateFor(d);
   if (st.status !== 'loading' && Date.now() - st.at > 5000) load(d.id, st);
 }
@@ -190,6 +277,7 @@ async function loadGroup(id, st) {
 export async function openChat(d, g) {
   const st = stateFor(d);
   const show = (what) => app.contact()?.id === d.id && document.querySelector(`#chats ${what}`)?.scrollIntoView({ block: what === '.chat-form' ? 'end' : 'start' });
+  if (g.unread) app.api('/chats/read', { method: 'POST', body: { contactId: d.id, chat: g.id } }).catch(() => {});
   if (!g.group) {
     st.target = g.target;
     redraw(d.id);
@@ -222,29 +310,133 @@ async function more(id, st) {
   redraw(id);
 }
 
-async function send(d, st) {
-  const text = st.text.trim();
-  const target = st.target ?? st.targets[0]?.id;
-  if (!text) return document.getElementById('chat-text')?.focus();
-  if (st.busy || !target) return;
+/** Makes a photo from the phone or a camera small enough to send quickly. */
+async function shrink(file) {
+  if (file.type === 'image/gif') {
+    if (file.size > PHOTO_MAX) throw new Error('That GIF is too big to send. The most is 8 MB.');
+    return file;
+  }
+  let img;
+  try {
+    img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch {
+    throw new Error('That photo can’t be opened here. Try a JPEG or PNG.');
+  }
+  const scale = Math.min(1, PHOTO_SIDE / Math.max(img.width, img.height));
+  if (scale === 1 && file.size < 1024 * 1024 && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return file;
+  const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('That photo can’t be opened here.'))), 'image/jpeg', 0.85));
+}
+
+async function addPhoto(d, st, key, file) {
+  const f = draftFor(st, key);
+  if (f.busy || f.edit) return;
+  try {
+    const blob = await shrink(file);
+    if (f.photo) URL.revokeObjectURL(f.photo.url);
+    f.photo = { blob, url: URL.createObjectURL(blob), id: crypto.randomUUID(), token: null };
+  } catch (e) {
+    app.toast(e.message);
+  }
+  redraw(d.id);
+  box(key)?.focus({ preventScroll: true });
+}
+
+const box = (key) => document.querySelector(`#chats [data-chat-key="${CSS.escape(key)}"] textarea`);
+
+/** Any message on show, and the box a reply to it goes in. */
+function findMessage(st, id) {
+  const own = st.messages.find((m) => m.id === id);
+  if (own) return { m: own, key: 'one' };
+  const m = st.threads[st.group]?.messages?.find((x) => x.id === id);
+  return m ? { m, key: st.group } : {};
+}
+
+const reload = (d, st, key) => (key === 'one' ? load(d.id, st) : loadGroup(d.id, st));
+
+/** React, edit or unsend. */
+async function change(d, st, m, key, action, extra = {}) {
+  try {
+    await app.api('/chats/change', { method: 'POST', body: { contactId: d.id, message: m.id, action, ...extra } });
+    return true;
+  } catch (e) {
+    app.handleError(e);
+    return false;
+  } finally {
+    await reload(d, st, key);
+  }
+}
+
+async function react(d, st, id, emoji) {
+  const { m, key } = findMessage(st, id);
+  if (!m) return;
+  const before = m.reactions ?? [];
+  const had = before.find((r) => r.emoji === emoji)?.mine;
+  // Show it at once. You get one reaction each, so a new one takes the old one’s place.
+  m.reactions = before.map((r) => (r.mine ? { ...r, mine: false, count: r.count - 1 } : r)).filter((r) => r.count);
+  if (!had) {
+    const same = m.reactions.find((r) => r.emoji === emoji);
+    if (same) Object.assign(same, { mine: true, count: same.count + 1 });
+    else m.reactions.push({ emoji, count: 1, mine: true });
+  }
+  st.menu = null;
+  redraw(d.id);
+  if (!(await change(d, st, m, key, had ? 'unreact' : 'react', { emoji })) && m.reactions) redraw(d.id);
+}
+
+function stopEditing(f) {
+  Object.assign(f, { edit: null, text: f.kept, kept: '' });
+}
+
+async function send(d, st, key) {
+  const f = draftFor(st, key);
+  const text = f.text.trim();
+  if (f.busy) return;
+  if (!text && (!f.photo || f.edit)) return box(key)?.focus();
+  if (f.edit) {
+    f.busy = true;
+    redraw(d.id);
+    const done = text === f.edit.text || (await change(d, st, f.edit, key, 'edit', { text }));
+    f.busy = false;
+    if (done) stopEditing(f);
+    return redraw(d.id);
+  }
+  const target = key === 'one' ? (st.target ?? st.targets[0]?.id) : st.groups.find((g) => g.id === key)?.target;
+  if (!target) return;
+  // A reply belongs to one conversation, so it goes there whichever is picked.
+  const replyTo = f.reply?.id;
   // If the connection drops, trying again reuses the same request, so it can’t send twice.
-  const key = `${target}\n${text}`;
-  if (st.request?.key !== key) st.request = { key, id: crypto.randomUUID() };
-  st.busy = true;
+  const same = [target, text, f.photo?.id, replyTo].join('\n');
+  if (f.request?.same !== same) f.request = { same, id: crypto.randomUUID() };
+  f.busy = true;
   redraw(d.id);
   try {
-    await app.api('/chats/send', { method: 'POST', body: { contactId: d.id, requestId: st.request.id, target, text } });
-    st.text = '';
-    st.request = null;
+    for (let i = 0; ; i++) {
+      if (f.photo && !f.photo.token) f.photo.token = (await app.raw('/chats/photo', f.photo.blob)).photo;
+      try {
+        await app.api('/chats/send', { method: 'POST', body: { contactId: d.id, requestId: f.request.id, target, text, photo: f.photo?.token, replyTo } });
+        break;
+      } catch (e) {
+        // The Mac has forgotten the photo (it restarted, say), and sent nothing: give it again.
+        if (e.code !== 'photo_gone' || i) throw e;
+        f.photo.token = null;
+      }
+    }
+    if (f.photo) URL.revokeObjectURL(f.photo.url);
+    Object.assign(f, { text: '', photo: null, reply: null, request: null });
   } catch (e) {
-    if (e.code) st.request = null; // the server answered, so another try is a new message
+    if (e.code) f.request = null; // the server answered, so another try is a new message
     app.handleError(e); // what you wrote is still there
   }
-  st.busy = false;
+  f.busy = false;
   redraw(d.id);
-  await load(d.id, st);
+  await reload(d, st, key);
   // A brand-new conversation: carry on in it.
-  if (!st.text) document.getElementById('chat-text')?.focus({ preventScroll: true });
+  if (!f.text) box(key)?.focus({ preventScroll: true });
 }
 
 /* Settings ----------------------------------------------------------------------------------- */
@@ -321,6 +513,53 @@ async function macClick(what) {
   }
 }
 
+/** The conversation a message is in, as somewhere to send. */
+const targetOf = (st, m) => st.targets.find((t) => t.existing && m.id.startsWith(`${t.id.slice('chat '.length)} `))?.id;
+
+async function act(d, st, t) {
+  const what = t.dataset.chat;
+  if (what === 'send') return send(d, st, t.closest('[data-chat-key]').dataset.chatKey);
+  if (what === 'react') return react(d, st, t.dataset.id, t.dataset.emoji);
+  if (what === 'menu') {
+    st.menu = st.menu === t.dataset.id ? null : t.dataset.id;
+    return redraw(d.id);
+  }
+  if (t.dataset.id) {
+    const { m, key } = findMessage(st, t.dataset.id);
+    if (!m) return;
+    const f = draftFor(st, key);
+    st.menu = null;
+    if (what === 'copy') {
+      await navigator.clipboard.writeText(m.text);
+      app.toast('Copied.');
+    } else if (what === 'unsend') {
+      redraw(d.id);
+      if (await app.confirm({ title: 'Unsend this message?', body: 'It’s removed for everyone, on phones that support it. They may already have seen it.', action: 'Unsend' })) await change(d, st, m, key, 'unsend');
+    } else if (!f.busy) {
+      if (f.edit) stopEditing(f);
+      if (what === 'edit') Object.assign(f, { edit: m, kept: f.text, text: m.text });
+      if (what === 'reply') {
+        f.reply = m;
+        if (key === 'one') st.target = targetOf(st, m) ?? st.target;
+      }
+      redraw(d.id);
+      return box(key)?.focus();
+    }
+    return redraw(d.id);
+  }
+  const key = t.closest('[data-chat-key]')?.dataset.chatKey;
+  if (!key) return;
+  const f = draftFor(st, key);
+  if (what === 'cancel-reply') f.reply = null;
+  if (what === 'cancel-edit') stopEditing(f);
+  if (what === 'remove-photo') {
+    URL.revokeObjectURL(f.photo.url);
+    f.photo = null;
+  }
+  redraw(d.id);
+  box(key)?.focus();
+}
+
 export function initChats(deps) {
   app = deps;
   document.addEventListener('click', (e) => {
@@ -335,27 +574,54 @@ export function initChats(deps) {
       st.group = st.group === t.dataset.id ? null : t.dataset.id;
       redraw(d.id);
       if (st.group) loadGroup(d.id, st);
-    } else if (t.dataset.chat === 'send') send(d, st);
-    else if (t.dataset.chat === 'retry') load(d.id, st);
+    } else if (t.dataset.chat === 'retry') load(d.id, st);
+    else act(d, st, t);
   });
+  const keyOf = (el) => el.closest('[data-chat-key]').dataset.chatKey;
   document.addEventListener('input', (e) => {
     const t = e.target;
     const d = app.contact();
     if (!t.dataset?.chatInput || !d) return;
-    stateFor(d)[t.dataset.chatInput] = t.value;
+    const st = stateFor(d);
+    if (t.dataset.chatInput === 'target') {
+      st.target = t.value;
+      const f = draftFor(st, 'one');
+      if (f.reply && t.value !== targetOf(st, f.reply)) f.reply = null; // it was in the other conversation
+      redraw(d.id);
+    } else draftFor(st, keyOf(t)).text = t.value;
     if (t.tagName === 'TEXTAREA') app.autosize(t);
+  });
+  document.addEventListener('change', (e) => {
+    const d = app.contact();
+    if (e.target.dataset?.chatFile == null || !d) return;
+    const file = e.target.files[0];
+    if (file) addPhoto(d, stateFor(d), keyOf(e.target), file);
+  });
+  document.addEventListener('paste', (e) => {
+    const d = app.contact();
+    const file = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/'));
+    if (e.target.dataset?.chatInput !== 'text' || !file || !d) return;
+    e.preventDefault();
+    addPhoto(d, stateFor(d), keyOf(e.target), file);
   });
   document.addEventListener('keydown', (e) => {
     const d = app.contact();
-    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.target.dataset?.chatInput !== 'text' || !d) return;
+    if (!d || e.isComposing) return;
+    const st = stateFor(d);
+    if (e.key === 'Enter' && e.target.dataset?.chatEmoji) {
+      e.preventDefault();
+      if (e.target.value.trim()) react(d, st, e.target.dataset.chatEmoji, e.target.value.trim());
+      return;
+    }
+    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.target.dataset?.chatInput !== 'text') return;
     e.preventDefault();
-    send(d, stateFor(d));
+    send(d, st, keyOf(e.target));
   });
   // New messages turn up while the card is open and you’re looking at it.
   setInterval(() => {
     const d = app.contact();
     if (!d || document.hidden || !document.getElementById('chats')) return;
     const st = stateFor(d);
-    if (!st.busy && !st.more && Date.now() - st.at > (st.status === 'error' ? POLL_OFF : POLL)) load(d.id, st);
+    if (!Object.values(st.drafts).some((f) => f.busy) && !st.more && Date.now() - st.at > (st.status === 'error' ? POLL_OFF : POLL)) load(d.id, st);
   }, 3000);
 }
