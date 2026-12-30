@@ -2,7 +2,7 @@
 
 A second copy of Ligatures, with its own database and its own Google project, so nothing friends do touches yours. It’s invitation only. Gmail is on, through Google’s sign-in; Log Updates is off.
 
-Do these once. Don’t invite anyone until the sign-in fix from the security review is live.
+Do these once.
 
 1. **Cloudflare.** Under Workers & Pages, create a Pages project by direct upload, named `ligatures-friends`, with `main` as its production branch. Then create a D1 database, also named `ligatures-friends`.
 2. **Google.** In [Google Cloud](https://console.cloud.google.com), make a new project. Don’t reuse the existing one: its limit of 100 people is for life.
