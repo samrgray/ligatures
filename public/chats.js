@@ -146,9 +146,14 @@ export function chatsShown(d) {
   if (st.status !== 'loading' && Date.now() - st.at > 5000) load(d.id, st);
 }
 
-async function load(id, st) {
-  if (st.loading) return;
-  st.loading = true;
+const withExtra = (list, g) => (g && !list.some((x) => x.id === g.id) ? [...list, g] : list);
+
+function load(id, st) {
+  st.loading ??= fetchChats(id, st).finally(() => (st.loading = null));
+  return st.loading;
+}
+
+async function fetchChats(id, st) {
   if (!st.at) st.status = 'loading';
   try {
     const r = await app.api(`/chats/history?contact=${encodeURIComponent(id)}`);
@@ -159,7 +164,7 @@ async function load(id, st) {
       const fresh = new Set(r.messages.map((m) => m.id));
       st.messages = [...r.messages, ...st.messages.filter((m) => m.at < oldest && !fresh.has(m.id))].sort((a, b) => b.at - a.at);
     } else Object.assign(st, { messages: r.messages, next: r.next, from: r.from ?? 0, older: false });
-    Object.assign(st, { status: 'ready', groups: r.groups ?? [], targets: r.targets, services: r.services, error: '' });
+    Object.assign(st, { status: 'ready', groups: withExtra(r.groups ?? [], st.extra), targets: r.targets, services: r.services, error: '' });
     // Keep sending the way the last message came, unless you’ve picked another.
     if (!st.targets.some((t) => t.id === st.target)) st.target = st.targets[0]?.id ?? null;
   } catch (e) {
@@ -167,7 +172,6 @@ async function load(id, st) {
     if (e.code === 'signed_out') app.handleError(e);
   }
   st.at = Date.now();
-  st.loading = false;
   redraw(id);
   if (st.group && st.status === 'ready') loadGroup(id, st);
 }
@@ -180,6 +184,25 @@ async function loadGroup(id, st) {
     if (!st.threads[group]?.messages) st.threads[group] = { error: e.message };
   }
   redraw(id);
+}
+
+/** Shows a conversation on the card, from the Messages page: a group opened, or their own ready to answer. */
+export async function openChat(d, g) {
+  const st = stateFor(d);
+  const show = (what) => app.contact()?.id === d.id && document.querySelector(`#chats ${what}`)?.scrollIntoView({ block: what === '.chat-form' ? 'end' : 'start' });
+  if (!g.group) {
+    st.target = g.target;
+    redraw(d.id);
+    show('.chat-form');
+    await st.loading;
+    return show('.chat-form');
+  }
+  st.extra = g; // cards only list the latest few
+  if (!st.groups.some((x) => x.id === g.id)) st.groups = [...st.groups, g];
+  st.group = g.id;
+  redraw(d.id);
+  await Promise.all([st.loading, loadGroup(d.id, st)]);
+  show('[aria-expanded="true"]');
 }
 
 async function more(id, st) {
@@ -290,6 +313,7 @@ async function macClick(what) {
       if (!(await app.confirm({ title: 'Disconnect this Mac?', body: 'Signal, iMessage and texts will no longer show in Ligatures. Your messages stay on the Mac.', action: 'Disconnect' }))) return;
       await app.api('/mac', { method: 'DELETE' });
       people.clear();
+      app.cleared();
       return macShown();
     }
   } catch (e) {

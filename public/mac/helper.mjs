@@ -2,11 +2,17 @@
 // few requests, such as “recent messages with these numbers” and “send this”, using Beeper on
 // this Mac.
 // It stores no messages and logs no names, numbers or text. Installed by install.sh.
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const VERSION = 1;
 const PING = 25_000;
+const PIECE = 512 * 1024; // photos travel in pieces this big, each after its request’s ID
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -20,7 +26,8 @@ export class HelperError extends Error {
 
 /* Beeper --------------------------------------------------------------------------------------
  * Everything that knows about Beeper is in this class. To use something else, replace it with
- * one that has the same history(), group() and send(). */
+ * one that has the same inbox(), history(), group(), photo(), upload()
+ * and send(). */
 
 const phoneKey = (s) => {
   const m = /\+\d{7,15}(?!\d)/.exec(String(s ?? '').replace(/[\s().-]/g, ''));
@@ -31,6 +38,7 @@ const emailKey = (s) => /^(?:imessage[:_]|mailto:)?([\w.+'-]+@[\w-]+(?:\.[\w-]+)
 const NAMES = { signal: 'Signal', imessage: 'Messages' };
 const PAGE_CHATS = 60; // at most this many pages of conversations
 const SHOW_GROUPS = 10; // on each contact, the most recent
+const INBOX = 40; // conversations at a time
 const FRESH = 10_000;
 const REBUILD = 6 * 3600_000;
 
@@ -42,11 +50,14 @@ export class Beeper {
     this.built = 0;
     this.checked = 0;
     this.found = new Map(); // `${account} ${phone}` → { user, until }
+    this.names = new Map(); // Signal account → { phones: Map(person ID → number), until }
     this.latest = new Map(); // group ID → { last, item }: its row, until something new is said
+    this.quotes = new Map(); // message ID → what a reply to it shows
+    this.uploads = new Map(); // photo ID → { id, until }: photos waiting to be sent
     this.sends = new Map(); // requestId → promise
   }
 
-  async call(path, { method = 'GET', query, body, timeout = 15_000 } = {}) {
+  async call(path, { method = 'GET', query, body, timeout = 15_000, raw = false } = {}) {
     const url = new URL(path, this.url);
     for (const [k, v] of Object.entries(query ?? {})) if (v != null) url.searchParams.set(k, v);
     let res;
@@ -67,7 +78,7 @@ export class Beeper {
       e.status = res.status;
       throw e;
     }
-    return res.json();
+    return raw ? res : res.json();
   }
 
   async accounts() {
@@ -92,6 +103,7 @@ export class Beeper {
     this.chats.set(chat.id, {
       id: chat.id, service: account.service, accountId: account.id, group: chat.type === 'group', name: chat.title ?? '', count: chat.participants?.total ?? people.length, people: new Set(people.map((p) => p.id)), keys,
       last: Date.parse(chat.lastActivity ?? '') || 0, readOnly: !!chat.isReadOnly,
+      unread: chat.unreadCount ?? 0, preview: chat.preview ?? null,
     });
   }
 
@@ -177,6 +189,72 @@ export class Beeper {
     return { accounts, chats, groups, targets };
   }
 
+  /** Everyone Signal knows with a number, by ID, for telling whose conversation is whose. */
+  async numbers(account) {
+    const hit = this.names.get(account.id);
+    if (hit?.until > Date.now()) return hit.phones;
+    const phones = new Map();
+    let whole = true;
+    try {
+      let cursor;
+      for (let i = 0; i < 50; i++) {
+        const r = await this.call(`/v1/accounts/${encodeURIComponent(account.id)}/contacts/list`, { query: { limit: 200, cursor, direction: cursor && 'before' } });
+        for (const u of r.items ?? []) {
+          const phone = [u.phoneNumber, u.username, u.id].map(phoneKey).find(Boolean);
+          if (phone && !u.isSelf) phones.set(u.id, phone);
+        }
+        if (!r.hasMore || !r.oldestCursor || r.oldestCursor === cursor) break;
+        cursor = r.oldestCursor;
+      }
+    } catch (e) {
+      if (e.code !== 'beeper_error') throw e;
+      whole = false; // carry on with the numbers the conversations themselves give
+    }
+    this.names.set(account.id, { phones, until: Date.now() + (whole ? 3600_000 : 60_000) });
+    return phones;
+  }
+
+  // { people: [[contact ID, [numbers and addresses]]], before } → { chats, next, services }
+  // Conversations with anyone in Ligatures, the latest first. Others’ never leave this Mac.
+  async inbox({ people, before }) {
+    const accounts = await this.accounts();
+    await this.refresh(accounts);
+    const who = new Map(); // number or address → contact IDs
+    for (const [id, keys] of people) for (const k of keys) who.set(k, [...(who.get(k) ?? []), id]);
+    const signal = new Map(await Promise.all(accounts.filter((a) => a.service === 'signal' && a.ok).map(async (a) => [a.id, await this.numbers(a)])));
+    const contacts = (c) => {
+      const keys = [...c.keys, ...[...c.people].map((id) => signal.get(c.accountId)?.get(id)).filter(Boolean)];
+      return [...new Set(keys.flatMap((k) => who.get(k) ?? []))];
+    };
+    const order = (a, b) => b.last - a.last || (a.id < b.id ? 1 : -1);
+    const from = before && { last: Number(before.slice(0, before.indexOf(' '))), id: before.slice(before.indexOf(' ') + 1) };
+    const all = [...this.chats.values()].sort(order).filter((c) => !from || order(from, c) < 0).map((c) => ({ ...c, contacts: contacts(c) })).filter((c) => c.contacts.length);
+    const page = all.slice(0, INBOX);
+    const rows = await Promise.all(page.map(async (c) => {
+      // The list’s own preview may be a reaction or a deleted message; look further back if so.
+      let [m] = this.real(c.preview ? [c.preview] : []);
+      if (!m) {
+        const hit = this.latest.get(`inbox ${c.id}`);
+        if (hit?.last === c.last) m = hit.row;
+        else {
+          const r = await this.call(`/v1/chats/${encodeURIComponent(c.id)}/messages`).catch(() => null);
+          m = this.real(r?.items).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+          if (r) this.latest.set(`inbox ${c.id}`, { last: c.last, row: m });
+        }
+      }
+      if (!m) return null;
+      const message = this.message(m, c);
+      return { id: c.id, service: c.service, group: c.group, name: c.group ? c.name : '', count: c.count, contacts: c.contacts, unread: c.unread, target: c.readOnly ? null : `chat ${c.id}`, message: { ...message, text: message.text.slice(0, 300) } };
+    }));
+    const last = page.at(-1);
+    return {
+      chats: rows.filter(Boolean).sort((a, b) => b.message.at - a.message.at),
+      next: all.length > page.length ? `${last.last} ${last.id}` : null,
+      from: all.length > page.length ? last.last : 0,
+      services: ['signal', 'imessage'].map((service) => ({ service, connected: accounts.some((a) => a.service === service && a.ok) })),
+    };
+  }
+
   /** What’s worth showing: not reactions, deleted messages or the service’s own notes. */
   real(items) {
     return (items ?? []).filter((m) => !m.isDeleted && !m.isHidden && !['REACTION', 'NOTICE'].includes(m.type) && (m.text || m.attachments?.length || m.type === 'LOCATION'));
@@ -189,7 +267,7 @@ export class Beeper {
     const r = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages`);
     const list = this.real(r.items).map((m) => this.message(m, chat)).sort((a, b) => b.at - a.at);
     const m = list.find((x) => x.direction === 'out') ?? list[0];
-    const row = m ? { id: chat.id, service: chat.service, name: chat.name, count: chat.count, message: m } : null;
+    const row = m ? { id: chat.id, service: chat.service, name: chat.name, count: chat.count, target: chat.readOnly ? null : `chat ${chat.id}`, message: m } : null;
     // One still on its way will change without anything new being said.
     if (m?.status !== 'sending') this.latest.set(chat.id, { last: chat.last, row });
     return row;
@@ -201,17 +279,72 @@ export class Beeper {
     const chat = groups.find((g) => g.id === id);
     if (!chat) throw new HelperError('gone', 'They’re not in that group any more.');
     const r = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages`);
-    return { messages: this.real(r.items).map((m) => this.message(m, chat)).sort((a, b) => b.at - a.at) };
+    return { messages: await this.messages(r.items, chat) };
+  }
+
+  /** A page of messages, newest first, with what each reply is answering. */
+  async messages(items, chat) {
+    const quote = (m) => ({ sender: m.isSender ? '' : (m.senderName ?? ''), mine: !!m.isSender, text: (m.text ?? '').slice(0, 200) || (m.attachments?.length ? this.kinds(m)[0] : '') });
+    const key = (id) => `${chat.id} ${id}`;
+    for (const m of items ?? []) if (m.id) this.quotes.set(key(m.id), m.isDeleted ? null : quote(m));
+    const real = this.real(items);
+    // A few may answer something further back.
+    const missing = [...new Set(real.map((m) => m.linkedMessageID).filter((id) => id && !this.quotes.has(key(id))))].slice(0, 5);
+    await Promise.all(missing.map(async (id) => {
+      const m = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages/${encodeURIComponent(id)}`).catch(() => null);
+      this.quotes.set(key(id), m?.id && !m.isDeleted ? quote(m) : null);
+    }));
+    const out = real.map((m) => ({ ...this.message(m, chat), ...(m.linkedMessageID ? { reply: this.quotes.get(key(m.linkedMessageID)) ?? { sender: '', mine: false, text: '' } } : {}) }));
+    // Only a little is kept, and only in memory.
+    while (this.quotes.size > 2000) this.quotes.delete(this.quotes.keys().next().value);
+    return out.sort((a, b) => b.at - a.at);
+  }
+
+  kinds(m) {
+    const kinds = (m.attachments ?? []).map((a) => (a.isVoiceNote ? 'voice message' : a.isSticker ? 'sticker' : a.isGif ? 'GIF' : { img: 'photo', video: 'video', audio: 'audio' }[a.type] ?? 'file'));
+    if (!kinds.length && m.type === 'LOCATION') kinds.push('location');
+    return kinds;
+  }
+
+  /** Splits a message’s ID back into its conversation (which must be this person’s) and its own. */
+  find(id, chats) {
+    const chat = chats.find((c) => String(id).startsWith(`${c.id} `));
+    if (!chat) throw new HelperError('gone', 'That message isn’t available any more.');
+    return { chat, messageId: id.slice(chat.id.length + 1) };
+  }
+
+  // { phones, emails, message, n } → { file: { type, bytes } }: a photo, made small enough to show
+  async photo({ phones, emails, message, n }) {
+    const { chats, groups } = await this.match({ phones, emails });
+    const { chat, messageId } = this.find(message, [...chats, ...groups]);
+    const m = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages/${encodeURIComponent(messageId)}`);
+    const a = m.attachments?.[n];
+    const url = a?.type === 'img' && [a.id, a.srcURL].find((u) => /^(mxc|localmxc|file):/.test(u ?? ''));
+    if (!url) throw new HelperError('no_photo', 'That photo isn’t on your Mac.');
+    const res = await this.call('/v1/assets/serve', { query: { url }, raw: true, timeout: 30_000 });
+    return { file: await showable(Buffer.from(await res.arrayBuffer())) };
+  }
+
+  // { type } and the photo itself → { photo }: held for 15 minutes, until it’s sent
+  async upload({ type }, bytes) {
+    const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' }[type];
+    if (!ext) throw new HelperError('bad_type', 'That kind of file can’t be sent.');
+    const r = await this.call('/v1/assets/upload/base64', { method: 'POST', body: { content: bytes.toString('base64'), fileName: `photo.${ext}`, mimeType: type }, timeout: 30_000 });
+    if (!r.uploadID) throw new HelperError('upload', 'Beeper couldn’t take that photo. Nothing was sent.');
+    for (const [k, u] of this.uploads) if (u.until < Date.now()) this.uploads.delete(k);
+    const photo = randomUUID();
+    this.uploads.set(photo, { id: r.uploadID, until: Date.now() + 15 * 60_000 });
+    return { photo };
   }
 
   message(m, chat) {
-    const kinds = (m.attachments ?? []).map((a) => (a.isVoiceNote ? 'voice message' : a.isSticker ? 'sticker' : a.isGif ? 'GIF' : { img: 'photo', video: 'video', audio: 'audio' }[a.type] ?? 'file'));
-    if (!kinds.length && m.type === 'LOCATION') kinds.push('location');
     const s = m.sendStatus?.status;
     return {
       id: `${chat.id} ${m.id}`, service: chat.service, direction: m.isSender ? 'out' : 'in',
       ...(chat.group ? { sender: m.isSender ? '' : (m.senderName ?? '') } : { address: chat.address }),
-      text: m.text ?? '', attachments: kinds, at: Date.parse(m.timestamp) || 0,
+      text: m.text ?? '', attachments: this.kinds(m),
+      // Which of those can be shown.
+      photos: (m.attachments ?? []).flatMap((a, i) => (a.type === 'img' ? [i] : [])), at: Date.parse(m.timestamp) || 0,
       status: !m.isSender ? null : s?.startsWith('FAIL') ? 'failed' : s === 'PENDING' ? 'sending' : 'sent',
     };
   }
@@ -237,14 +370,14 @@ export class Beeper {
     );
     const next = {};
     let from = 0;
-    const messages = pages.flatMap((r, i) => {
+    const messages = (await Promise.all(pages.map((r, i) => {
       const items = r.items ?? [];
       if (r.hasMore && r.oldestCursor && items.length) {
         next[reading[i].id] = r.oldestCursor;
         from = Math.max(from, Math.min(...items.map((m) => Date.parse(m.timestamp))));
       }
-      return this.real(items).map((m) => this.message(m, reading[i]));
-    });
+      return this.messages(items, reading[i]);
+    }))).flat();
     return {
       messages: messages.sort((a, b) => b.at - a.at),
       groups: rows.filter(Boolean).sort((a, b) => b.message.at - a.message.at),
@@ -255,7 +388,7 @@ export class Beeper {
     };
   }
 
-  // { phones, emails, requestId, target, text } → { status: 'sent' | 'sending' }
+  // { phones, emails, requestId, target, text, photo, replyTo } → { status: 'sent' | 'sending' }
   send(args) {
     // The same request twice (a retry after a lost connection, say) sends once.
     let p = this.sends.get(args.requestId);
@@ -268,10 +401,15 @@ export class Beeper {
     return p;
   }
 
-  async sendOnce({ phones, emails, target: id, text }) {
-    const { targets, accounts } = await this.match({ phones, emails });
-    const target = targets.find((t) => t.id === id);
+  async sendOnce({ phones, emails, target: id, text, photo, replyTo }) {
+    const { targets, groups, accounts } = await this.match({ phones, emails });
+    const group = groups.find((g) => id === `chat ${g.id}` && !g.readOnly);
+    const target = targets.find((t) => t.id === id) ?? (group && { service: group.service, chat: group });
     if (!target) throw new HelperError('gone', 'That conversation isn’t available any more. Open the contact again. Nothing was sent.');
+    // Check everything before anything goes out.
+    const upload = photo && this.uploads.get(photo);
+    if (photo && !(upload?.until > Date.now())) throw new HelperError('photo_gone', 'The photo needs adding again. Nothing was sent.');
+    const answering = replyTo && this.find(replyTo, target.chat ? [target.chat] : []).messageId;
     let chatId = target.chat?.id;
     if (!chatId) {
       const chat = await this.call('/v1/chats/start', {
@@ -286,12 +424,13 @@ export class Beeper {
     }
     let sent;
     try {
-      sent = await this.call(`/v1/chats/${encodeURIComponent(chatId)}/messages`, { method: 'POST', body: { text }, timeout: 30_000 });
+      sent = await this.call(`/v1/chats/${encodeURIComponent(chatId)}/messages`, { method: 'POST', body: { ...(text ? { text } : {}), ...(upload ? { attachment: { uploadID: upload.id } } : {}), ...(answering ? { replyToMessageID: answering } : {}) }, timeout: 30_000 });
     } catch (e) {
       if (e.code === 'slow' || e.code === 'beeper_closed' || e.status >= 500) throw new HelperError('unsure', 'Beeper didn’t confirm this was sent. Check the conversation before sending it again.');
       throw e;
     }
     this.checked = 0;
+    if (photo) this.uploads.delete(photo);
     // Give it a few seconds to go out, so a failure shows up here and not later.
     for (let i = 0; i < 8; i++) {
       await wait(1000);
@@ -304,11 +443,37 @@ export class Beeper {
   }
 }
 
+const command = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { timeout: 20_000 }, (e) => (e ? no(e) : ok())));
+
+const imageType = (b) =>
+  b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg'
+  : b.subarray(0, 4).toString('latin1') === '\x89PNG' ? 'image/png'
+  : b.subarray(0, 3).toString('latin1') === 'GIF' ? 'image/gif'
+  : b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp'
+  : null;
+
+/** A photo any browser can show, at most 1600 pixels across. iPhone photos are often HEIC. */
+async function showable(bytes) {
+  const type = imageType(bytes);
+  if (type && bytes.length < (type === 'image/gif' ? 8 : 0.5) * 1024 * 1024) return { type, bytes };
+  const dir = await mkdtemp(join(tmpdir(), 'ligatures-'));
+  try {
+    await writeFile(join(dir, 'in'), bytes);
+    await command('/usr/bin/sips', ['-Z', '1600', '-s', 'format', 'jpeg', '-s', 'formatOptions', '80', join(dir, 'in'), '--out', join(dir, 'out.jpg')]);
+    return { type: 'image/jpeg', bytes: await readFile(join(dir, 'out.jpg')) };
+  } catch {
+    if (type && bytes.length < 8 * 1024 * 1024) return { type, bytes };
+    throw new HelperError('no_photo', 'That photo can’t be shown here.');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 /* The connection to Ligatures ------------------------------------------------------------- */
 
 export async function run({ site, token, beeper }) {
   const app = new Beeper(beeper);
-  const ops = { history: (a) => app.history(a), group: (a) => app.group(a), send: (a) => app.send(a) };
+  const ops = { inbox: (a) => app.inbox(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a) };
   let pause = 1000;
   for (;;) {
     const began = Date.now();
@@ -330,6 +495,8 @@ function connect(site, token, ops) {
     const url = `${site.replace(/^http/, 'ws')}/api/mac/connect`;
     const headers = { authorization: `Bearer ${token}` };
     const ws = new WebSocket(url, { headers });
+    ws.binaryType = 'arraybuffer';
+    const arriving = new Map(); // request ID → { m, pieces, left }: photos on their way in
     let ping;
     let heard = Date.now();
     let opened = false;
@@ -366,21 +533,42 @@ function connect(site, token, ops) {
       heard = Date.now();
       if (data === 'pong') return;
       let m;
-      try {
-        m = JSON.parse(data);
-      } catch {
-        return;
+      let bytes;
+      if (typeof data === 'string') {
+        try {
+          m = JSON.parse(data);
+        } catch {
+          return;
+        }
+        if (m.size) return void arriving.set(m.id, { m, pieces: [], left: m.size });
+      } else {
+        const b = Buffer.from(data);
+        const a = arriving.get(b.toString('latin1', 0, 36));
+        if (!a) return;
+        a.pieces.push(b.subarray(36));
+        a.left -= b.length - 36;
+        if (a.left > 0) return;
+        arriving.delete(a.m.id);
+        m = a.m;
+        bytes = Buffer.concat(a.pieces);
       }
       let reply;
+      let file;
       try {
         if (!Object.hasOwn(ops, m.op)) throw new HelperError('update', 'The helper on your Mac is out of date. Connect it again.');
-        reply = { id: m.id, ok: true, result: await ops[m.op](m.args) };
+        reply = { id: m.id, ok: true, result: await ops[m.op](m.args, bytes) };
+        if (reply.result?.file) {
+          file = reply.result.file.bytes;
+          reply = { id: m.id, ok: true, file: { type: reply.result.file.type, size: file.length } };
+        }
       } catch (e) {
         const known = e instanceof HelperError;
         log(`${m.op} failed: ${known ? e.code : e.name}`);
         reply = { id: m.id, ok: false, code: known ? e.code : 'mac_error', error: known ? e.message : 'Something went wrong on your Mac.' };
       }
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(reply));
+      if (ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify(reply));
+      for (let i = 0; file && i < file.length; i += PIECE) ws.send(Buffer.concat([Buffer.from(m.id, 'latin1'), file.subarray(i, i + PIECE)]));
     };
     ws.onclose = (e) => (clearTimeout(opening), end(e.reason || `closed ${e.code}`));
     ws.onerror = () => (clearTimeout(opening), end('connection failed'));

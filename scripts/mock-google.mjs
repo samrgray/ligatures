@@ -301,7 +301,7 @@ http
       // Like Gmail, matches part of an address too.
       const terms = [...(url.searchParams.get('q') ?? '').matchAll(/\b(from|to|cc|bcc):(\S+?)(?=[\s}])/g)].map((x) => [x[1], x[2].toLowerCase()]);
       const hits = mail
-        .filter((m) => terms.some(([f, a]) => m.payload.headers.some((x) => x.name.toLowerCase() === f && x.value.toLowerCase().includes(a))))
+        .filter((m) => !terms.length || terms.some(([f, a]) => m.payload.headers.some((x) => x.name.toLowerCase() === f && x.value.toLowerCase().includes(a))))
         .sort((a, b) => b.internalDate - a.internalDate);
       const from = Number(url.searchParams.get('pageToken') ?? 0);
       const max = Number(url.searchParams.get('maxResults') ?? 100);

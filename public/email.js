@@ -193,6 +193,15 @@ async function open(id, st, m) {
   redraw(id);
 }
 
+/** Opens one email on the card, from the Messages page. */
+export function openMail(d, m) {
+  const st = stateFor(d);
+  if (!st.messages.some((x) => x.id === m.id)) st.messages = [...st.messages, m].sort((a, b) => b.at - a.at);
+  st.shown = Math.max(st.shown, st.messages.findIndex((x) => x.id === m.id) + 1);
+  if (st.open !== m.id) open(d.id, st, m);
+  else redraw(d.id);
+}
+
 async function send(id, st, path, body, sent) {
   if (st.busy) return;
   st.busy = true;

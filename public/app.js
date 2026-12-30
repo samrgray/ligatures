@@ -5,10 +5,11 @@ import {
 } from './messaging.js';
 import { ROLES, otherId, relationshipBody, roleLabel, roleOf, togetherGroups, togetherName } from './relations.js';
 import { demoApi, demoOn, setDemo } from './demo.js';
-import { initMail, linked, mailSection, mailShown } from './email.js';
+import { initMail, linked, mailSection, mailShown, openMail } from './email.js';
 import { devicesSettings, initDevices, loadDevices } from './devices.js';
 import { deletedNotice, openDeleteAccount } from './account.js';
-import { chatsSection, chatsShown, initChats, macSettings, macShown } from './chats.js';
+import { chatsSection, chatsShown, initChats, macSettings, macShown, openChat } from './chats.js';
+import { clearInbox, drawInbox, initInbox } from './inbox.js';
 import { initMentions, mentionHtml, mentionLinks } from './mentions.js';
 import { MAX_SECONDS, playSay, startRecording, stopPlaying } from './pronounce.js';
 
@@ -334,6 +335,7 @@ function renderShell() {
           <div class="grid-wrap" id="grid-wrap"${S.layout === 'map' ? ' hidden' : ''}><table class="grid" id="grid"></table></div>
           <div class="map-wrap" id="map-wrap"${S.layout === 'map' ? '' : ' hidden'}></div>
           <div class="rem-view" id="rem-view" hidden></div>
+          <div class="rem-view" id="inbox-view" hidden></div>
         </div>
         <aside class="drawer" id="detail" aria-label="Contact details"></aside>
       </main>
@@ -671,6 +673,9 @@ function visibleEntries() {
 
 const inArchive = () => S.filter.type === 'archive';
 const inReminders = () => S.filter.type === 'reminders';
+const inInbox = () => S.filter.type === 'messages';
+/** There’s a way to have messages here: Gmail, or a relay for a Mac. */
+const hasInbox = () => has('gmail') || (S.session?.messages ?? 'off') !== 'off';
 
 function matchingContacts() {
   const q = S.query.trim().toLowerCase();
@@ -726,7 +731,8 @@ function renderSidebar() {
     </nav>`
     }
 
-    <nav class="nav" aria-label="Reminders">
+    <nav class="nav" aria-label="Messages and reminders">
+      ${hasInbox() ? `<button class="nav-item" data-filter="messages" aria-current="${f.type === 'messages'}"><span>Messages</span></button>` : ''}
       <button class="nav-item" data-filter="reminders" aria-current="${f.type === 'reminders'}"><span>Reminders</span>${remCount()}</button>
     </nav>
 
@@ -1358,9 +1364,16 @@ document.addEventListener('pointerdown', (e) => {
 function renderGrid() {
   const app = $('.app');
   app?.classList.toggle('rem-mode', inReminders());
+  app?.classList.toggle('inbox-mode', inInbox());
+  const iv = $('#inbox-view');
+  if (iv) iv.hidden = !inInbox();
   const rv = $('#rem-view');
   if (rv) rv.hidden = !inReminders();
   if (inReminders()) return renderRemView();
+  if (inInbox()) {
+    $('#view-title').textContent = 'Messages';
+    return drawInbox();
+  }
   syncViewPrefs();
   const table = $('#grid');
   if (!table) return;
@@ -1559,6 +1572,7 @@ function urlFor(filter = S.filter, contactId = S.drawer && S.mode !== 'new' ? S.
   let path = '';
   if (filter.type === 'archive') path = '/archive';
   else if (filter.type === 'reminders') path = '/reminders';
+  else if (filter.type === 'messages') path = '/messages';
   else if (filter.type === 'account') path = `/account/${urlPart(filter.id)}`;
   else if (filter.type === 'group') {
     const list = filter.id.startsWith(LIST_PREFIX) ? filter.id.slice(LIST_PREFIX.length) : filter.id;
@@ -1586,6 +1600,9 @@ function readUrl() {
   } else if (parts[0] === 'reminders') {
     filter = { type: 'reminders' };
     i = 1;
+  } else if (parts[0] === 'messages' && hasInbox()) {
+    filter = { type: 'messages' };
+    i = 1;
   } else if (parts[0] === 'account' && parts[1]) {
     filter = { type: 'account', id: parts[1] };
     i = 2;
@@ -1607,7 +1624,7 @@ function syncUrl(push) {
   const url = urlFor();
   const c = S.drawer && S.mode !== 'new' ? (S.detail?.id === S.selectedId ? S.detail.card : contactById(S.selectedId)) : null;
   const name = c?.displayName || (c ? [c.givenName, c.familyName].filter(Boolean).join(' ') : '');
-  document.title = [name, S.filter.type === 'archive' ? 'Archived' : inReminders() ? 'Reminders' : viewTitle(), 'Ligatures'].filter(Boolean).join(' – ');
+  document.title = [name, S.filter.type === 'archive' ? 'Archived' : inReminders() ? 'Reminders' : inInbox() ? 'Messages' : viewTitle(), 'Ligatures'].filter(Boolean).join(' – ');
   if (url === location.pathname) return;
   if (push) history.pushState(null, '', url);
   else history.replaceState(null, '', url);
@@ -3304,6 +3321,7 @@ initDevices({ api, toast, handleError, confirm: confirmDialog, shortDate });
 
 initChats({
   api,
+  cleared: clearInbox,
   toast,
   handleError,
   linked,
@@ -3313,6 +3331,24 @@ initChats({
   whenText: (at) => whenText(at),
   whenParts: (at) => [whenText(at).replace(` at ${timeText(at)}`, ''), timeText(at)],
   autosize: (ta) => autosize(ta),
+});
+
+initInbox({
+  api,
+  handleError,
+  session: () => S.session,
+  contact: (id) => contactById(id),
+  face: (c) => (c.photoUrl ? `<img src="${h(thumb(c.photoUrl))}" alt="" referrerpolicy="no-referrer">` : h(initials(c))),
+  whenText: (at) => whenText(at),
+  query: () => S.query,
+  el: () => $('#inbox-view'),
+  showing: () => Boolean(S.session?.user) && inInbox(),
+  async open(id, row) {
+    if (!(await select(id)) || S.detail?.id !== id) return;
+    if (row.service === 'email') openMail(S.detail, row);
+    else return openChat(S.detail, row);
+    document.getElementById('mail')?.scrollIntoView({ block: 'start' });
+  },
 });
 
 initMail({
@@ -5879,7 +5915,7 @@ document.addEventListener('click', async (e) => {
 
   if (t.dataset.filter) {
     const type = t.dataset.filter;
-    S.filter = type === 'all' || type === 'archive' || type === 'reminders' ? { type } : type === 'account' ? { type, id: t.dataset.id } : { type, id: t.dataset.id, accountId: t.dataset.account };
+    S.filter = type === 'all' || type === 'archive' || type === 'reminders' || type === 'messages' ? { type } : type === 'account' ? { type, id: t.dataset.id } : { type, id: t.dataset.id, accountId: t.dataset.account };
     showFilter();
     syncUrl(true);
     return;

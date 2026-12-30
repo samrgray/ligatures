@@ -543,6 +543,7 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       return { places: [{ name: text, address: `${text}, Portland, OR`, lat: 45.523, lng: -122.676 }] };
     }
     case 'GET messages': {
+      if (id === 'inbox') return copy({ connected: true, next: null, from: 0, errors: [], messages: live().filter((c) => c.card.emails.length).slice(0, 12).map((c, i) => ({ ...demoMail(c)[0], at: demoMail(c)[0].at - i * 9 * 3600_000, threadId: `${c.id}-t`, contacts: [c.id] })) });
       const c = find(q.get('contact'));
       const mail = demoMail(c);
       if (id === 'history') return copy({ connected: true, messages: mail.map(({ text, quoted, attachments, replyTo, url, ...m }) => m), next: null, errors: [] });
@@ -551,6 +552,15 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       return copy(m);
     }
     case 'GET chats': {
+      if (id === 'inbox') {
+        const people = live().filter((c) => c.card.phones.length).slice(0, 10);
+        const rows = people.map((c, i) => {
+          const m = demoChats(c)[0];
+          return { id: `chat-${c.id}`, service: m.service, group: false, name: '', count: 2, contacts: [c.id], unread: i === 1 ? 1 : 0, message: { ...m, at: m.at - i * 7 * 3600_000 } };
+        });
+        if (people.length > 2) rows.push({ id: 'dinner', service: 'signal', group: true, name: 'Dinner Crew', count: 6, contacts: people.slice(0, 3).map((c) => c.id), unread: 0, message: demoGroup(people[0])[0] });
+        return copy({ connected: true, chats: rows, next: null, from: 0, services: [] });
+      }
       const c = find(q.get('contact'));
       if (id === 'group') return copy({ messages: demoGroup(c) });
       return copy({ connected: true, messages: demoChats(c), groups: c.card.phones.length ? [{ id: 'dinner', service: 'signal', name: 'Dinner Crew', count: 6, message: demoGroup(c)[1] }] : [], targets: demoTargets(c), services: [], next: null, from: 0 });

@@ -4,24 +4,13 @@ import { requireFeature } from '../../../lib/features';
 import { requireUser } from '../../../lib/session';
 import { accountsFor, loadContact } from '../../../lib/contacts';
 import { provider } from '../../../lib/providers';
+import { readCursor, writeCursor } from '../../../lib/email';
 import { canReadEmail } from '../../../lib/providers/google';
 import { listMail, type MailSummary } from '../../../lib/providers/gmail';
 
 // Each email in the list is its own request to Gmail, and Cloudflare’s free plan allows 50 per call.
 const PER_CALL = 40;
 const PER_ACCOUNT = 15;
-
-/** Where each account’s next page starts. */
-function readCursor(s: string | null): Record<string, string> | null {
-  if (!s) return null;
-  try {
-    const v = JSON.parse(atob(s.replace(/-/g, '+').replace(/_/g, '/')));
-    if (v && typeof v === 'object' && Object.values(v).every((x) => typeof x === 'string')) return v;
-  } catch {
-    /* falls through */
-  }
-  throw new HttpError(400, 'Bad page.');
-}
 
 // GET /api/messages/history?contact=ID[&page=…]
 //   → { connected, messages: [newest first], next, errors: [message] }
@@ -54,7 +43,7 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
   return json({
     connected: true,
     messages: messages.sort((a, b) => b.at - a.at),
-    next: Object.keys(next).length ? btoa(JSON.stringify(next)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : null,
+    next: writeCursor(next),
     errors: failed.map((e) => (e instanceof HttpError ? e.message : 'One account’s email couldn’t be loaded.')),
   });
 };

@@ -31,24 +31,64 @@ export async function macOnline(env: Env, userId: string): Promise<boolean> {
 }
 
 /** Asks the Mac to do something and waits for the answer. */
-export async function askMac<T>(env: Env, userId: string, op: 'history' | 'group' | 'send', args: unknown): Promise<T> {
+export async function askMac<T>(env: Env, userId: string, op: 'inbox' | 'history' | 'group' | 'send', args: unknown): Promise<T> {
   if (!(await macFor(env, userId))) throw new HttpError(409, 'Connect your Mac first.', 'no_mac');
   const sending = op === 'send';
-  let r: { ok: true; result: T } | { ok: false; code: string; error?: string };
+  let r: Answer;
   try {
     const res = await relay(env, userId).fetch('https://relay/call', { method: 'POST', body: JSON.stringify({ op, args, timeout: sending ? 50_000 : 25_000 }) });
     r = await res.json();
   } catch {
     r = { ok: false, code: 'mac_lost' }; // the relay went away partway
   }
-  if (r.ok) return r.result;
-  if (r.code === 'mac_offline') throw new HttpError(503, sending ? 'Your Mac isn’t connected, so this wasn’t sent.' : 'Your Mac isn’t connected. It may be asleep or offline.', 'mac_offline');
+  if (r.ok) return r.result as T;
+  throw refusal(r, sending);
+}
+
+type Answer = { ok: true; result: unknown } | { ok: false; code: string; error?: string };
+
+function refusal(r: { code: string; error?: string }, sending: boolean): HttpError {
+  if (r.code === 'mac_offline') return new HttpError(503, sending ? 'Your Mac isn’t connected, so this wasn’t sent.' : 'Your Mac isn’t connected. It may be asleep or offline.', 'mac_offline');
   if (r.code === 'mac_timeout' || r.code === 'mac_lost') {
     // It may have gone out, so never say that it didn’t.
-    if (sending) throw new HttpError(504, 'Your Mac didn’t confirm this was sent. Check the conversation before sending it again.', 'unsure');
-    throw new HttpError(504, 'Your Mac took too long to answer.', 'mac_timeout');
+    if (sending) return new HttpError(504, 'Your Mac didn’t confirm this was sent. Check the conversation before sending it again.', 'unsure');
+    return new HttpError(504, 'Your Mac took too long to answer.', 'mac_timeout');
   }
-  throw new HttpError(r.code === 'unsure' ? 504 : 502, r.error || 'Your Mac couldn’t do that.', r.code);
+  if (r.code === 'too_big') return new HttpError(413, 'That photo is too big to send.', 'too_big');
+  return new HttpError(r.code === 'unsure' ? 504 : 502, r.error || 'Your Mac couldn’t do that.', r.code);
+}
+
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
+/** Hands a photo to the Mac, ready to send. It passes straight through. */
+export async function photoToMac(env: Env, userId: string, body: ReadableStream, type: string): Promise<{ photo: string }> {
+  if (!(await macFor(env, userId))) throw new HttpError(409, 'Connect your Mac first.', 'no_mac');
+  let r: Answer;
+  try {
+    r = await (await relay(env, userId).fetch('https://relay/upload', { method: 'POST', body, headers: { 'content-type': type } })).json();
+  } catch {
+    r = { ok: false, code: 'mac_lost' };
+  }
+  if (r.ok) return r.result as { photo: string };
+  // Nothing has been sent to anyone yet, so there’s nothing to be unsure about.
+  throw refusal(r.code === 'mac_offline' ? { code: 'x', error: 'Your Mac isn’t connected, so the photo wasn’t sent.' } : r, false);
+}
+
+/** A photo from a message, live from the Mac. */
+export async function photoFromMac(env: Env, userId: string, args: unknown): Promise<Response> {
+  if (!(await macFor(env, userId))) throw new HttpError(409, 'Connect your Mac first.', 'no_mac');
+  let res: Response;
+  try {
+    res = await relay(env, userId).fetch('https://relay/call', { method: 'POST', body: JSON.stringify({ op: 'photo', args, timeout: 40_000 }) });
+  } catch {
+    throw refusal({ code: 'mac_lost' }, false);
+  }
+  const type = res.headers.get('content-type') ?? '';
+  if (!PHOTO_TYPES.includes(type)) {
+    const r = type.startsWith('application/json') ? await res.json<Answer>() : null;
+    throw refusal(r && !r.ok ? r : { code: 'mac_error' }, false);
+  }
+  return new Response(res.body, { headers: { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 }
 
 /** +15035550117, or '' if it can’t be told. Numbers without a country code are taken as US/Canada. */
@@ -59,6 +99,20 @@ export function e164(raw: string): string {
   if (s.startsWith('00') && d.length >= 9) return `+${d.slice(2)}`;
   if (d.length === 10) return `+1${d}`;
   return d.length === 11 && d[0] === '1' ? `+${d}` : '';
+}
+
+/** Everyone in Ligatures and how they can be messaged: [contact ID, name, numbers, addresses]. */
+export async function everyone(env: Env, userId: string) {
+  const { results } = await env.DB.prepare(
+    `SELECT c.id, c.data_json, a.provider FROM contacts c JOIN accounts a ON a.id = c.account_id
+     WHERE a.user_id = ?1 AND c.deleted_at IS NULL AND c.merged_into IS NULL AND c.archived_at IS NULL`,
+  )
+    .bind(userId)
+    .all<{ id: string; data_json: string | null; provider: string }>();
+  return results.map((r) => {
+    const card = provider(r.provider).toCard(JSON.parse(r.data_json ?? '{}'));
+    return { id: r.id, phones: card.phones.map((p) => e164(p.value)).filter(Boolean), emails: card.emails.map((e) => e.value.trim().toLowerCase()).filter(Boolean) };
+  });
 }
 
 /** The numbers and addresses a contact can be messaged at. */

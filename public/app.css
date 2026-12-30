@@ -913,6 +913,7 @@ dialog.rel-dlg { width: min(420px, calc(100vw - 32px)); }
 .mail-full { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 8px; }
 .mail-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; width: 100%; }
 .mail-text.quoted { color: var(--secondary); border-left: 2px solid var(--border); padding-left: 10px; }
+#chats [aria-expanded='true'], .chat-form { scroll-margin: 64px 0 20px; }
 .mail-text a { color: var(--accent); }
 .mail-note { margin: 0; color: var(--secondary); font-size: 13px; overflow-wrap: anywhere; }
 .mail-note.error { color: var(--danger); }
@@ -1371,6 +1372,21 @@ dialog.export-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100d
 /* ---------------------------------------------------------------- Reminders page */
 .rem-mode .grid-wrap, .rem-mode .map-wrap, .rem-mode .layout-seg, .rem-mode .zoom-btn,
 .rem-mode .bar-actions, .rem-mode .sel-tools, .rem-mode .sub-toggle { display: none !important; }
+
+.inbox-mode .grid-wrap, .inbox-mode .map-wrap, .inbox-mode .layout-seg, .inbox-mode .zoom-btn,
+.inbox-mode .bar-actions, .inbox-mode .sel-tools, .inbox-mode .sub-toggle, .inbox-mode .title-block .count { display: none !important; }
+.inbox-page { max-width: 760px; padding: 8px 24px 48px; display: flex; flex-direction: column; gap: 12px; }
+.inbox-list { list-style: none; margin: 0; padding: 0; }
+.inbox-row { display: flex; align-items: flex-start; gap: 12px; width: calc(100% + 16px); margin: 0 -8px; padding: 10px 8px; border: 0; border-radius: 10px; background: none; text-align: left; color: var(--text); }
+.inbox-row:hover, .inbox-row.open { background: var(--hover); }
+.inbox-row .mini-av { width: 36px; height: 36px; border-radius: 50%; font-size: 13px; flex: none; }
+.inbox-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.inbox-row .unread { font-weight: 600; }
+.inbox-row .mail-snippet { -webkit-line-clamp: 1; }
+.inbox-row .mail-note { font-size: 12px; }
+.inbox-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--accent); }
+.inbox-page .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rem-view { flex: 1; min-width: 0; overflow: auto; }
 .rem-view[hidden] { display: none; }
 .rem-page { max-width: 760px; padding: 8px 24px 48px; display: flex; flex-direction: column; gap: 24px; }

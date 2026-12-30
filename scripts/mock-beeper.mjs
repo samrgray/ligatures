@@ -9,6 +9,9 @@ const flags = { auth: 1, fail: 0, hang: 0, wrong: 0 };
 const sent = [];
 const started = [];
 const lookups = [];
+const uploads = new Map();
+// A 2×2 PNG, standing in for a photo.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
 let n = 1000;
 
 const person = (id, extra) => ({ id, ...extra });
@@ -24,7 +27,7 @@ const add = (id, accountID, type, people, list, extra = {}) => {
 
 const ava = '+15035550142';
 add('im-ava', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: ava, fullName: 'Ava' })], [
-  [1, 0, 'Running ten late, sorry!'], [2, 1, 'See you at six'], [3, 0, '', { type: 'IMAGE', attachments: [{ type: 'img' }] }], [4, 0, 'Loved an image', { type: 'REACTION' }], [5, 0, 'gone', { isDeleted: true }],
+  [1, 0, 'Running ten late, sorry!'], [2, 1, 'See you at six'], [3, 0, '', { type: 'IMAGE', attachments: [{ type: 'img', id: 'mxc://mock/photo' }] }], [4, 0, 'Loved an image', { type: 'REACTION' }], [5, 0, 'gone', { isDeleted: true }],
   ...Array.from({ length: 45 }, (_, i) => [30 + i * 10, i % 2, `Older text ${i + 1} <b>&</b>`]),
 ]);
 // Signal: no number on the person, as for people who hide theirs. Only a lookup ties them together.
@@ -34,7 +37,7 @@ add('im-group', 'imessage', 'group', [person(`imessage:${ava}`, { phoneNumber: a
 // Groups: by number, by a Signal person whose number is hidden, one with too many people to list, and one they’re not in.
 const crowd = Array.from({ length: 30 }, (_, i) => person(`@signal_c${i}:beeper.local`));
 add('sig-group', 'signal', 'group', [person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' }), person('@signal_77:beeper.local', { fullName: 'Ben' })], [
-  [0.6, 0, 'Count me in <i>!</i>', { senderID: '@signal_77:beeper.local', senderName: 'Ben' }], [7, 1, 'Dinner Friday at ours?'], [8, 0, 'Ben joined', { type: 'NOTICE' }]], { title: 'Dinner <crew>' });
+  [0.6, 0, 'Count me in <i>!</i>', { senderID: '@signal_77:beeper.local', senderName: 'Ben', linkedMessageID: 'dinner' }], [7, 1, 'Dinner Friday at ours?', { id: 'dinner' }], [8, 0, 'Ben joined', { type: 'NOTICE' }]], { title: 'Dinner <crew>' });
 add('sig-big', 'signal', 'group', [...crowd, person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' })], [[50, 0, 'Block party is on', { senderName: 'Someone' }]], { title: 'Block party' });
 add('sig-notin', 'signal', 'group', crowd.slice(0, 3), [[0.1, 1, 'NOT IN THIS ONE']], { title: 'Others' });
 add('merged', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: ava })], [[0.3, 0, 'MERGED COPY']], { merge: { chatIDs: ['im-ava', 'sig-ava'] } });
@@ -68,12 +71,18 @@ http
       const acct = (accountID, type, status = 'connected') => ({ accountID, bridge: { id: type, type, provider: 'local' }, status, user: { id: 'self' } });
       return out([acct('imessage', 'imessage'), acct('signal', 'signal'), acct('whatsapp', 'whatsapp')]);
     }
-    if (route === 'GET chats') return out(page([...chats].sort((a, c) => last(c).localeCompare(last(a))), Number(q.get('limit') ?? 25), (c) => ({ ...c, lastActivity: last(c), participants: { ...c.participants, items: c.participants.items.slice(0, 20), hasMore: c.participants.items.length > 20 } })));
-    if (p[1] === 'accounts' && p[3] === 'contacts') {
+    if (route === 'GET chats') return out(page([...chats].sort((a, c) => last(c).localeCompare(last(a))), Number(q.get('limit') ?? 25), (c) => ({ ...c, lastActivity: last(c), preview: messages[c.id].find((m) => m.timestamp === last(c)), participants: { ...c.participants, items: c.participants.items.slice(0, 20), hasMore: c.participants.items.length > 20 } })));
+    if (p[1] === 'accounts' && p[3] === 'contacts' && !p[4]) {
       lookups.push(p[2]);
       const u = p[2] === 'signal' ? signalPeople[q.get('query')] : null;
       return out({ items: [person('@signal_near:beeper.local', { fullName: 'Near match' }), ...(u ? [u] : [])] });
     }
+    if (p[1] === 'accounts' && p[4] === 'list') return out(page(p[2] === 'signal' ? Object.values(signalPeople) : [], 200));
+    if (route === 'POST assets/upload/base64') {
+      uploads.set(`up${++n}`, Buffer.from(b.content, 'base64').length);
+      return out({ uploadID: `up${n}`, mimeType: b.mimeType });
+    }
+    if (route === 'GET assets/serve') return res.writeHead(200, { 'content-type': 'application/octet-stream' }), res.end(PNG);
     if (route === 'POST chats/start') {
       started.push(b);
       const phone = flags.wrong ? '+15035550199' : b.user.phoneNumber;
@@ -89,9 +98,9 @@ http
     if (list && p[3] === 'messages') {
       if (req.method === 'POST') {
         if (flags.hang) return; // never answers
-        const m = { id: String(n++), accountID: 'x', chatID: p[2], senderID: 'self', isSender: true, sortKey: String(n), type: 'TEXT', text: b.text, timestamp: new Date().toISOString(), sendStatus: { status: flags.fail ? 'FAIL_PERMANENT' : 'SUCCESS', timestamp: '', ...(flags.fail ? { message: 'Not registered with iMessage' } : {}) }, pending: `p${n}` };
+        const m = { id: String(n++), accountID: 'x', chatID: p[2], senderID: 'self', isSender: true, sortKey: String(n), type: 'TEXT', text: b.text ?? '', linkedMessageID: b.replyToMessageID, attachments: b.attachment ? [{ type: 'img', id: 'mxc://mock/sent' }] : undefined, timestamp: new Date().toISOString(), sendStatus: { status: flags.fail ? 'FAIL_PERMANENT' : 'SUCCESS', timestamp: '', ...(flags.fail ? { message: 'Not registered with iMessage' } : {}) }, pending: `p${n}` };
         list.unshift(m);
-        sent.push({ chat: p[2], text: b.text });
+        sent.push({ chat: p[2], text: b.text, replyTo: b.replyToMessageID, photoBytes: b.attachment && uploads.get(b.attachment.uploadID) });
         return out({ chatID: p[2], pendingMessageID: m.pending });
       }
       if (p[4]) return out(list.find((m) => m.id === p[4] || m.pending === p[4]) ?? {}, 200);

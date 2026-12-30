@@ -71,7 +71,7 @@ const header = (m: GmailMessage, name: string) =>
   m.payload?.headers?.find((x) => x.name.toLowerCase() === name.toLowerCase())?.value ?? '';
 
 /** Gmail ignores dots in its own addresses, so two spellings can be one person. */
-function same(address: string): string {
+export function same(address: string): string {
   const a = address.trim().toLowerCase();
   const [user, domain = ''] = a.split('@');
   return domain === 'gmail.com' || domain === 'googlemail.com' ? `${user.replace(/\./g, '')}@gmail.com` : a;
@@ -125,6 +125,34 @@ export async function listMail(ctx: ProviderCtx, emails: string[], limit: number
     .filter((m): m is GmailMessage => Boolean(m) && everyone(m!).some((a) => wanted.has(same(a.email))))
     .map((m) => summary(ctx, m));
   return { messages, next: list.nextPageToken ?? null };
+}
+
+// Newsletters, receipts and the like, which would crowd out people.
+const NOT_PEOPLE = ['promotions', 'social', 'updates', 'forums'].map((c) => `-category:${c}`).join(' ');
+
+/** Recent email to or from any contact (`who`: address, as `same` gives it → contact IDs), a page at a time. */
+export async function recentMail(ctx: ProviderCtx, who: Map<string, string[]>, limit: number, pageToken?: string) {
+  const q = new URLSearchParams({ q: `-in:drafts -in:chats ${NOT_PEOPLE}`, maxResults: String(limit) });
+  if (pageToken) q.set('pageToken', pageToken);
+  const list = await gmail<{ messages?: { id: string }[]; nextPageToken?: string }>(ctx, `messages?${q}`);
+  const headers = ['From', 'To', 'Cc', 'Bcc', 'Subject'].map((n) => `metadataHeaders=${n}`).join('&');
+  const found = await Promise.all(
+    (list.messages ?? []).map((m) =>
+      gmail<GmailMessage>(ctx, `messages/${encodeURIComponent(m.id)}?format=metadata&${headers}`).catch((e) => {
+        if (e instanceof HttpError && e.code === 'gone') return null;
+        throw e;
+      }),
+    ),
+  );
+  const mail = found.filter((m): m is GmailMessage => Boolean(m));
+  return {
+    messages: mail
+      .map((m) => ({ ...summary(ctx, m), contacts: [...new Set(everyone(m).flatMap((a) => who.get(same(a.email)) ?? []))] }))
+      .filter((m) => m.contacts.length),
+    next: list.nextPageToken ?? null,
+    // How far back this page reached, whether or not it found anyone.
+    from: Math.min(...mail.map((m) => Number(m.internalDate) || 0)),
+  };
 }
 
 function decodeBody(part: GmailPart): string {

@@ -6,10 +6,14 @@ import { DurableObject } from 'cloudflare:workers';
 /** The Mac pings every 25 seconds. Past this, it’s asleep, off or offline. */
 const QUIET = 70_000;
 
-type Reply = { ok: true; result: unknown } | { ok: false; code: string; error?: string };
+/** Photos go as binary frames: the request’s 36-character ID, then a piece of the file. */
+const PIECE = 512 * 1024;
+const PHOTO_MAX = 8 * 1024 * 1024;
+
+type Reply = { ok: true; result: unknown; file?: { type: string; pieces: Uint8Array[] } } | { ok: false; code: string; error?: string };
 
 export class Relay extends DurableObject {
-  private waiting = new Map<string, { ws: WebSocket; done: (r: Reply) => void }>();
+  private waiting = new Map<string, { ws: WebSocket; done: (r: Reply) => void; file?: { type: string; left: number; pieces: Uint8Array[] } }>();
 
   constructor(ctx: DurableObjectState, env: unknown) {
     super(ctx, env as never);
@@ -60,12 +64,18 @@ export class Relay extends DurableObject {
     }
     if (path === '/call') {
       const { op, args, timeout } = await request.json<{ op: string; args: unknown; timeout: number }>();
-      return Response.json(await this.call(op, args, timeout));
+      const r = await this.call(op, args, timeout);
+      return r.ok && r.file ? new Response(new Blob(r.file.pieces), { headers: { 'content-type': r.file.type } }) : Response.json(r);
+    }
+    if (path === '/upload') {
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      if (!bytes.length || bytes.length > PHOTO_MAX) return Response.json({ ok: false, code: 'too_big' });
+      return Response.json(await this.call('upload', { type: request.headers.get('content-type') }, 40_000, bytes));
     }
     return new Response('Not found', { status: 404 });
   }
 
-  private call(op: string, args: unknown, timeout: number): Promise<Reply> {
+  private call(op: string, args: unknown, timeout: number, file?: Uint8Array): Promise<Reply> {
     const ws = this.mac();
     // mac_offline means the Mac never got it; the other two mean it may have.
     if (!ws) return Promise.resolve({ ok: false, code: 'mac_offline' });
@@ -83,7 +93,14 @@ export class Relay extends DurableObject {
         },
       });
       try {
-        ws.send(JSON.stringify({ id, op, args }));
+        ws.send(JSON.stringify({ id, op, args, ...(file ? { size: file.length } : {}) }));
+        for (let i = 0; file && i < file.length; i += PIECE) {
+          const piece = file.subarray(i, i + PIECE);
+          const frame = new Uint8Array(36 + piece.length);
+          frame.set(new TextEncoder().encode(id));
+          frame.set(piece, 36);
+          ws.send(frame);
+        }
       } catch {
         clearTimeout(timer);
         this.waiting.delete(id);
@@ -93,8 +110,18 @@ export class Relay extends DurableObject {
   }
 
   webSocketMessage(_ws: WebSocket, data: string | ArrayBuffer) {
-    if (typeof data !== 'string') return;
-    let m: { id?: string } & Reply;
+    if (typeof data !== 'string') {
+      const id = new TextDecoder().decode(data.slice(0, 36));
+      const w = this.waiting.get(id);
+      if (!w?.file) return;
+      const piece = new Uint8Array(data, 36);
+      w.file.left -= piece.length;
+      w.file.pieces.push(piece);
+      if (w.file.left > 0) return;
+      this.waiting.delete(id);
+      return w.done(w.file.left ? { ok: false, code: 'mac_error' } : { ok: true, result: null, file: w.file });
+    }
+    let m: { id?: string; file?: { type: string; size: number } } & Omit<Reply & { ok: boolean }, 'file'> & { result?: unknown; code?: string; error?: string };
     try {
       m = JSON.parse(data);
     } catch {
@@ -102,6 +129,10 @@ export class Relay extends DurableObject {
     }
     const w = m.id ? this.waiting.get(m.id) : undefined;
     if (!w) return;
+    if (m.ok && m.file && m.file.size > 0 && m.file.size <= PHOTO_MAX) {
+      w.file = { type: String(m.file.type), left: m.file.size, pieces: [] }; // the pieces follow
+      return;
+    }
     this.waiting.delete(m.id!);
     w.done(m.ok ? { ok: true, result: m.result } : { ok: false, code: String(m.code ?? 'mac_error'), error: m.error });
   }

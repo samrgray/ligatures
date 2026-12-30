@@ -187,3 +187,18 @@ export function splitQuoted(raw: string): { text: string; quoted: string } {
   if (cut <= 0 || !lines.slice(0, cut).join('').trim()) return { text: lines.join('\n'), quoted: '' };
   return { text: lines.slice(0, cut).join('\n').trim(), quoted: lines.slice(cut).join('\n').trim() };
 }
+
+/** Where each account’s next page starts. */
+export function readCursor(s: string | null): Record<string, string> | null {
+  if (!s) return null;
+  try {
+    const v = JSON.parse(atob(s.replace(/-/g, '+').replace(/_/g, '/')));
+    if (v && typeof v === 'object' && Object.values(v).every((x) => typeof x === 'string')) return v;
+  } catch {
+    /* falls through */
+  }
+  throw new HttpError(400, 'Bad page.');
+}
+
+export const writeCursor = (next: Record<string, string>) =>
+  Object.keys(next).length ? btoa(JSON.stringify(next)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : null;
