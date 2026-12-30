@@ -5,7 +5,16 @@ const KEY = 'ligature-demo';
 
 export function demoOn() {
   try {
-    return localStorage.getItem(KEY) === '1';
+    return ['1', 'beta'].includes(localStorage.getItem(KEY));
+  } catch {
+    return false;
+  }
+}
+
+/** Started from the landing page (/welcome/): only what the friends beta has, so no AI, email or messages. */
+function betaDemo() {
+  try {
+    return localStorage.getItem(KEY) === 'beta';
   } catch {
     return false;
   }
@@ -246,13 +255,15 @@ function payload(c) {
 }
 
 function session() {
+  const beta = betaDemo();
   return copy({
     configured: true,
     demo: true,
     user: { id: 'demo', name: 'Demo', prefs: D.prefs },
-    accounts: [{ id: ACCOUNT, provider: 'google', providerName: 'Google', label: 'Google', canEmail: true, canReadEmail: true, lastSyncedAt: D.syncedAt, groups: sortLists(D.groups) }],
+    accounts: [{ id: ACCOUNT, provider: 'google', providerName: 'Google', label: 'Google', canEmail: !beta, canReadEmail: !beta, lastSyncedAt: D.syncedAt, groups: sortLists(D.groups) }],
     fields: D.fields,
-    messages: 'on',
+    messages: beta ? 'off' : 'on',
+    off: beta ? ['ai', 'gmail'] : [],
   });
 }
 
