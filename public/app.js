@@ -249,6 +249,9 @@ function invite() {
   }
 }
 
+/** Google’s warning, on a copy it hasn’t verified (GOOGLE_UNVERIFIED). */
+const UNVERIFIED = 'Google will say it hasn’t verified this app, because this is a small copy for people we know. If someone you trust sent you here, choose Advanced, then “Go to Ligatures”.';
+
 function renderSignIn(error) {
   const code = invite();
   const configured = S.session.configured;
@@ -264,6 +267,7 @@ function renderSignIn(error) {
           configured
             ? `<a class="btn primary" href="/api/auth/google/start${code ? `?invite=${encodeURIComponent(code)}` : ''}">Sign in with Google</a>
                <p>Ligatures asks for access to your contacts only.</p>
+               ${S.session.unverified ? `<p>${UNVERIFIED}</p>` : ''}
                <p><button type="button" class="link" data-action="demo-on">Try the demo</button> with made-up contacts.</p>`
             : `<p class="error">Google sign-in isn’t set up on this server yet.</p>
                <ol>
@@ -3301,6 +3305,7 @@ initChats({
 });
 
 initMail({
+  unverified: () => (S.session?.unverified ? UNVERIFIED : ''),
   api,
   toast,
   handleError,
@@ -5259,7 +5264,7 @@ function viewReview() {
        }
        ${
          acct && !acct.canEmail
-           ? `<p class="note">To send, Ligatures needs your permission to send email from this Gmail account. Google asks once. This lets Ligatures send email, not read it.</p>`
+           ? `<p class="note">To send, Ligatures needs your permission to send email from this Gmail account. Google asks once. This lets Ligatures send email, not read it.${S.session.unverified ? ` ${UNVERIFIED}` : ''}</p>`
            : ''
        }</div>`
     : '';

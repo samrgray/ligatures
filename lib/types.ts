@@ -6,6 +6,8 @@ export interface Env {
   TOKEN_ENCRYPTION_KEY?: string;
   /** The previous TOKEN_ENCRYPTION_KEY, while changing it. */
   TOKEN_ENCRYPTION_KEY_OLD?: string;
+  /** "true" if Google hasn’t verified this copy, to explain the warning it shows. */
+  GOOGLE_UNVERIFIED?: string;
   /** "first" (default), "invite" or "open". */
   ALLOW_SIGNUPS?: string;
   /** Codes that let someone new in when ALLOW_SIGNUPS is "invite", separated by commas. A secret. */

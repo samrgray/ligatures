@@ -77,7 +77,7 @@ function inner(d) {
   const st = stateFor(d);
   const head = '<div class="own-h"><h2 id="mail-h">Email</h2><p>Live from Gmail. Ligatures doesn’t keep a copy.</p></div>';
   if (!reads()) {
-    return `${head}<p class="mail-note">See recent email with them here, and reply. Google will ask you to let Ligatures read and send your Gmail.</p>
+    return `${head}<p class="mail-note">See recent email with them here, and reply. Google will ask you to let Ligatures read and send your Gmail. ${esc(app.unverified())}</p>
       <div><button type="button" class="btn" data-mail="connect">Connect Gmail…</button></div>`;
   }
   const shown = st.messages.slice(0, st.shown);

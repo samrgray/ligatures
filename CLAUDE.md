@@ -25,9 +25,11 @@ public/             web front end, no build step: app.js, app.css, map.js, messa
 ios/                SwiftUI app; project.yml (XcodeGen), Ligature/, LigatureUITests/
 scripts/            mock-google.mjs (fake OAuth + People API), make-test-contacts.py,
                     mock-beeper.mjs (fake Beeper API)
+friends/            settings and setup steps for the copy friends use
 workers/relay/      Durable Object that passes requests to Sam’s Mac and back (Signal, iMessage, texts)
 workers/reminders/  cron Worker (every minute) that sends due reminders as APNs pushes; shares D1
-.github/workflows/  ios.yml, reminders-worker.yml (deploys workers/reminders)
+.github/workflows/  ios.yml, reminders-worker.yml (deploys workers/reminders),
+                    friends.yml (deploys the friends’ copy, once it’s set up)
 ```
 
 ## Architecture rules
@@ -39,7 +41,7 @@ workers/reminders/  cron Worker (every minute) that sends due reminders as APNs 
 - **Send the etag on every write.** Never overwrite a newer change in Google. There is deliberately no read-only switch: two-way sync is the point of the app.
 - **Providers:** Google is one provider among future ones (CardDAV, iCloud). Don’t write Google-specific logic outside `lib/providers/`.
 - **Every record belongs to a user.** The app must keep working self-hosted (`ALLOW_SIGNUPS` in `wrangler.toml`).
-- **A copy for other people** is set up in `wrangler.toml` and secrets, never by forking code: `ALLOW_SIGNUPS=invite` with `INVITE_CODES`, `MAX_USERS`, `REQUESTS_PER_MINUTE` (`lib/limits.ts`), and `FEATURES_OFF` (`lib/features.ts`; a new AI or Gmail route must call `requireFeature`). All unset means Sam’s own copy: no limits, everything on.
+- **A copy for other people** is set up in `wrangler.toml` and secrets, never by forking code: `ALLOW_SIGNUPS=invite` with `INVITE_CODES`, `MAX_USERS`, `REQUESTS_PER_MINUTE` (`lib/limits.ts`), and `FEATURES_OFF` (`lib/features.ts`; a new AI or Gmail route must call `requireFeature`). All unset means Sam’s own copy: no limits, everything on. The friends’ copy is `friends/wrangler.toml` (its own database and Google project), deployed by `friends.yml`; `friends/README.md` has the setup.
 - **Schema** lives in `lib/schema.ts` (`CREATE TABLE IF NOT EXISTS …` plus migrations). The JSON backup (`functions/api/backup.ts`) picks up new tables automatically; keep it that way.
 - **Deleting an account** (`lib/account.ts`) also finds tables by itself: give any table holding someone’s data a `user_id` column, and both the backup and deletion will cover it. It never touches contacts in Google.
 - **Log Updates** (say or type a note; an AI turns it into changes per person; you check them, then they’re made): `lib/updates.ts` holds the prompt and cleanup, `functions/api/updates/parse.ts` saves nothing, `apply.ts` makes checked changes to one person. The AI only ever gets the note, contacts’ names and companies, and field and list names. Service and model are picked in Settings (`prefs.ai`); don’t write service-specific code outside `lib/ai/`. Keys are Cloudflare secrets. Cloudflare Pages deploys without installing packages, so server code can’t import from npm. Last seen and Last seen at are built-in fields; each sighting is also a row in `interactions` (`channel = 'in_person'`).

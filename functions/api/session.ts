@@ -17,7 +17,9 @@ const safeJson = (s: string | null) => {
 export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data }) => {
   const configured = googleConfigured(env);
   const user = data.user;
-  if (!user) return json({ configured, user: null });
+  // Google warns people about apps it hasn’t checked; say so before they get there.
+  const unverified = env.GOOGLE_UNVERIFIED === 'true';
+  if (!user) return json({ configured, unverified, user: null });
 
   const off = featuresOff(env);
   const accounts = await accountsFor(env.DB, user.id);
@@ -27,6 +29,7 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
 
   return json({
     configured,
+    unverified,
     user: { id: user.id, name: user.display_name, prefs: safeJson(user.prefs) },
     accounts: accounts.map((a) => ({
       id: a.id,

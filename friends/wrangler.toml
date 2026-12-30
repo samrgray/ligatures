@@ -1,0 +1,21 @@
+# The copy of Ligatures that friends use. .github/workflows/friends.yml puts this file in place of
+# the main wrangler.toml and deploys. It must never share a database or Google project with it.
+# Setup steps are in README.md, next to this file.
+name = "ligatures-friends"
+compatibility_date = "2025-09-01"
+pages_build_output_dir = "public"
+
+[vars]
+GOOGLE_CLIENT_ID = "FILL_IN"
+GOOGLE_UNVERIFIED = "true"
+ALLOW_SIGNUPS = "invite"
+# Google allows an app it hasn’t verified 100 people, ever, and leaving doesn’t free a place.
+MAX_USERS = "50"
+REQUESTS_PER_MINUTE = "300"
+# Gmail is on, through Google’s sign-in. The AI costs money per use, so it’s off.
+FEATURES_OFF = "ai"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ligatures-friends"
+database_id = "FILL_IN"

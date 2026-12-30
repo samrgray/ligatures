@@ -8,8 +8,8 @@ const BUDGET_MS = 8000;
 const LOCK_MS = 20_000;
 
 // POST /api/map/geocode → look up a few more places (about a second each), then return the
-// updated map. Clients call this repeatedly while the map is open. One lookup runs at a time
-// per user, as OpenStreetMap asks. `?id=` looks up that contact’s places first (an open card).
+// updated map. Clients call this repeatedly while the map is open. One batch runs at a time
+// per user, and lookups take turns across everyone (lib/geo.ts). `?id=` looks up that contact’s places first (an open card).
 export const onRequestPost: PagesFunction<Env, string, Data> = async ({ env, data, request }) => {
   const user = requireUser(data.user);
   const start = now();
@@ -32,6 +32,8 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ env, dat
       await env.DB.prepare('DELETE FROM meta WHERE key = ?1').bind(lockKey).run();
     }
   }
+  // Nothing done because others were using the lookup service: try again soon.
+  if (before.missing.length && !looked) return json({ points: before.points, failed: before.failed, pending: before.missing.length, busy: true });
   const s = looked ? await mapState(env, user) : before;
   return json({ points: s.points, failed: s.failed, pending: s.missing.length, stalled: before.missing.length > 0 && s.missing.length >= before.missing.length });
 };

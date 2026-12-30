@@ -135,8 +135,30 @@ function geocoder(env: Env) {
   };
 }
 
-/** Search for a place by name or address, for pinning it on the map. */
+/**
+ * Wait for the next free second at the lookup service, or give up at `deadline`. OpenStreetMap’s
+ * limit is for everyone using the app together, so there’s one queue for the whole server.
+ */
+async function takeTurn(db: D1Database, deadline: number): Promise<boolean> {
+  for (;;) {
+    const t = now();
+    const got = await db
+      .prepare(
+        `INSERT INTO meta (key, value) VALUES ('geocoder_turn', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(meta.value AS INTEGER) <= CAST(?2 AS INTEGER)`,
+      )
+      .bind(String(t), String(t - SPACING_MS))
+      .run();
+    if (got.meta.changes) return true;
+    const wait = 200 + Math.random() * 300;
+    if (now() + wait > deadline) return false;
+    await new Promise((r) => setTimeout(r, wait));
+  }
+}
+
+/** Search for a place by name or address, for pinning it on the map. Null if it’s too busy to ask. */
 export async function searchPlaces(env: Env, q: string) {
+  if (!(await takeTurn(env.DB, now() + 6000))) return null;
   const g = geocoder(env);
   const params = new URLSearchParams({ q, format: 'jsonv2', limit: '6' });
   const res = await fetch(`${g.base}/search?${params}`, { headers: g.headers });
@@ -148,13 +170,12 @@ export async function searchPlaces(env: Env, q: string) {
   });
 }
 
-/** Look up places one at a time, a second apart. Returns how many were looked up. */
+/** Look up places one at a time, taking turns with everyone else. Returns how many were looked up. */
 export async function geocode(env: Env, userId: string, queries: string[], deadline: number): Promise<number> {
   const g = geocoder(env);
   let done = 0;
   for (const q of queries) {
-    if (done && Date.now() + SPACING_MS > deadline) break;
-    if (done) await new Promise((r) => setTimeout(r, SPACING_MS));
+    if (!(await takeTurn(env.DB, deadline))) break;
     const params = new URLSearchParams({ ...(JSON.parse(q) as Record<string, string>), format: 'jsonv2', limit: '1' });
     let row: Omit<GeoRow, 'query'>;
     try {
