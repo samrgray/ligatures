@@ -1,6 +1,7 @@
 import type { Env, UserRow } from './types';
 import { accountsFor } from './contacts';
 import { provider } from './providers';
+import { metaKeysFor } from './limits';
 import { relay } from './mac';
 
 /** What others point to, so it goes last (and the database doesn’t have to chase each reference). */
@@ -28,7 +29,7 @@ export async function deleteAccount(env: Env, user: UserRow): Promise<string[]> 
   // One batch: either all of it goes or none does.
   await db.batch([
     ...order.map((t) => db.prepare(`DELETE FROM "${t}" WHERE user_id = ?1`).bind(user.id)),
-    db.prepare('DELETE FROM meta WHERE key = ?1').bind(`geocode_lock:${user.id}`),
+    ...metaKeysFor(user.id).map((key) => db.prepare('DELETE FROM meta WHERE key = ?1').bind(key)),
     db.prepare('DELETE FROM users WHERE id = ?1').bind(user.id),
   ]);
 

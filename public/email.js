@@ -117,7 +117,7 @@ function inner(d) {
 
 /** The Email section of a contact’s card. Empty if they have no email address. */
 export function mailSection(d) {
-  if (!googleAccounts().length || !emailsOf(d).length) return '';
+  if (app.session()?.off?.includes('gmail') || !googleAccounts().length || !emailsOf(d).length) return '';
   return `<section class="own mail" id="mail" aria-labelledby="mail-h">${inner(d)}</section>`;
 }
 

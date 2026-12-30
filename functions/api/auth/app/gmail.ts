@@ -2,6 +2,7 @@ import type { Data, Env } from '../../../../lib/types';
 import { HttpError, json, now, readJson } from '../../../../lib/http';
 import { pkceChallenge, randomToken } from '../../../../lib/crypto';
 import { requireUser } from '../../../../lib/session';
+import { requireFeature } from '../../../../lib/features';
 import { authorizationUrl, GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE, googleConfigured } from '../../../../lib/providers/google';
 
 // POST /api/auth/app/gmail  { accountId, read? }  → { url }   (read: also show email history)
@@ -10,6 +11,7 @@ import { authorizationUrl, GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE, googleConfigured 
 // usual callback, which sends the browser back to the app: ligature://auth?gmail=connected.
 export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request, env, data }) => {
   const user = requireUser(data.user);
+  requireFeature(env, 'gmail');
   if (!googleConfigured(env)) throw new HttpError(500, 'Google sign-in isn’t configured on this server.', 'not_configured');
   const { accountId, read } = await readJson<{ accountId?: unknown; read?: unknown }>(request);
   const owned = await env.DB

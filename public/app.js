@@ -49,7 +49,10 @@ const h = (s) =>
 /** Demo mode: made-up contacts kept in this tab; nothing goes to the server or Google. */
 const DEMO = demoOn();
 
-async function api(path, { method = 'GET', body } = {}) {
+/** Is this part of Ligatures on here? A server can switch some off (lib/features.ts). */
+const has = (feature) => !S.session?.off?.includes(feature);
+
+async function api(path, { method = 'GET', body } = {}, tries = 3) {
   if (DEMO) return demoApi(path, { method, body });
   const res = await fetch('/api' + path, {
     method,
@@ -59,6 +62,12 @@ async function api(path, { method = 'GET', body } = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (res.ok && method !== 'GET' && WRITES_TO_GOOGLE.test(path)) syncSoon();
+  if (data.code === 'slow_down' && tries > 1) {
+    // Too much in one minute, so nothing was done. Carry on when the next one starts.
+    if (data.retryAfter > 3) toast(`Working through a lot at once. Carrying on in ${data.retryAfter} seconds.`, 5000);
+    await new Promise((r) => setTimeout(r, data.retryAfter * 1000 + Math.random() * 1000));
+    return api(path, { method, body }, tries - 1);
+  }
   if (!res.ok) {
     const err = new Error(data.error || `Request failed (${res.status})`);
     err.status = res.status;
@@ -179,6 +188,7 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const authError = params.get('auth_error');
   if (authError) history.replaceState(null, '', location.pathname);
+  keepInvite(params.get('invite'));
   try {
     S.session = await api('/session');
   } catch (e) {
@@ -218,7 +228,29 @@ async function boot() {
   checkIfStale(CHECK_AFTER_AWAY);
 }
 
+const INVITE_KEY = 'ligature-invite';
+
+/** The code from an invite link, kept in this tab in case signing in takes more than one go. */
+function keepInvite(code) {
+  if (!code) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    sessionStorage.setItem(INVITE_KEY, code);
+  } catch {
+    /* it’s still in the link they were sent */
+  }
+}
+
+function invite() {
+  try {
+    return sessionStorage.getItem(INVITE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 function renderSignIn(error) {
+  const code = invite();
   const configured = S.session.configured;
   const deleted = deletedNotice();
   $('#root').innerHTML = `
@@ -230,7 +262,7 @@ function renderSignIn(error) {
         ${error ? `<p class="error" role="alert">${h(error)}</p>` : ''}
         ${
           configured
-            ? `<a class="btn primary" href="/api/auth/google/start">Sign in with Google</a>
+            ? `<a class="btn primary" href="/api/auth/google/start${code ? `?invite=${encodeURIComponent(code)}` : ''}">Sign in with Google</a>
                <p>Ligatures asks for access to your contacts only.</p>
                <p><button type="button" class="link" data-action="demo-on">Try the demo</button> with made-up contacts.</p>`
             : `<p class="error">Google sign-in isn’t set up on this server yet.</p>
@@ -282,7 +314,7 @@ function renderShell() {
             <button type="button" class="btn" data-action="columns">${ICON.columns} Columns</button>
             <button type="button" class="btn" data-action="add-to-list" id="add-to-list-btn" title="Add people to this list (A)" aria-label="Add people to this list" hidden>${ICON.plus} Add</button>
             <button type="button" class="btn" data-action="compose" id="msg-btn">Message All</button>
-            <button type="button" class="btn" data-action="log" id="log-btn" title="Say who you saw and what’s new (U)">${ICON.mic} Log</button>
+            ${has('ai') ? `<button type="button" class="btn" data-action="log" id="log-btn" title="Say who you saw and what’s new (U)">${ICON.mic} Log</button>` : ''}
             <span class="split-btn">
               <button type="button" class="btn primary" data-action="new">New Contact</button>
               <button type="button" class="btn primary split-caret" data-action="new-menu" aria-label="More ways to add contacts" aria-haspopup="menu" title="More ways to add">${ICON.down}</button>
@@ -757,6 +789,7 @@ const SETTINGS_TABS = [
   ['shortcuts', 'Shortcuts'],
   ['data', 'Data'],
 ];
+const settingsTabs = () => SETTINGS_TABS.filter(([id]) => id !== 'ai' || has('ai'));
 let settingsTab = 'accounts';
 
 function openSettings(tab = settingsTab) {
@@ -794,7 +827,7 @@ function openSettings(tab = settingsTab) {
   dlg.innerHTML = `<form method="dialog" class="settings">
       <nav class="settings-nav" role="tablist" aria-orientation="vertical" aria-label="Settings">
         <h2 id="settings-title">Settings</h2>
-        ${SETTINGS_TABS.map(([id, label]) => `<button type="button" role="tab" class="settings-tab" data-settings-tab="${id}" id="settings-tab-${id}" aria-controls="settings-panel">${label}</button>`).join('')}
+        ${settingsTabs().map(([id, label]) => `<button type="button" role="tab" class="settings-tab" data-settings-tab="${id}" id="settings-tab-${id}" aria-controls="settings-panel">${label}</button>`).join('')}
         ${DEMO ? '' : `<button type="button" class="settings-tab settings-signout" data-action="logout">Sign Out</button>`}
       </nav>
       <div class="settings-main">
@@ -809,7 +842,7 @@ function openSettings(tab = settingsTab) {
 function showSettingsTab(tab, focus = false) {
   const dlg = $('#settings-dlg');
   if (!dlg) return;
-  if (!SETTINGS_TABS.some(([id]) => id === tab)) tab = 'accounts';
+  if (!settingsTabs().some(([id]) => id === tab)) tab = 'accounts';
   settingsTab = tab;
   SC = null;
   for (const b of dlg.querySelectorAll('[data-settings-tab]')) {
@@ -886,12 +919,12 @@ function settingsPanel(tab) {
     }
     case 'shortcuts': {
       const keys = shortcutKeys();
-      const groups = [...new Set(KEY_COMMANDS.map((c) => c.group))];
+      const groups = [...new Set(keyCommands().map((c) => c.group))];
       return `<h3>Keyboard Shortcuts</h3>
         <p>Click a key to change it, then press the new one. Backspace leaves it without one; Esc keeps it as it was.</p>
         ${groups
           .map(
-            (g) => `<section class="keys-group"><h4>${h(g)}</h4><dl>${KEY_COMMANDS.filter((c) => c.group === g)
+            (g) => `<section class="keys-group"><h4>${h(g)}</h4><dl>${keyCommands().filter((c) => c.group === g)
               .map(
                 (c) => `<dt><button type="button" class="key-set${SC === c.id ? ' capturing' : ''}" data-shortcut-set="${c.id}" aria-label="Change the key for ${h(c.label)}">${
                   SC === c.id ? 'Press a key…' : keys[c.id] ? `<kbd>${h(keyName(keys[c.id]))}</kbd>` : '<span class="muted">None</span>'
@@ -4854,6 +4887,7 @@ function clearSelection() {
 let C = null;
 const DRAFT_KEY = 'ligature-compose';
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const channels = () => Object.entries(CHANNELS).filter(([k]) => k !== 'email' || has('gmail'));
 const needs = () => CHANNELS[C.channel].needs;
 const emailAccounts = () => S.session.accounts.filter((a) => a.provider === 'google');
 const sender = () => S.session.accounts.find((a) => a.id === C.accountId);
@@ -4878,7 +4912,7 @@ async function openComposer() {
     ids,
     label: recipientLabel(fromSelection),
     people: [],
-    channel: 'email',
+    channel: channels()[0][0],
     mode: 'individual',
     groupTo: 'bcc',
     accountId: from?.id ?? '',
@@ -5109,7 +5143,7 @@ function viewCompose() {
       }</span></span></div>
 
       <div class="cmp-label">Send by</div>
-      <div>${seg('channel', Object.entries(CHANNELS).map(([k, c]) => [k, c.label]), C.channel)}</div>
+      <div>${seg('channel', channels().map(([k, c]) => [k, c.label]), C.channel)}</div>
 
       <div class="cmp-label">Send</div>
       <div class="cmp-stack">
@@ -6389,6 +6423,7 @@ const MOD = IS_MAC ? '⌘' : 'Ctrl';
 /** Shown in the shortcuts dialog (press ?). The keys themselves are handled below. */
 /** Single-key shortcuts, which you can change in Settings. Saved to your account as
  *  prefs.shortcuts = { id: key }, only the ones changed (“” for none). */
+const keyCommands = () => KEY_COMMANDS.filter((c) => c.id !== 'log' || has('ai'));
 const KEY_COMMANDS = [
   { id: 'help', key: '?', group: 'Anywhere', label: 'Keyboard shortcuts' },
   { id: 'search', key: '/', group: 'Anywhere', label: 'Search' },
@@ -6435,7 +6470,7 @@ const keyName = (k) => (k === ' ' ? 'Space' : k.toUpperCase());
 /** The command a key press runs, if any. */
 function commandFor(key) {
   const keys = shortcutKeys();
-  return KEY_COMMANDS.find((c) => keys[c.id] && keys[c.id] === key)?.id ?? null;
+  return keyCommands().find((c) => keys[c.id] && keys[c.id] === key)?.id ?? null;
 }
 
 let SC = null; // the shortcut waiting for its new key

@@ -2,6 +2,7 @@ import type { AccountRow, Data, Env } from '../../../../lib/types';
 import { HttpError, now, redirect } from '../../../../lib/http';
 import { encryptJson } from '../../../../lib/crypto';
 import { exchangeCode, GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE } from '../../../../lib/providers/google';
+import { mostUsers, signups } from '../../../../lib/limits';
 import { createSession, createUser } from '../../../../lib/session';
 import { randomToken, sha256Hex } from '../../../../lib/crypto';
 
@@ -65,10 +66,13 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
     } else if (existing) {
       userId = existing.user_id;
     } else {
-      const mode = (env.ALLOW_SIGNUPS || 'first').toLowerCase();
-      const anyUser = await db.prepare('SELECT 1 FROM users LIMIT 1').first();
-      if (anyUser && mode !== 'open') return fail('This Ligatures server isn’t taking new sign-ups.');
-      userId = await createUser(db, null);
+      const mode = signups(env);
+      if (mode === 'invite' && purpose !== 'signup') {
+        return fail(toApp ? 'Ligatures is by invitation for now. Open your invite link in a browser first, then sign in here.' : 'Ligatures is by invitation for now. If you have an invite link, open it to sign in.');
+      }
+      const added = await createUser(db, null, mostUsers(env));
+      if (!added) return fail(mode === 'first' ? 'This Ligatures server isn’t taking new sign-ups.' : 'Ligatures is full for now, so it can’t take new people.');
+      userId = added;
     }
 
     // No name or email comes with the Contacts scope, so the account is labelled “Google”.

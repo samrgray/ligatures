@@ -1,5 +1,6 @@
 import type { AccountRow, Data, Env } from '../../../lib/types';
 import { HttpError, json } from '../../../lib/http';
+import { requireFeature } from '../../../lib/features';
 import { requireUser } from '../../../lib/session';
 import { accountsFor, loadContact } from '../../../lib/contacts';
 import { provider } from '../../../lib/providers';
@@ -27,6 +28,7 @@ function readCursor(s: string | null): Record<string, string> | null {
 // Recent email with a contact, live from Gmail. Nothing is stored.
 export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, env, data }) => {
   const user = requireUser(data.user);
+  requireFeature(env, 'gmail');
   const url = new URL(request.url);
   const { row, account: home } = await loadContact(env.DB, user, url.searchParams.get('contact') ?? '');
   const emails = [...new Set(provider(home.provider).toCard(JSON.parse(row.data_json ?? '{}')).emails.map((e) => e.value.trim()).filter(Boolean))];

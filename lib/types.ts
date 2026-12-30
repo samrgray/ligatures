@@ -4,8 +4,16 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   /** Optional base64 32-byte key. If unset, a key is derived from GOOGLE_CLIENT_SECRET. */
   TOKEN_ENCRYPTION_KEY?: string;
-  /** "first" (default) or "open". */
+  /** "first" (default), "invite" or "open". */
   ALLOW_SIGNUPS?: string;
+  /** Codes that let someone new in when ALLOW_SIGNUPS is "invite", separated by commas. A secret. */
+  INVITE_CODES?: string;
+  /** The most people who can have an account, for "invite" and "open". No limit if unset. */
+  MAX_USERS?: string;
+  /** The most requests one person can make in a minute. No limit if unset. */
+  REQUESTS_PER_MINUTE?: string;
+  /** Parts to switch off, separated by commas: "ai", "gmail" (lib/features.ts). */
+  FEATURES_OFF?: string;
   /** Endpoint overrides, used only for local testing against a mock. */
   GOOGLE_AUTH_URL?: string;
   GOOGLE_TOKEN_URL?: string;

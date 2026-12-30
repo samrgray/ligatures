@@ -1,5 +1,6 @@
 import type { Data, Env, Group } from '../../lib/types';
 import { json } from '../../lib/http';
+import { featuresOff } from '../../lib/features';
 import { accountsFor } from '../../lib/contacts';
 import { canReadEmail, canSendEmail, googleConfigured } from '../../lib/providers/google';
 import { macFor } from '../../lib/mac';
@@ -18,6 +19,7 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
   const user = data.user;
   if (!user) return json({ configured, user: null });
 
+  const off = featuresOff(env);
   const accounts = await accountsFor(env.DB, user.id);
   const fields = (
     await env.DB.prepare('SELECT id, label, type, position, key, account_id AS accountId, list_id AS listId, list_name AS listName FROM field_defs WHERE user_id = ?1 ORDER BY position, created_at').bind(user.id).all()
@@ -31,12 +33,14 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
       provider: a.provider,
       providerName: provider(a.provider).name,
       label: a.label,
-      canEmail: a.provider === 'google' && canSendEmail(a),
-      canReadEmail: a.provider === 'google' && canReadEmail(a),
+      canEmail: !off.includes('gmail') && a.provider === 'google' && canSendEmail(a),
+      canReadEmail: !off.includes('gmail') && a.provider === 'google' && canReadEmail(a),
       lastSyncedAt: a.last_synced_at,
       groups: JSON.parse(a.groups_json ?? '[]') as Group[],
     })),
     fields,
+    // Parts switched off on this server.
+    off,
     // Signal, iMessage and texts from a Mac: “off” if this server has no relay for them.
     messages: !env.RELAY ? 'off' : (await macFor(env, user.id)) ? 'on' : 'none',
   });

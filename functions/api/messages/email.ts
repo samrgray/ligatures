@@ -1,5 +1,6 @@
 import type { AccountRow, Data, Env } from '../../../lib/types';
 import { HttpError, json, readJson } from '../../../lib/http';
+import { requireFeature } from '../../../lib/features';
 import { requireUser } from '../../../lib/session';
 import { canSendEmail, sendGmail } from '../../../lib/providers/google';
 import { buildEmail, isEmail, type Address } from '../../../lib/email';
@@ -22,6 +23,7 @@ interface Body {
 // Cloudflare’s per-request limits and lets you watch progress.
 export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request, env, data }) => {
   const user = requireUser(data.user);
+  requireFeature(env, 'gmail');
   const b = await readJson<Body>(request);
 
   const account = await env.DB

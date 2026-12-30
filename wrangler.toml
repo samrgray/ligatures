@@ -9,8 +9,14 @@ pages_build_output_dir = "public"
 # Public OAuth client ID (not a secret). Self-hosters: replace with your own.
 GOOGLE_CLIENT_ID = "1077599627833-2ll5bad820jt1rro7vspbmik7i1j01bs.apps.googleusercontent.com"
 # "first" = only the first person to sign in gets an account (default).
+# "invite" = new people need a link with one of the codes in the secret INVITE_CODES:
+#            https://your-site/?invite=CODE
 # "open"  = anyone who can pass Google sign-in gets their own account.
 ALLOW_SIGNUPS = "first"
+# For a copy other people use (all optional; no limits and nothing off if unset):
+# MAX_USERS = "20"             # the most people who can have an account
+# REQUESTS_PER_MINUTE = "300"  # per person; each request then costs one database write
+# FEATURES_OFF = "ai,gmail"    # hide and refuse Log Updates and email
 
 [[d1_databases]]
 binding = "DB"

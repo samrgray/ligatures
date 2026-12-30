@@ -1,4 +1,5 @@
 import type { Env, UserRow } from '../types';
+import { requireFeature } from '../features';
 import { HttpError } from '../http';
 import type { Ai, AiModel } from './types';
 import { claude } from './claude';
@@ -29,6 +30,7 @@ function current(env: Env, user: UserRow): string | null {
 }
 
 export function aiFor(env: Env, user: UserRow): { ai: Ai; model: string } {
+  requireFeature(env, 'ai');
   const id = current(env, user);
   if (!id) throw new HttpError(503, 'Log Updates needs an AI service. Add ANTHROPIC_API_KEY or OPENAI_API_KEY in Cloudflare, redeploy, then try again.', 'no_ai');
   const ai = SERVICES[id].make(env);
@@ -46,6 +48,7 @@ export interface AiService {
 
 /** Every service, the models its key can use, and what’s picked, for Settings. */
 export async function aiSettings(env: Env, user: UserRow): Promise<{ provider: string | null; services: AiService[]; chosen: Record<string, string> }> {
+  requireFeature(env, 'ai');
   const model = picked(user).model;
   const services = await Promise.all(
     Object.entries(SERVICES).map(async ([id, s]): Promise<AiService> => {

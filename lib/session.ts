@@ -73,17 +73,20 @@ export function requireUser(user: UserRow | null): UserRow {
   return user;
 }
 
-export async function createUser(db: D1Database, displayName: string | null): Promise<string> {
+/** Null if there are already `most` people. Checked as the row is added, so two at once can’t both take the last place. */
+export async function createUser(db: D1Database, displayName: string | null, most: number): Promise<string | null> {
   const id = crypto.randomUUID();
   const t = now();
   const stmts = [
-    db.prepare('INSERT INTO users (id, display_name, read_only, created_at) VALUES (?1, ?2, 0, ?3)').bind(id, displayName, t),
+    db
+      .prepare('INSERT INTO users (id, display_name, read_only, created_at) SELECT ?1, ?2, 0, ?3 WHERE (SELECT COUNT(*) FROM users) < ?4')
+      .bind(id, displayName, t, most),
     ...DEFAULT_FIELDS.map((f, i) =>
       db
-        .prepare('INSERT INTO field_defs (id, user_id, label, type, position, created_at, key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+        .prepare('INSERT INTO field_defs (id, user_id, label, type, position, created_at, key) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2)')
         .bind(crypto.randomUUID(), id, f.label, f.type, i, t, f.key ?? null),
     ),
   ];
-  await db.batch(stmts);
-  return id;
+  const [added] = await db.batch(stmts);
+  return added.meta.changes ? id : null;
 }

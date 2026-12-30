@@ -1,6 +1,7 @@
 import type { Data, Env } from '../../lib/types';
 import { ensureSchema } from '../../lib/schema';
 import { loadSessionUser } from '../../lib/session';
+import { limitRequests } from '../../lib/limits';
 import { errorResponse, HttpError } from '../../lib/http';
 
 export const onRequest: PagesFunction<Env, string, Data> = async (ctx) => {
@@ -16,6 +17,7 @@ export const onRequest: PagesFunction<Env, string, Data> = async (ctx) => {
     }
 
     ctx.data.user = await loadSessionUser(env.DB, request);
+    if (ctx.data.user) await limitRequests(env, ctx.data.user);
     return await ctx.next();
   } catch (e) {
     return errorResponse(e);

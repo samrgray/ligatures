@@ -1,5 +1,6 @@
 import type { AccountRow, Data, Env } from '../../../lib/types';
 import { HttpError, json, readJson } from '../../../lib/http';
+import { requireFeature } from '../../../lib/features';
 import { requireUser } from '../../../lib/session';
 import { loadContact } from '../../../lib/contacts';
 import { provider } from '../../../lib/providers';
@@ -28,6 +29,7 @@ const messageId = (v: unknown) => {
 // GET /api/messages/thread?contact=ID&account=ID&message=ID → one email in full
 export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, env, data }) => {
   const user = requireUser(data.user);
+  requireFeature(env, 'gmail');
   const q = new URL(request.url).searchParams;
   const id = messageId(q.get('message'));
   const { account, emails } = await find(env, user, q.get('contact') ?? '', q.get('account') ?? '');
@@ -39,6 +41,7 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
 // `to` is the address the person saw; if that’s not who the reply would go to, nothing is sent.
 export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request, env, data }) => {
   const user = requireUser(data.user);
+  requireFeature(env, 'gmail');
   const b = await readJson<Record<string, unknown>>(request);
   const id = messageId(b.messageId);
   const text = typeof b.body === 'string' ? b.body.slice(0, 50_000) : '';

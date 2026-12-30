@@ -1,9 +1,12 @@
 import type { Data, Env } from '../../../../lib/types';
 import { HttpError, now, redirect } from '../../../../lib/http';
 import { pkceChallenge, randomToken } from '../../../../lib/crypto';
+import { requireFeature } from '../../../../lib/features';
+import { invited } from '../../../../lib/limits';
 import { authorizationUrl, GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE, googleConfigured } from '../../../../lib/providers/google';
 
 // GET /api/auth/google/start                          sign in
+// GET /api/auth/google/start?invite=CODE              sign in, or sign up where that takes an invitation
 // GET /api/auth/google/start?link=1                   add another Google account to the signed-in user
 // GET /api/auth/google/start?purpose=gmail&account=ID allow Ligature to send email from that account
 //                                       …&read=1    and also to show email history on contacts
@@ -12,7 +15,7 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
   if (!googleConfigured(env)) throw new HttpError(500, 'Google sign-in isn’t configured on this server.', 'not_configured');
   const url = new URL(request.url);
 
-  let purpose: 'signin' | 'link' | 'gmail' | 'gmail-read' | 'app' = 'signin';
+  let purpose: 'signin' | 'signup' | 'link' | 'gmail' | 'gmail-read' | 'app' = 'signin';
   let accountId: string | null = null;
   let appChallenge: string | null = null;
   if (url.searchParams.get('app') === '1') {
@@ -21,12 +24,15 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
     purpose = 'app';
   } else if (url.searchParams.get('purpose') === 'gmail') {
     if (!data.user) return redirect('/');
+    requireFeature(env, 'gmail');
     accountId = url.searchParams.get('account') ?? '';
     const owned = await env.DB.prepare('SELECT 1 FROM accounts WHERE id = ?1 AND user_id = ?2').bind(accountId, data.user.id).first();
     if (!owned) return redirect(`/?auth_error=${encodeURIComponent('That account isn’t connected to Ligatures.')}`);
     purpose = url.searchParams.get('read') === '1' ? 'gmail-read' : 'gmail';
   } else if (url.searchParams.get('link') === '1' && data.user) {
     purpose = 'link';
+  } else if (await invited(env, url.searchParams.get('invite'))) {
+    purpose = 'signup';
   }
 
   const state = randomToken(24);
