@@ -129,6 +129,7 @@ struct SettingsView: View {
                 }
                 Section {
                     if !store.demo {
+                        NavigationLink("Devices") { DevicesView() }
                         Button("Sign Out", role: .destructive) { confirmSignOut = true }
                     }
                 } footer: {

@@ -199,9 +199,31 @@ final class Store {
 
     func signOut() async {
         if !demo, let t = ReminderAlerts.deviceToken { let _: Empty? = try? await api.delete("/devices/\(t)") }
+        if !demo { let _: Empty? = try? await api.post("/auth/logout", [:]) }
+        forget()
+    }
+
+    /// Everywhere you’re signed in, from the server.
+    func signedInDevices() async throws -> [SignedInDevice] {
+        struct R: Decodable { let sessions: [SignedInDevice] }
+        let r: R = try await api.get("/sessions")
+        return r.sessions
+    }
+
+    func signOut(device: SignedInDevice) async throws {
+        let _: Empty = try await api.post("/sessions/end", ["id": device.id])
+    }
+
+    /// Every browser and iPhone, this one included. Throws, still signed in, if the server can’t be reached.
+    func signOutEverywhere() async throws {
+        let _: Empty = try await api.post("/sessions/end", ["all": true])
+        forget()
+    }
+
+    /// Drop the sign-in and everything of yours kept on this iPhone.
+    private func forget() {
         deviceRegistered = false
         pushActive = false
-        if !demo { let _: Empty? = try? await api.post("/auth/logout", [:]) }
         Keychain.delete("session")
         api.token = nil
         forgetMessages()
@@ -1539,12 +1561,9 @@ final class Store {
         showAlert = true
     }
 
+    /// Signed out from another device, or the sign-in ran out.
     private func expired() {
-        forgetMessages()
-        Keychain.delete("session")
-        api.token = nil
-        clearCache()
-        phase = .signedOut
+        forget()
     }
 
     // MARK: - Cache, so the app opens instantly and works offline for reading
