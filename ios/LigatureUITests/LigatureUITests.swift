@@ -360,6 +360,32 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(reply.waitForNonExistence(timeout: 5), "sending didn’t close the email")
     }
 
+    func testLogUpdates() {
+        let mic = element("log-updates")
+        XCTAssertTrue(mic.waitForExistence(timeout: 10))
+        sleep(1)
+        shot("ui-log-button")
+        mic.tap()
+        let box = element("log-text")
+        XCTAssertTrue(box.waitForExistence(timeout: 5), "Log Updates didn’t open")
+        shot("ui-log-say")
+        box.tap()
+        box.typeText("Saw Ava and Marco at the Meetup. Ava works at Fieldwork. I met Lee Moon")
+        app.buttons["Review"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Check 3 People"].waitForExistence(timeout: 5), "didn’t find three people")
+        shot("ui-log-review")
+        // Fixing the event for one fixes it for the others.
+        let event = app.descendants(matching: .any).matching(identifier: "log-value-seen")
+        event.element(boundBy: 0).tap()
+        event.element(boundBy: 0).typeText(" Night")
+        shot("ui-log-edited")
+        XCTAssertEqual(event.element(boundBy: 1).value as? String, event.element(boundBy: 0).value as? String)
+        element("log-apply").tap()
+        XCTAssertTrue(element("log-apply").waitForNonExistence(timeout: 5), "updating didn’t close the sheet")
+        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        shot("ui-log-done")
+    }
+
     func testTableEditsFieldInline() {
         app.terminate()
         app.launchArguments = ["-demo", "-nopins"]

@@ -100,6 +100,7 @@ struct ContactsListView: View {
     }
     @State private var showNew = false
     @State private var showBulkAdd = false
+    @State private var showLog = false
     @State private var showReminders = false
     @State private var snoozing: ReminderEditTarget?
     @State private var showSettings = false
@@ -293,16 +294,19 @@ struct ContactsListView: View {
                             ContactsTable(items: visible, filter: filter, selecting: selecting, selection: $selection,
                                           current: opened == nil ? nil : shownId,
                                           startSelecting: startSelecting, showColumns: $showColumns) { open($0) }
+                                .contentMargins(.bottom, showsTalk ? 76 : 0, for: .scrollContent)
                                 .simultaneousGesture(pinch)
                                 .environment(\.cardZoomNamespace, cardZoom)
                                 .id(filter)
                         } else {
                             page(filter)
+                                .contentMargins(.bottom, showsTalk ? 76 : 0, for: .scrollContent)
                                 .simultaneousGesture(pinch)
                         }
                     }
                 }
             }
+            .overlay(alignment: .bottom) { if showsTalk { talkButton } }
             .background(PaperBackground())
             .environment(\.photoSize, CGFloat(showTable ? tablePhotoSize : photoSize))
             .environment(\.editMode, $editMode)
@@ -445,6 +449,9 @@ struct ContactsListView: View {
                     if let made { filter = .list(accountId: made.accountId, id: made.id) }
                 }
             }
+        }
+        .sheet(isPresented: $showLog) {
+            if case let .list(accountId, _) = filter { LogUpdatesView(accountId: accountId) } else { LogUpdatesView() }
         }
         .sheet(isPresented: $showSettings, onDismiss: { store.applyFont() }) { SettingsView() }
         .sheet(isPresented: $showReminders) { RemindersListView { open($0) } }
@@ -642,6 +649,25 @@ struct ContactsListView: View {
             }
         }
         }
+    }
+
+    /// Log Updates sits over the list, in reach of a thumb. Out of the way while selecting or searching.
+    private var showsTalk: Bool { !showMap && !selecting && !searching && !store.accounts.isEmpty }
+
+    private var talkButton: some View {
+        Button { showLog = true } label: {
+            Image(systemName: "mic.fill")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(Theme.brand))
+                .shadow(color: Theme.shadow.opacity(0.25), radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 10)
+        .accessibilityLabel("Log Updates")
+        .accessibilityHint("Say who you saw and what’s new")
+        .accessibilityIdentifier("log-updates")
     }
 
     private var tabStrip: some View {
@@ -1099,6 +1125,7 @@ struct ContactsListView: View {
             query = "ch"
             searching = true
         case "manage": showLists = true
+        case "log": showLog = true
         case "settings": showSettings = true
         default: break
         }
