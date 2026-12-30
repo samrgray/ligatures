@@ -94,6 +94,8 @@ struct Account: Codable, Identifiable, Hashable {
     let providerName: String
     let label: String?
     var canEmail: Bool?
+    /// Whether email history can be shown (the Gmail read permission).
+    var canReadEmail: Bool? = nil
     let lastSyncedAt: Double?
     var groups: [ContactList]
 }

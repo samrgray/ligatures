@@ -311,6 +311,27 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No Archived Contacts"].waitForExistence(timeout: 3), "restore didn’t empty the archive")
     }
 
+    /// The card’s Email section opens a message, and a reply can be sent from it.
+    func testEmailHistoryAndReply() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-screen", "detail"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
+        let row = element("email-row")
+        for _ in 0..<6 where !onScreen(row) { app.swipeUp(); sleep(1) }
+        shot("ui-email-list")
+        XCTAssertTrue(onScreen(row), "no email on the card")
+        row.tap()
+        let reply = element("email-reply")
+        XCTAssertTrue(reply.waitForExistence(timeout: 5), "the email didn’t open")
+        shot("ui-email-message")
+        reply.tap()
+        reply.typeText("Plenty of parking.")
+        shot("ui-email-reply")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(reply.waitForNonExistence(timeout: 5), "sending didn’t close the email")
+    }
+
     func testTableEditsFieldInline() {
         app.terminate()
         app.launchArguments = ["-demo", "-nopins"]

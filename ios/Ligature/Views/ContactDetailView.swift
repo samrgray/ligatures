@@ -63,6 +63,9 @@ struct ContactDetailView: View {
                         if let row { listsSection(row) }
                         if row != nil { RelationshipsSection(id: id, editing: $editingRelationship) }
                         if row != nil { RemindersSection(id: id, editing: $editingReminder) }
+                        if let d = detail, active, !d.card.emails.isEmpty, store.accounts.contains(where: { $0.provider == "google" }) {
+                            EmailSection(id: id, name: d.card.displayName, emails: unique(d.card.emails).map(\.value))
+                        }
                     }
                     yourFields
                     if !pastFields.isEmpty { pastSection }

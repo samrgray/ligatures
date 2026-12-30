@@ -589,10 +589,37 @@ final class Store {
         ])
     }
 
-    /// Google’s consent page for letting Ligature send email from this account.
-    func gmailConsentURL(accountId: String) async throws -> URL {
+    /// Recent email with a contact, live from Gmail. Kept only on screen.
+    func emailHistory(_ id: String, page: String?) async throws -> MailPage {
+        if demo { return MailPage(connected: true, messages: demoMail(id).map(\.0), next: nil, errors: []) }
+        return try await api.get("/messages/history?" + query([("contact", id)] + (page.map { [("page", $0)] } ?? [])))
+    }
+
+    func emailMessage(_ id: String, _ m: MailSummary) async throws -> MailMessage {
+        if demo {
+            guard let hit = demoMail(id).first(where: { $0.0.id == m.id }) else { throw APIError(status: 404, message: "That email is no longer in Gmail.", code: "gone", contact: nil) }
+            return hit.1
+        }
+        return try await api.get("/messages/thread?" + query([("contact", id), ("account", m.accountId), ("message", m.id)]))
+    }
+
+    /// Reply in the same Gmail thread. `to` is the address shown; the server refuses if it no longer matches.
+    func replyToEmail(_ id: String, _ m: MailSummary, to: String, body: String) async throws {
+        if demo { return try await Task.sleep(nanoseconds: 300_000_000) }
+        let _: Empty = try await api.post("/messages/thread", ["contactId": id, "accountId": m.accountId, "messageId": m.id, "to": to, "body": body])
+    }
+
+    private func query(_ items: [(String, String)]) -> String {
+        var c = URLComponents()
+        c.queryItems = items.map { URLQueryItem(name: $0.0, value: $0.1) }
+        return c.percentEncodedQuery ?? ""
+    }
+
+    /// Google’s consent page for letting Ligature send email from this account, and with `read`,
+    /// show email history too.
+    func gmailConsentURL(accountId: String, read: Bool = false) async throws -> URL {
         struct R: Decodable { let url: String }
-        let r: R = try await api.post("/auth/app/gmail", ["accountId": accountId])
+        let r: R = try await api.post("/auth/app/gmail", ["accountId": accountId, "read": read])
         guard let url = URL(string: r.url) else { throw APIError(status: 0, message: "Bad link from the server.", code: nil, contact: nil) }
         return url
     }

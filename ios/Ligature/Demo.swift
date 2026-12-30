@@ -11,7 +11,7 @@ extension Store {
             ContactList(id: "contactGroups/neighbors", name: "Neighbors", system: false),
             ContactList(id: "contactGroups/work", name: "Work", system: false),
         ]
-        accounts = [Account(id: "demo", provider: "google", providerName: "Google", label: "Google", canEmail: true, lastSyncedAt: Date().timeIntervalSince1970 * 1000, groups: lists)]
+        accounts = [Account(id: "demo", provider: "google", providerName: "Google", label: "Google", canEmail: true, canReadEmail: true, lastSyncedAt: Date().timeIntervalSince1970 * 1000, groups: lists)]
         fields = [
             FieldDef(id: "say", label: "Pronunciation", type: "text", key: "pronunciation"),
             FieldDef(id: "met", label: "How we met", type: "text"),
@@ -187,6 +187,27 @@ extension Store {
         }
         let fields = ["emails", "phones"].filter { f in people.contains { f == "emails" ? !$0.emails.isEmpty : !$0.phones.isEmpty } }
         return BulkParse(fields: fields, people: people)
+    }
+
+    /// A few made-up emails with someone, newest first.
+    func demoMail(_ id: String) -> [(MailSummary, MailMessage)] {
+        guard let d = details[id], let email = d.card.emails.first?.value else { return [] }
+        let them = MailAddress(name: d.card.displayName, email: email)
+        let you = MailAddress(name: "You", email: "you@example.com")
+        let sample: [(Bool, Double, String, String, String)] = [
+            (false, 5, "Re: Saturday", "Six works for us. We’ll bring dessert.\n\nIs parking easy on your street?", "On Monday, you wrote:\n> Dinner at our place on Saturday? Six o’clock."),
+            (true, 30, "Saturday", "Dinner at our place on Saturday? Six o’clock.", ""),
+            (false, 390, "Photos from the hike", "Here are the ones that turned out. The view from the top is my favorite.", ""),
+        ]
+        return sample.enumerated().map { i, m in
+            let from = m.0 ? you : them
+            let to = [m.0 ? them : you]
+            return (
+                MailSummary(id: "\(id)-m\(i)", accountId: "demo", direction: m.0 ? "out" : "in", from: from, to: to, subject: m.2,
+                            snippet: m.3.replacingOccurrences(of: "\n", with: " "), at: Date().addingTimeInterval(-m.1 * 3600).timeIntervalSince1970 * 1000, unread: false),
+                MailMessage(from: from, to: to, text: m.3, quoted: m.4, attachments: [], replyTo: them, url: "https://mail.google.com/")
+            )
+        }
     }
 
     func demoCreate(_ edit: [String: Any]) -> ContactDetail {

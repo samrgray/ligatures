@@ -252,7 +252,7 @@ struct ComposerView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
                 if channel == .email, sender?.canEmail != true {
-                    Text("Ligatures needs your permission to send email from your Gmail. Google asks once; Ligatures can send but can’t read your mail.")
+                    Text("Ligatures needs your permission to send email from your Gmail. Google asks once. This lets Ligatures send email, not read it.")
                         .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
