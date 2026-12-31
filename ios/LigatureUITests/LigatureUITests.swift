@@ -330,7 +330,8 @@ final class LigatureUITests: XCTestCase {
         app.buttons["Send"].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "You: No rush.")).firstMatch.waitForExistence(timeout: 5), "the sent message didn’t show")
         shot("ui-chat-sent")
-        app.buttons["Close"].firstMatch.tap()
+        // Not the card’s own Close, which is behind it.
+        app.navigationBars.buttons["Close"].firstMatch.tap()
         let group = element("chat-group")
         for _ in 0..<4 where !onScreen(group) { app.swipeUp(); sleep(1) }
         shot("ui-chat-groups")
