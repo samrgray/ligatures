@@ -442,12 +442,15 @@ private struct MailDesignView: View {
     @State private var page: String?
     @State private var images = false
     @State private var error: String?
+    @State private var failed: String?
 
     var body: some View {
         NavigationStack {
             Group {
                 if let page {
-                    MailPageView(html: page).ignoresSafeArea(edges: .bottom)
+                    MailPageView(html: page) { failed = $0 }
+                        .ignoresSafeArea(edges: .bottom)
+                        .overlay { if let failed { Text(failed).font(.app(.subheadline)).foregroundStyle(.red).padding(24).accessibilityIdentifier("email-design-failed") } }
                 } else if let error {
                     Text(error).font(.app(.subheadline)).foregroundStyle(.red).padding(24)
                 } else {
@@ -470,8 +473,10 @@ private struct MailDesignView: View {
 
 private struct MailPageView: UIViewRepresentable {
     let html: String
+    /// Says why it couldn’t be shown.
+    let onFail: (String) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(onFail) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -494,6 +499,21 @@ private struct MailPageView: UIViewRepresentable {
         var shown: String?
         /// The next page to load is the email itself.
         var expecting = false
+        private let onFail: (String) -> Void
+        private var restarted = false
+
+        init(_ onFail: @escaping (String) -> Void) { self.onFail = onFail }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { onFail(error.localizedDescription) }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { onFail(error.localizedDescription) }
+
+        /// iOS stopped drawing it, to save memory, say. Try once more.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            guard !restarted, let shown else { return onFail("This email’s design couldn’t be shown.") }
+            restarted = true
+            expecting = true
+            webView.loadHTMLString(shown, baseURL: nil)
+        }
 
         /// Only the email itself loads here. Links you tap open outside.
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {

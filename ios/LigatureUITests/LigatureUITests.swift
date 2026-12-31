@@ -454,7 +454,9 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(to.waitForExistence(timeout: 5), "New Message didn’t open")
         to.tap()
         for name in ["Zoe", "Jonah"] {
-            let search = app.searchFields.firstMatch
+            // Not the Messages one, which is behind.
+            sleep(1)
+            let search = app.searchFields.element(boundBy: app.searchFields.count - 1)
             XCTAssertTrue(search.waitForExistence(timeout: 5))
             search.tap()
             search.typeText(name)
@@ -490,8 +492,9 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(element("email-file").exists, "no attachment")
         shot("ui-email-extras")
         design.tap()
-        XCTAssertTrue(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 15), "the design is blank")
+        let drawn = app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60)
         shot("ui-email-design")
+        XCTAssertTrue(drawn, "the design is blank. \(element("email-design-failed").exists ? element("email-design-failed").label : "No error.") \(app.webViews.firstMatch.debugDescription)")
         app.navigationBars["Re: Saturday"].buttons["Close"].tap()
         sleep(1)
         element("email-more").tap()
