@@ -256,7 +256,9 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Hill")).firstMatch.waitForExistence(timeout: 3),
                       "edited address didn’t show on the card")
 
-        app.buttons["More"].firstMatch.tap()
+        // The card’s own ••• menu; the list behind it can have a “More” in its toolbar too.
+        app.buttons.matching(NSPredicate(format: "label == 'More' AND identifier != 'TopOverflowBarButtonItem'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Undo Edit"].firstMatch.waitForExistence(timeout: 5), "no Undo Edit in the card’s menu")
         app.buttons["Undo Edit"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Undo the last edit?"].waitForExistence(timeout: 3), "undo didn’t ask first")
         shot("ui-undo-edit")
