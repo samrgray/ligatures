@@ -917,7 +917,16 @@ dialog.rel-dlg { width: min(420px, calc(100vw - 32px)); }
 .mail-text a { color: var(--accent); }
 .mail-note { margin: 0; color: var(--secondary); font-size: 13px; overflow-wrap: anywhere; }
 .mail-note.error { color: var(--danger); }
-.mail-actions { display: flex; gap: 8px; }
+.mail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mail-line { display: flex; align-items: center; gap: 8px; }
+.mail-line label { flex: none; width: 28px; color: var(--secondary); font-size: 13px; }
+.mail-attach { position: relative; overflow: hidden; }
+.mail-form .mail-attach input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.mail-attach:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mail-attach.off { color: var(--secondary); pointer-events: none; }
+.mail-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-width: 100%; overflow-wrap: anywhere; }
+.mail-files a { color: var(--accent); }
+.mail-frame { width: 100%; height: 200px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 .mail-actions a.btn { text-decoration: none; }
 .mail-links { display: flex; justify-content: space-between; gap: 12px; }
 .mail-form { display: flex; flex-direction: column; gap: 8px; width: 100%; }

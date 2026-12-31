@@ -7,7 +7,7 @@ const esc = (s) =>
 const FIRST = 5; // shown before “Show more”
 const FRESH = 2 * 60_000;
 
-let app = null; // { api, toast, handleError, session, contact, whenText, autosize, connect, icons }
+let app = null; // { api, toast, handleError, session, contact, people, whenText, autosize, connect, icons }
 const people = new Map(); // contact ID → what’s loaded and typed for them
 
 const emailsOf = (d) => [...new Set(d.card.emails.map((e) => e.value.trim()).filter(Boolean))];
@@ -18,7 +18,7 @@ function stateFor(d) {
   const key = emailsOf(d).join('\n').toLowerCase();
   let st = people.get(d.id);
   if (!st || st.key !== key) {
-    st = { key, status: 'idle', error: '', errors: [], messages: [], next: null, shown: FIRST, at: 0, open: null, bodies: {}, quotes: {}, replying: null, replies: {}, draft: null, busy: false, more: false };
+    st = { key, status: 'idle', error: '', errors: [], messages: [], next: null, shown: FIRST, at: 0, open: null, bodies: {}, quotes: {}, compose: null, formatted: null, busy: false, more: false };
     people.set(d.id, st);
   }
   return st;
@@ -34,43 +34,82 @@ export function linked(text) {
 
 const personName = (a) => a?.name || a?.email || '';
 
-function openMessage(st, m) {
+const FILES_MAX = 18 * 1024 * 1024; // Gmail’s 25 MB, less what encoding adds
+const written = (a) => (a.name && a.name !== a.email ? `${/[,;<>"@]/.test(a.name) ? `"${a.name.replace(/"/g, '')}"` : a.name} <${a.email}>` : a.email);
+const sizeText = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const query = (d, m) => `contact=${encodeURIComponent(d.id)}&account=${encodeURIComponent(m.accountId)}&message=${encodeURIComponent(m.id)}`;
+
+/** “Ava Chen <ava@x.com>, ben@x.com” as addresses. Whatever isn’t one comes back as `bad`. */
+function readAddresses(text) {
+  const out = [];
+  for (const part of text.match(/(?:"[^"]*"|[^,;\n])+/g) ?? []) {
+    const s = part.trim();
+    if (!s) continue;
+    const m = /^(.*?)<\s*([^<>\s]+)\s*>$/.exec(s);
+    const email = m ? m[2] : s;
+    if (!/^[^\s@<>(),;:"[\]\\]+@[^\s@<>(),;:"[\]\\]+\.[^\s@<>(),;:"[\]\\]+$/.test(email)) return { bad: s };
+    out.push({ email, name: m ? m[1].trim().replace(/^"(.*)"$/, '$1') : '' });
+  }
+  return { list: out };
+}
+
+function openMessage(d, st, m) {
   const b = st.bodies[m.id];
   if (!b) return '<p class="mail-note">Loading…</p>';
   if (b.error) return `<p class="mail-note error">${esc(b.error)}</p>`;
-  const to = b.to.map(personName).join(', ');
-  const replying = st.replying === m.id;
+  const cc = new Set((b.cc ?? []).map((a) => a.email.toLowerCase()));
+  const to = b.to.filter((a) => !cc.has(a.email.toLowerCase())).map(personName).join(', ');
+  const id = esc(m.id);
+  const act = (what, label) => `<button type="button" class="btn" data-mail="${what}" data-id="${id}">${label}</button>`;
+  const files = b.files ?? b.attachments.map((name) => ({ name, size: 0 }));
+  const designed = st.formatted?.id === m.id;
+  const composing = st.compose?.id === m.id;
   return `<div class="mail-full">
-      <p class="mail-note">${esc(personName(b.from))}${to ? ` to ${esc(to)}` : ''}</p>
-      <div class="mail-text">${linked(b.text) || '<span class="mail-note">No text in this email.</span>'}</div>
-      ${b.quoted ? `<button type="button" class="link" data-mail="quote" data-id="${esc(m.id)}" aria-expanded="${!!st.quotes[m.id]}">${st.quotes[m.id] ? 'Hide' : 'Show'} earlier messages</button>${st.quotes[m.id] ? `<div class="mail-text quoted">${linked(b.quoted)}</div>` : ''}` : ''}
-      ${b.attachments.length ? `<p class="mail-note">Attached: ${b.attachments.map(esc).join(', ')}. Open in Gmail to see ${b.attachments.length === 1 ? 'it' : 'them'}.</p>` : ''}
+      <p class="mail-note">${esc(personName(b.from))}${to ? ` to ${esc(to)}` : ''}${b.cc?.length ? `, Cc ${esc(b.cc.map(personName).join(', '))}` : ''}</p>
       ${
-        replying
-          ? `<div class="mail-form">
-              <label class="mail-note" for="mail-reply">Reply to ${esc(b.replyTo.name ? `${b.replyTo.name} (${b.replyTo.email})` : b.replyTo.email)}</label>
-              <textarea id="mail-reply" data-mail-input="reply" data-id="${esc(m.id)}" rows="4"${st.busy ? ' disabled' : ''}>${esc(st.replies[m.id] ?? '')}</textarea>
-              <div class="mail-actions"><button type="button" class="btn primary" data-mail="send-reply" data-id="${esc(m.id)}"${st.busy ? ' disabled' : ''}>${st.busy ? 'Sending…' : 'Send'}</button><button type="button" class="btn" data-mail="cancel-reply"${st.busy ? ' disabled' : ''}>Cancel</button></div>
-            </div>`
-          : `<div class="mail-actions">${b.replyTo ? `<button type="button" class="btn" data-mail="reply" data-id="${esc(m.id)}">Reply</button>` : ''}<a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">Open in Gmail</a></div>`
+        designed
+          ? `<iframe class="mail-frame" title="${esc(m.subject || 'Email')}" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" src="/api/messages/formatted?${esc(query(d, m))}${st.formatted.images ? '&amp;images=1' : ''}"></iframe>
+             <button type="button" class="link" data-mail="images" data-id="${id}" hidden>Load pictures (the sender may see that you opened it)</button>`
+          : `<div class="mail-text">${linked(b.text) || '<span class="mail-note">No text in this email.</span>'}</div>
+             ${b.quoted ? `<button type="button" class="link" data-mail="quote" data-id="${id}" aria-expanded="${!!st.quotes[m.id]}">${st.quotes[m.id] ? 'Hide' : 'Show'} earlier messages</button>${st.quotes[m.id] ? `<div class="mail-text quoted">${linked(b.quoted)}</div>` : ''}` : ''}`
+      }
+      ${b.formatted ? `<button type="button" class="link" data-mail="formatted" data-id="${id}">${designed ? 'Show as text' : 'Show original design'}</button>` : ''}
+      ${files.length ? `<ul class="mail-files" aria-label="Attachments">${files.map((f, n) => `<li><a href="/api/messages/attachment?${esc(query(d, m))}&amp;n=${n}" download="${esc(f.name)}" data-mail="file">${esc(f.name)}</a>${f.size ? ` <span class="mail-note">${sizeText(f.size)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+      ${
+        composing
+          ? composer(st)
+          : `<div class="mail-actions">${b.replyTo ? act('reply', 'Reply') : ''}${b.replyAll ? act('all', 'Reply All') : ''}${act('forward', 'Forward')}<a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">Open in Gmail</a></div>`
       }
     </div>`;
 }
 
-function newForm(d, st) {
-  const f = st.draft;
-  const emails = emailsOf(d);
+/** Everything you write goes through here: a new email, a reply, a reply to everyone, or a forward. */
+function composer(st) {
+  const f = st.compose;
   const off = st.busy ? ' disabled' : '';
+  const line = (k, label) => `<div class="mail-line"><label for="mail-${k}">${label}</label><input type="text" id="mail-${k}" data-mail-input="${k}" list="mail-people" autocomplete="off" spellcheck="false" value="${esc(f[k])}"${off}></div>`;
+  const original = f.mode === 'forward' ? st.bodies[f.id]?.files ?? [] : [];
   return `<div class="mail-form">
-      ${
-        emails.length > 1
-          ? `<label class="mail-note" for="mail-to">To</label><select id="mail-to" data-mail-input="to"${off}>${emails.map((e) => `<option${e === f.to ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select>`
-          : `<p class="mail-note">To ${esc(emails[0])}</p>`
-      }
-      <input type="text" data-mail-input="subject" aria-label="Subject" placeholder="Subject" autocomplete="off" value="${esc(f.subject)}"${off}>
-      <textarea data-mail-input="body" aria-label="Message" rows="5"${off}>${esc(f.body)}</textarea>
-      <div class="mail-actions"><button type="button" class="btn primary" data-mail="send-new"${off}>${st.busy ? 'Sending…' : 'Send'}</button><button type="button" class="btn" data-mail="cancel-new"${off}>Cancel</button></div>
+      ${line('to', 'To')}
+      ${f.more ? line('cc', 'Cc') + line('bcc', 'Bcc') : ''}
+      ${f.mode === 'new' ? `<input type="text" data-mail-input="subject" aria-label="Subject" placeholder="Subject" autocomplete="off" value="${esc(f.subject)}"${off}>` : ''}
+      <textarea data-mail-input="body" aria-label="Message" rows="${f.mode === 'new' ? 5 : 4}"${off}>${esc(f.body)}</textarea>
+      ${f.mode === 'forward' ? `<p class="mail-note">The original goes below what you write${original.length ? `, with ${original.length === 1 ? 'its attachment' : `its ${original.length} attachments`}` : ''}.</p>` : ''}
+      ${f.files.length ? `<ul class="mail-files" aria-label="Your attachments">${f.files.map((x, n) => `<li>${esc(x.name)} <span class="mail-note">${sizeText(x.size)}</span> <button type="button" class="link" data-mail="unfile" data-n="${n}" aria-label="Remove ${esc(x.name)}"${off}>Remove</button></li>`).join('')}</ul>` : ''}
+      <datalist id="mail-people"></datalist>
+      <div class="mail-actions"><button type="button" class="btn primary" data-mail="send"${off}>${st.busy ? 'Sending…' : 'Send'}</button><label class="btn mail-attach${st.busy ? ' off' : ''}">Attach<input type="file" multiple data-mail-file${off}></label>${f.more ? '' : `<button type="button" class="btn" data-mail="cc"${off}>Cc/Bcc</button>`}<button type="button" class="btn" data-mail="cancel"${off}>Cancel</button></div>
     </div>`;
+}
+
+function compose(d, st, mode, m) {
+  const b = m && st.bodies[m.id];
+  const all = mode === 'all' ? b.replyAll : null;
+  const to = mode === 'new' ? [{ name: d.card.displayName ?? '', email: emailsOf(d)[0] }] : mode === 'forward' ? [] : all?.to ?? [b.replyTo];
+  const cc = all?.cc ?? [];
+  const line = (list) => list.map(written).join(', ');
+  st.compose = { mode, id: m?.id ?? null, to: line(to), cc: line(cc), bcc: '', more: cc.length > 0, subject: '', body: '', files: [] };
+  redraw(d.id);
+  document.querySelector(mode === 'forward' ? '#mail-to' : `#mail [data-mail-input="${mode === 'new' ? 'subject' : 'body'}"]`)?.focus();
 }
 
 function inner(d) {
@@ -90,7 +129,7 @@ function inner(d) {
           <span class="mail-subject${m.unread ? ' unread' : ''}">${esc(m.subject || 'No subject')}</span>
           ${open ? '' : `<span class="mail-snippet">${esc(m.snippet)}</span>`}
         </button>
-        ${open ? openMessage(st, m) : ''}
+        ${open ? openMessage(d, st, m) : ''}
       </li>`;
     })
     .join('');
@@ -108,9 +147,9 @@ function inner(d) {
     ${st.errors.map((e) => `<p class="mail-note error">${esc(e)}</p>`).join('')}
     ${rows ? `<ul class="mail-list">${rows}</ul>` : ''}
     ${status}
-    ${st.draft ? newForm(d, st) : ''}
+    ${st.compose?.mode === 'new' ? composer(st) : ''}
     <div class="mail-links">
-      ${st.draft ? '' : `<button type="button" class="link" data-mail="new">${app.icons.plus} New email</button>`}
+      ${st.compose?.mode === 'new' ? '' : `<button type="button" class="link" data-mail="new">${app.icons.plus} New email</button>`}
       ${more && !loading ? `<button type="button" class="link" data-mail="more"${st.more ? ' disabled' : ''}>${st.more ? 'Loading…' : 'Show more'}</button>` : ''}
     </div>`;
 }
@@ -128,9 +167,10 @@ function redraw(id) {
   if (!el || d?.id !== id) return;
   const a = document.activeElement;
   const field = el.contains(a) ? a.dataset.mailInput : null;
-  const place = field && field !== 'to' ? [a.selectionStart, a.selectionEnd] : null;
+  const place = field ? [a.selectionStart, a.selectionEnd] : null;
   el.innerHTML = inner(d);
   size(el);
+  watchFrame(d, el);
   if (field) {
     const again = el.querySelector(`[data-mail-input="${field}"]`);
     again?.focus({ preventScroll: true });
@@ -140,11 +180,28 @@ function redraw(id) {
 
 const size = (el) => el.querySelectorAll('textarea').forEach((t) => app.autosize(t));
 
+/** A designed email is as tall as it needs to be. Its pictures stay off until you ask. */
+function watchFrame(d, el) {
+  const frame = el.querySelector('.mail-frame');
+  if (!frame) return;
+  frame.addEventListener('load', () => {
+    const doc = frame.contentDocument;
+    if (!doc?.body) return;
+    const fit = () => (frame.style.height = `${Math.min(4000, doc.documentElement.scrollHeight + 2)}px`);
+    fit();
+    new ResizeObserver(fit).observe(doc.body);
+    const remote = doc.querySelector('[src^="http"], [src^="//"], [background^="http"]') || /url\(\s*["']?(https?:)?\/\//i.test(doc.documentElement.innerHTML);
+    const button = el.querySelector('[data-mail="images"]');
+    if (button) button.hidden = !remote || !!stateFor(d).formatted?.images;
+  });
+}
+
 /** Called after the card is drawn: loads their email if it isn’t here or is a few minutes old. */
 export function mailShown(d) {
   const el = document.getElementById('mail');
   if (!el || !d) return;
   size(el);
+  watchFrame(d, el);
   const st = stateFor(d);
   if (reads() && st.status !== 'loading' && st.status !== 'error' && Date.now() - st.at > FRESH) load(d.id, st);
 }
@@ -202,10 +259,16 @@ export function openMail(d, m) {
   else redraw(d.id);
 }
 
-async function send(id, st, path, body, sent) {
+async function send(id, st, path, data, files, sent) {
   if (st.busy) return;
   st.busy = true;
   redraw(id);
+  let body = data;
+  if (files.length) {
+    body = new FormData();
+    body.set('data', JSON.stringify(data));
+    for (const f of files) body.append('file', f, f.name);
+  }
   try {
     await app.api(path, { method: 'POST', body });
     sent();
@@ -238,39 +301,68 @@ async function click(t) {
     case 'quote':
       st.quotes[t.dataset.id] = !st.quotes[t.dataset.id];
       return redraw(d.id);
-    case 'reply':
-      st.replying = t.dataset.id;
-      redraw(d.id);
-      return document.getElementById('mail-reply')?.focus();
-    case 'cancel-reply':
-      st.replying = null;
+    case 'formatted':
+      st.formatted = st.formatted?.id === m?.id ? null : { id: m.id, images: false };
       return redraw(d.id);
-    case 'send-reply': {
-      const text = st.replies[m?.id] ?? '';
-      if (!m || !text.trim()) return document.getElementById('mail-reply')?.focus();
-      return send(d.id, st, '/messages/thread', { contactId: d.id, accountId: m.accountId, messageId: m.id, to: st.bodies[m.id].replyTo.email, body: text }, () => {
-        delete st.replies[m.id];
-        st.replying = null;
-      });
-    }
+    case 'images':
+      st.formatted = { id: m.id, images: true };
+      return redraw(d.id);
     case 'new':
-      st.draft = { to: emailsOf(d)[0], subject: '', body: '' };
+    case 'reply':
+    case 'all':
+    case 'forward':
+      return compose(d, st, t.dataset.mail, m);
+    case 'cc':
+      st.compose.more = true;
       redraw(d.id);
-      return document.querySelector('#mail [data-mail-input="subject"]')?.focus();
-    case 'cancel-new':
-      st.draft = null;
+      return document.getElementById('mail-cc')?.focus();
+    case 'unfile':
+      st.compose.files.splice(Number(t.dataset.n), 1);
       return redraw(d.id);
-    case 'send-new': {
-      const f = st.draft;
-      const blank = !f.subject.trim() ? 'subject' : !f.body.trim() ? 'body' : null;
-      if (blank) return document.querySelector(`#mail [data-mail-input="${blank}"]`)?.focus();
-      const from = googleAccounts().find((a) => a.canReadEmail && a.canEmail) ?? googleAccounts().find((a) => a.canEmail);
-      if (!from) return app.connect(googleAccounts()[0].id);
-      return send(d.id, st, '/messages/email', { accountId: from.id, mode: 'individual', recipients: [{ contactId: d.id, email: f.to, name: d.card.displayName || '' }], subject: f.subject, body: f.body }, () => {
-        st.draft = null;
-      });
-    }
+    case 'cancel':
+      st.compose = null;
+      return redraw(d.id);
+    case 'send':
+      return sendCompose(d, st);
   }
+}
+
+function sendCompose(d, st) {
+  const f = st.compose;
+  const field = (k) => document.querySelector(`#mail [data-mail-input="${k}"]`)?.focus();
+  const people = {};
+  for (const k of ['to', 'cc', 'bcc']) {
+    const r = readAddresses(f[k]);
+    if (r.bad) {
+      app.toast(`“${r.bad}” isn’t an email address.`);
+      return field(k);
+    }
+    people[k] = r.list;
+  }
+  if (!people.to.length && !people.cc.length && !people.bcc.length) return field('to');
+  if (f.mode === 'new' && !f.subject.trim()) return field('subject');
+  if (!f.body.trim() && !f.files.length && f.mode !== 'forward') return field('body');
+  const done = () => {
+    st.compose = null;
+  };
+  if (f.mode === 'new') {
+    const from = googleAccounts().find((a) => a.canReadEmail && a.canEmail) ?? googleAccounts().find((a) => a.canEmail);
+    if (!from) return app.connect(googleAccounts()[0].id);
+    return send(d.id, st, '/messages/email', { accountId: from.id, ...people, subject: f.subject, body: f.body }, f.files, done);
+  }
+  const m = st.messages.find((x) => x.id === f.id);
+  return send(d.id, st, '/messages/thread', { contactId: d.id, accountId: m.accountId, messageId: m.id, ...people, body: f.body, forward: f.mode === 'forward' }, f.files, done);
+}
+
+/** People you might mean, for the address being typed: the ones before it stay. */
+function suggest(input) {
+  const list = document.getElementById('mail-people');
+  if (!list) return;
+  const cut = Math.max(input.value.lastIndexOf(','), input.value.lastIndexOf(';')) + 1;
+  const before = input.value.slice(0, cut) + (cut ? ' ' : '');
+  const typed = input.value.slice(cut).trim();
+  const hits = typed.length < 2 || typed.includes('>') ? [] : app.people(typed).slice(0, 8);
+  list.innerHTML = hits.map((a) => `<option value="${esc(before + written(a))}"></option>`).join('');
 }
 
 export function initMail(deps) {
@@ -284,8 +376,19 @@ export function initMail(deps) {
     const d = app.contact();
     if (!t.dataset?.mailInput || !d) return;
     const st = stateFor(d);
-    if (t.dataset.mailInput === 'reply') st.replies[t.dataset.id] = t.value;
-    else if (st.draft) st.draft[t.dataset.mailInput] = t.value;
+    if (st.compose) st.compose[t.dataset.mailInput] = t.value;
+    if (t.getAttribute('list')) suggest(t);
     if (t.tagName === 'TEXTAREA') app.autosize(t);
+  });
+  document.addEventListener('change', (e) => {
+    const d = app.contact();
+    const f = d && e.target.dataset?.mailFile != null && stateFor(d).compose;
+    if (!f) return;
+    f.files.push(...e.target.files);
+    if (f.files.reduce((n, x) => n + x.size, 0) > FILES_MAX) {
+      f.files.splice(f.files.length - e.target.files.length);
+      app.toast('That’s too big for Gmail. The most is 18 MB of attachments in all.');
+    }
+    redraw(d.id);
   });
 }

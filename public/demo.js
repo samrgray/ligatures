@@ -587,10 +587,16 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       return { status: 'sent' };
     }
     case 'POST messages':
+      const f = body instanceof FormData ? JSON.parse(body.get('data')) : b;
+      const files = body instanceof FormData ? body.getAll('file').map((x) => ({ name: x.name, type: x.type, size: x.size })) : [];
       if (id === 'thread') {
-        const c = find(b.contactId);
-        const m = demoMail(c).find((x) => x.id === b.messageId);
-        demoSent(c, m.subject.startsWith('Re:') ? m.subject : `Re: ${m.subject}`, b.body);
+        const c = find(f.contactId);
+        const m = demoMail(c).find((x) => x.id === f.messageId);
+        const again = f.forward ? /^fwd?:/i : /^re:/i;
+        demoSent(c, again.test(m.subject) ? m.subject : `${f.forward ? 'Fwd' : 'Re'}: ${m.subject}`, f.body || m.text, f, files);
+      } else if (Array.isArray(f.to)) {
+        const c = D.contacts.find((x) => [...f.to, ...f.cc, ...f.bcc].some((a) => x.card.emails.some((e) => e.value.toLowerCase() === a.email.toLowerCase())));
+        if (c) demoSent(c, f.subject, f.body, f, files);
       } else if ((b.recipients ?? []).length === 1) {
         const c = D.contacts.find((x) => x.id === b.recipients[0].contactId);
         if (c) demoSent(c, b.subject, b.body);
@@ -653,10 +659,10 @@ function demoMail(c) {
   return D.mail[c.id];
 }
 
-function demoSent(c, subject, text) {
+function demoSent(c, subject, text, { to, cc = [] } = {}, files = []) {
   const mail = demoMail(c);
   const last = mail[mail.length - 1];
-  mail.unshift({ ...copy(last), id: `${c.id}-${uid()}`, direction: 'out', from: { name: 'You', email: 'you@example.com' }, to: [last.replyTo], subject, text, snippet: text.replace(/\s+/g, ' ').slice(0, 140), quoted: '', attachments: [], at: Date.now() });
+  mail.unshift({ ...copy(last), id: `${c.id}-${uid()}`, direction: 'out', from: { name: 'You', email: 'you@example.com' }, to: Array.isArray(to) ? [...to, ...cc] : [last.replyTo], cc, files, subject, text, snippet: text.replace(/\s+/g, ' ').slice(0, 140), quoted: '', attachments: [], at: Date.now() });
 }
 
 /** A simple stand-in for the AI: everyone whose first name is in the note was seen, and “X works at Y” is a new company. */

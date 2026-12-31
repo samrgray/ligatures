@@ -1,9 +1,9 @@
 import type { AccountRow, Data, Env } from '../../../lib/types';
-import { HttpError, json, readJson } from '../../../lib/http';
+import { HttpError, json } from '../../../lib/http';
 import { requireFeature } from '../../../lib/features';
 import { requireUser } from '../../../lib/session';
 import { canSendEmail, sendGmail } from '../../../lib/providers/google';
-import { buildEmail, isEmail, type Address } from '../../../lib/email';
+import { isEmail, mimeText, readCompose, readRecipients, type Address } from '../../../lib/email';
 import { ownedContacts } from '../../../lib/contacts';
 
 const MAX_GROUP = 100;
@@ -13,6 +13,9 @@ interface Body {
   mode?: unknown;
   groupTo?: unknown;
   recipients?: unknown;
+  to?: unknown;
+  cc?: unknown;
+  bcc?: unknown;
   subject?: unknown;
   body?: unknown;
 }
@@ -21,10 +24,12 @@ interface Body {
 // One email per call: individually, one recipient; as a group, everyone on one message.
 // The browser sends individual emails one at a time, which keeps each call well inside
 // Cloudflare’s per-request limits and lets you watch progress.
+// Or, for one email you address yourself: { accountId, to, cc, bcc: [{ name, email }], subject, body }.
+// Attachments: send a form with that as `data`, and each file as `file`.
 export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request, env, data }) => {
   const user = requireUser(data.user);
   requireFeature(env, 'gmail');
-  const b = await readJson<Body>(request);
+  const { b, files } = (await readCompose(request)) as { b: Body; files: Awaited<ReturnType<typeof readCompose>>['files'] };
 
   const account = await env.DB
     .prepare('SELECT * FROM accounts WHERE id = ?1 AND user_id = ?2')
@@ -39,7 +44,12 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
   const subject = typeof b.subject === 'string' ? b.subject.replace(/[\r\n]+/g, ' ').trim().slice(0, 300) : '';
   const body = typeof b.body === 'string' ? b.body.slice(0, 50000) : '';
   if (!subject) throw new HttpError(400, 'Add a subject.');
-  if (!body.trim()) throw new HttpError(400, 'Write a message.');
+  if (!body.trim() && !files.length) throw new HttpError(400, 'Write a message.');
+
+  if (Array.isArray(b.to)) {
+    const sent = await sendGmail({ env, db: env.DB, account }, mimeText({ ...readRecipients(b), subject, body, files }));
+    return json({ ok: true, messageId: sent.id });
+  }
 
   if (!Array.isArray(b.recipients)) throw new HttpError(400, 'No recipients.');
   const recipients = (b.recipients as { contactId?: unknown; email?: unknown; name?: unknown }[]).map((r) => ({
@@ -64,7 +74,7 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
     addresses.push({ name: r.name, email: r.email });
   }
   const bcc = mode === 'group' && b.groupTo !== 'to';
-  const raw = buildEmail({ to: bcc ? [] : addresses, bcc: bcc ? addresses : [], subject, body });
+  const raw = mimeText({ to: bcc ? [] : addresses, bcc: bcc ? addresses : [], subject, body, files });
 
   const sent = await sendGmail({ env, db: env.DB, account }, raw);
 

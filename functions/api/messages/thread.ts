@@ -1,30 +1,11 @@
-import type { AccountRow, Data, Env } from '../../../lib/types';
-import { HttpError, json, readJson } from '../../../lib/http';
+import type { Data, Env } from '../../../lib/types';
+import { HttpError, json } from '../../../lib/http';
 import { requireFeature } from '../../../lib/features';
 import { requireUser } from '../../../lib/session';
-import { loadContact } from '../../../lib/contacts';
-import { provider } from '../../../lib/providers';
-import { canReadEmail, canSendEmail, sendGmail } from '../../../lib/providers/google';
-import { readMail } from '../../../lib/providers/gmail';
-import { buildEmail } from '../../../lib/email';
-import type { UserRow } from '../../../lib/types';
-
-async function find(env: Env, user: UserRow, contactId: string, accountId: string) {
-  const { row, account: home } = await loadContact(env.DB, user, contactId);
-  const account = await env.DB
-    .prepare(`SELECT * FROM accounts WHERE id = ?1 AND user_id = ?2 AND provider = 'google'`)
-    .bind(accountId, user.id)
-    .first<AccountRow>();
-  if (!account) throw new HttpError(404, 'That account isn’t connected to Ligatures.');
-  if (!canReadEmail(account)) throw new HttpError(403, 'Ligatures doesn’t have permission to see this Gmail account. Connect Gmail again.', 'gmail_read_scope');
-  const emails = provider(home.provider).toCard(JSON.parse(row.data_json ?? '{}')).emails.map((e) => e.value);
-  return { account, emails };
-}
-
-const messageId = (v: unknown) => {
-  if (typeof v !== 'string' || !/^[\w-]{1,64}$/.test(v)) throw new HttpError(400, 'Which email?');
-  return v;
-};
+import { canSendEmail, sendGmail } from '../../../lib/providers/google';
+import { filesIn, forwarded, readMail } from '../../../lib/providers/gmail';
+import { mailWith, messageId } from '../../../lib/mail';
+import { checkFiles, mimeText, readCompose, readRecipients } from '../../../lib/email';
 
 // GET /api/messages/thread?contact=ID&account=ID&message=ID → one email in full
 export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, env, data }) => {
@@ -32,32 +13,47 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
   requireFeature(env, 'gmail');
   const q = new URL(request.url).searchParams;
   const id = messageId(q.get('message'));
-  const { account, emails } = await find(env, user, q.get('contact') ?? '', q.get('account') ?? '');
+  const { account, emails } = await mailWith(env, user, q.get('contact') ?? '', q.get('account') ?? '');
   const { message } = await readMail({ env, db: env.DB, account }, id, emails);
   return json(message);
 };
 
-// POST /api/messages/thread  { contactId, accountId, messageId, to, body }  → reply in the same thread.
-// `to` is the address the person saw; if that’s not who the reply would go to, nothing is sent.
+// POST /api/messages/thread  { contactId, accountId, messageId, to, cc, bcc: [{ name, email }], body, forward? }
+//   → a reply in the same thread, or a forward with the original and its attachments.
+// It goes to exactly the people sent here, which are the ones on screen. Attachments: send a form with
+// that as `data`, and each file as `file`. Older apps send one address as `to`; if that’s not who the
+// reply would go to, nothing is sent.
 export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request, env, data }) => {
   const user = requireUser(data.user);
   requireFeature(env, 'gmail');
-  const b = await readJson<Record<string, unknown>>(request);
+  const { b, files } = await readCompose(request);
   const id = messageId(b.messageId);
+  const forward = b.forward === true;
   const text = typeof b.body === 'string' ? b.body.slice(0, 50_000) : '';
-  if (!text.trim()) throw new HttpError(400, 'Write a message.');
-  const { account, emails } = await find(env, user, String(b.contactId ?? ''), String(b.accountId ?? ''));
+  if (!text.trim() && !files.length && !forward) throw new HttpError(400, 'Write a message.');
+  const people = Array.isArray(b.to) ? readRecipients(b) : null;
+  if (forward && !people) throw new HttpError(400, 'Add someone to send it to.');
+  const { account, emails } = await mailWith(env, user, String(b.contactId ?? ''), String(b.accountId ?? ''));
   if (!canSendEmail(account)) {
     throw new HttpError(403, 'Ligatures doesn’t have permission to send email from this account yet. Connect Gmail and try again.', 'gmail_scope');
   }
   const ctx = { env, db: env.DB, account };
-  const { message, messageIdHeader, references } = await readMail(ctx, id, emails);
-  const to = message.replyTo;
-  if (!to) throw new HttpError(400, 'This email has no address to reply to.');
-  if (String(b.to ?? '').toLowerCase() !== to.email.toLowerCase()) {
-    throw new HttpError(409, 'Who this reply goes to has changed. Open the email again and check.', 'conflict');
+  const { message, raw, messageIdHeader, references } = await readMail(ctx, id, emails);
+  if (forward) {
+    const all = [...files, ...(await filesIn(ctx, raw))];
+    checkFiles(all);
+    const original = forwarded(raw, text.trimEnd());
+    const subject = /^fwd?:/i.test(message.subject) ? message.subject : `Fwd: ${message.subject}`.trim();
+    const sent = await sendGmail(ctx, mimeText({ ...people!, subject, body: [text.trimEnd(), original.text].filter(Boolean).join('\n\n'), html: original.html, files: all }));
+    return json({ ok: true, messageId: sent.id });
+  }
+  if (!people) {
+    if (!message.replyTo) throw new HttpError(400, 'This email has no address to reply to.');
+    if (String(b.to ?? '').toLowerCase() !== message.replyTo.email.toLowerCase()) {
+      throw new HttpError(409, 'Who this reply goes to has changed. Open the email again and check.', 'conflict');
+    }
   }
   const subject = /^re:/i.test(message.subject) ? message.subject : `Re: ${message.subject}`.trim();
-  const sent = await sendGmail(ctx, buildEmail({ to: [to], subject, body: text, inReplyTo: messageIdHeader, references }), message.threadId);
+  const sent = await sendGmail(ctx, mimeText({ ...(people ?? { to: [message.replyTo!] }), subject, body: text, files, inReplyTo: messageIdHeader, references }), message.threadId);
   return json({ ok: true, messageId: sent.id });
 };

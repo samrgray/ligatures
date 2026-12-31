@@ -236,13 +236,23 @@ function toHttpError(e: unknown): never {
 
 // ---------------------------------------------------------------- Gmail
 
-/** Send one RFC 2822 message (base64url) through the account’s Gmail, in an existing thread if given. */
-export async function sendGmail(ctx: ProviderCtx, raw: string, threadId?: string): Promise<{ id: string }> {
+/** Send one email (from `mimeText`) through the account’s Gmail, in an existing thread if given. */
+export async function sendGmail(ctx: ProviderCtx, mime: string, threadId?: string): Promise<{ id: string }> {
+  // Uploaded as it is, rather than encoded a second time as JSON, which attachments are too big for.
+  const edge = `ligatures-${crypto.randomUUID()}`;
+  const upload = {
+    url: `${urls(ctx.env).gmail}/upload/gmail/v1/users/me/messages/send?uploadType=multipart`,
+    headers: { 'content-type': `multipart/related; boundary="${edge}"` },
+    body: `--${edge}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(threadId ? { threadId } : {})}\r\n--${edge}\r\nContent-Type: message/rfc822\r\n\r\n${mime}\r\n--${edge}--\r\n`,
+  };
+  const small = {
+    url: `${urls(ctx.env).gmail}/gmail/v1/users/me/messages/send`,
+    headers: {},
+    body: mime.length < 1_000_000 ? JSON.stringify({ raw: btoa(mime).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), ...(threadId ? { threadId } : {}) }) : '',
+  };
+  const { url, headers, body } = small.body ? small : upload;
   try {
-    return await request<{ id: string }>(ctx, `${urls(ctx.env).gmail}/gmail/v1/users/me/messages/send`, {
-      method: 'POST',
-      body: JSON.stringify({ raw, ...(threadId ? { threadId } : {}) }),
-    });
+    return await request<{ id: string }>(ctx, url, { method: 'POST', headers, body });
   } catch (e) {
     if (e instanceof GoogleApiError) {
       if (e.status === 403 && /insufficient|scope/i.test(e.message + e.reason)) {

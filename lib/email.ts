@@ -1,8 +1,8 @@
-// Builds a plain-text email as an RFC 2822 message for the Gmail API.
+// Builds a plain-text email, with any attachments, as an RFC 2822 message for the Gmail API.
 // Everything non-ASCII (curly quotes, accents, emoji) is UTF-8: headers as RFC 2047
 // encoded-words, the body as base64.
 
-import { HttpError } from './http';
+import { HttpError, readJson } from './http';
 
 export interface Address {
   name: string;
@@ -60,17 +60,55 @@ function messageIds(s: string): string[] {
   return (s.match(/<[^<>\s]{1,400}>/g) ?? []).filter((id) => ASCII.test(id));
 }
 
+export interface Attachment {
+  name: string;
+  type: string;
+  bytes: Uint8Array;
+  /** For a picture inside a designed email: what the design calls it. */
+  cid?: string;
+}
+
+export interface Outgoing {
+  to: Address[];
+  cc?: Address[];
+  bcc?: Address[];
+  subject: string;
+  body: string;
+  /** The same again as HTML, when forwarding a designed email. */
+  html?: string;
+  files?: Attachment[];
+  inReplyTo?: string;
+  references?: string;
+}
+
+/** Gmail’s limit is 25 MB once encoded, which adds about a third. */
+export const MAX_FILES = 18 * 1024 * 1024;
+
+const wrapped = (bytes: Uint8Array) => b64(bytes).replace(/.{76}/g, '$&\r\n');
+
+/** A file’s name in a header, as old and new mail apps each read it. */
+function fileHeaders(f: Attachment): string {
+  const name = oneLine(f.name).replace(/["\\/]/g, '_').slice(0, 150) || 'file';
+  // Attached messages and multiparts can’t be base64, so those go as plain files.
+  const type = /^(?!message\/|multipart\/)[\w.+-]{1,60}\/[\w.+-]{1,100}$/.test(f.type) ? f.type : 'application/octet-stream';
+  const plain = name.replace(/[^\x20-\x7e]/g, '_');
+  const full = plain === name ? '' : `;\r\n filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+  const cid = f.cid && /^[\x21-\x7e]{1,200}$/.test(f.cid) && !/[<>]/.test(f.cid) ? `Content-ID: <${f.cid}>\r\n` : '';
+  return `Content-Type: ${type}\r\nContent-Transfer-Encoding: base64\r\n${cid}Content-Disposition: ${cid ? 'inline' : 'attachment'};\r\n filename="${plain}"${full}`;
+}
+
 /**
- * Returns the message as base64url, ready for `users.messages.send`.
- * With only `bcc`, there is no To header; recipients see “undisclosed recipients”.
+ * The message as RFC 2822 text, all ASCII. With only `bcc`, there is no To header; recipients see
+ * “undisclosed recipients”.
  */
-export function buildEmail(msg: { to: Address[]; bcc?: Address[]; subject: string; body: string; inReplyTo?: string; references?: string }): string {
-  const all = [...msg.to, ...(msg.bcc ?? [])];
+export function mimeText(msg: Outgoing): string {
+  const all = [...msg.to, ...(msg.cc ?? []), ...(msg.bcc ?? [])];
   if (!all.length) throw new HttpError(400, 'No recipients.');
   for (const a of all) if (!isEmail(a.email)) throw new HttpError(400, `“${a.email}” isn’t an email address.`);
 
   const headers = ['MIME-Version: 1.0'];
   if (msg.to.length) headers.push(`To: ${addressList(msg.to)}`);
+  if (msg.cc?.length) headers.push(`Cc: ${addressList(msg.cc)}`);
   if (msg.bcc?.length) headers.push(`Bcc: ${addressList(msg.bcc)}`);
   headers.push(`Subject: ${encodeWords(oneLine(msg.subject), '\r\n ')}`);
   const parent = messageIds(msg.inReplyTo ?? '')[0];
@@ -78,11 +116,62 @@ export function buildEmail(msg: { to: Address[]; bcc?: Address[]; subject: strin
     const refs = [...new Set([...messageIds(msg.references ?? ''), parent])];
     headers.push(`In-Reply-To: ${parent}`, `References: ${refs.slice(-20).join('\r\n ')}`);
   }
-  headers.push('Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64');
+  const plain = `Content-Type: text/plain; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrapped(utf8.encode(msg.body.replace(/\r?\n/g, '\r\n')))}`;
+  const or = `=_or_${crypto.randomUUID()}`; // “=_” can’t turn up in base64
+  const text = msg.html
+    ? `Content-Type: multipart/alternative; boundary="${or}"\r\n\r\n--${or}\r\n${plain}\r\n--${or}\r\nContent-Type: text/html; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrapped(utf8.encode(msg.html))}\r\n--${or}--`
+    : plain;
+  if (!msg.files?.length) return `${headers.join('\r\n')}\r\n${text}`;
+  const edge = `=_ligatures_${crypto.randomUUID()}`;
+  headers.push(`Content-Type: multipart/mixed; boundary="${edge}"`);
+  const parts = [text, ...msg.files.map((f) => `${fileHeaders(f)}\r\n\r\n${wrapped(f.bytes)}`)];
+  return `${headers.join('\r\n')}\r\n\r\n${parts.map((p) => `--${edge}\r\n${p}\r\n`).join('')}--${edge}--\r\n`;
+}
 
-  const body = b64(utf8.encode(msg.body.replace(/\r?\n/g, '\r\n'))).replace(/.{76}/g, '$&\r\n');
-  const message = `${headers.join('\r\n')}\r\n\r\n${body}`;
-  return btoa(message).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** Addresses from the browser: checked, and each only once, in the first of to, cc and bcc it’s in. */
+export function readRecipients(b: { to?: unknown; cc?: unknown; bcc?: unknown }, most = 100): { to: Address[]; cc: Address[]; bcc: Address[] } {
+  const seen = new Set<string>();
+  const list = (v: unknown) =>
+    (Array.isArray(v) ? v : []).flatMap((r: { email?: unknown; name?: unknown }) => {
+      const email = typeof r?.email === 'string' ? r.email.trim() : '';
+      if (!isEmail(email)) throw new HttpError(400, `“${email.slice(0, 100) || 'blank'}” isn’t an email address.`);
+      if (seen.has(email.toLowerCase())) return [];
+      seen.add(email.toLowerCase());
+      return [{ email, name: typeof r.name === 'string' ? r.name.slice(0, 200) : '' }];
+    });
+  const out = { to: list(b.to), cc: list(b.cc), bcc: list(b.bcc) };
+  if (!seen.size) throw new HttpError(400, 'Add someone to send it to.');
+  if (seen.size > most) throw new HttpError(400, `Gmail takes at most ${most} people on one email.`);
+  return out;
+}
+
+/** What someone wrote: JSON, or a form with the same JSON as `data` and any attachments as `file`. */
+export async function readCompose(request: Request): Promise<{ b: Record<string, unknown>; files: Attachment[] }> {
+  if (!/^multipart\/form-data/i.test(request.headers.get('content-type') ?? '')) return { b: await readJson<Record<string, unknown>>(request), files: [] };
+  if (Number(request.headers.get('content-length')) > MAX_FILES + 1024 * 1024) throw new HttpError(413, TOO_BIG, 'too_big');
+  let form: FormData;
+  let b: unknown;
+  try {
+    form = await request.formData();
+    b = JSON.parse(String(form.get('data')));
+  } catch {
+    throw new HttpError(400, 'That message couldn’t be read.', 'bad_form');
+  }
+  if (!b || typeof b !== 'object') throw new HttpError(400, 'That message couldn’t be read.', 'bad_form');
+  const files: Attachment[] = [];
+  for (const f of form.getAll('file') as unknown as (File | string)[]) {
+    if (typeof f === 'string') continue;
+    files.push({ name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) });
+  }
+  checkFiles(files);
+  return { b: b as Record<string, unknown>, files };
+}
+
+const TOO_BIG = 'Those attachments are too big for Gmail. The most is 18 MB in all.';
+
+export function checkFiles(files: Attachment[]): void {
+  if (files.reduce((n, f) => n + f.bytes.length, 0) > MAX_FILES) throw new HttpError(413, TOO_BIG, 'too_big');
+  if (files.length > 50) throw new HttpError(400, 'That’s too many attachments. The most is 50.');
 }
 
 // ---------------------------------------------------------------- reading

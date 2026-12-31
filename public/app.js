@@ -58,8 +58,8 @@ async function api(path, { method = 'GET', body } = {}, tries = 3) {
   if (DEMO) return demoApi(path, { method, body });
   const res = await fetch('/api' + path, {
     method,
-    headers: body ? { 'content-type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
+    headers: body && !(body instanceof FormData) ? { 'content-type': 'application/json' } : {},
+    body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
     credentials: 'same-origin',
   });
   const data = await res.json().catch(() => ({}));
@@ -3376,6 +3376,11 @@ initMail({
   whenText: (at) => whenText(at),
   autosize: (ta) => autosize(ta),
   icons: ICON,
+  /** Contacts matching what’s typed in an address line, as { name, email }. */
+  people: (typed) => {
+    const words = typed.toLowerCase().split(/\s+/);
+    return S.contacts.filter((c) => c.email && words.every((w) => c.displayName.toLowerCase().includes(w) || c.email.toLowerCase().includes(w))).map((c) => ({ name: c.displayName, email: c.email }));
+  },
   // Off to Google for permission, and back to this contact.
   connect(accountId) {
     try {

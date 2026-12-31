@@ -154,12 +154,36 @@ const authed = (req) => /^Bearer at-/.test(req.headers.authorization ?? '');
 
 // ---- mail: 20 with Ava (two pages), including HTML-only, quoted, and look-alike addresses
 const mail = [];
+const files = new Map(); // attachment ID → base64url
+/** An email in several parts. Like Gmail, files come as an ID to fetch. */
+function addParts(id, threadId, labelIds, headers, type, chunks, at) {
+  let snippet = '';
+  const parts = chunks.map((chunk, n) => {
+    const [h, ...rest] = chunk.replace(/^\r\n/, '').replace(/\r\n$/, '').split('\r\n\r\n');
+    const own = h.replace(/\r\n[ \t]+/g, ' ').split('\r\n').map((l) => ({ name: l.slice(0, l.indexOf(':')), value: l.slice(l.indexOf(':') + 1).trim() }));
+    const get = (k) => own.find((x) => x.name.toLowerCase() === k)?.value ?? '';
+    const text = rest.join('\r\n\r\n');
+    const bytes = get('content-transfer-encoding') === 'base64' ? Buffer.from(text, 'base64') : Buffer.from(text, 'utf8');
+    const star = /filename\*=UTF-8''([^;\s]+)/.exec(get('content-disposition'))?.[1];
+    const filename = star ? decodeURIComponent(star) : /filename="([^"]*)"/.exec(get('content-disposition'))?.[1] ?? '';
+    const part = { partId: String(n), mimeType: get('content-type').split(';')[0], filename, headers: own };
+    if (!filename && !get('content-id')) {
+      if (/^text\//.test(part.mimeType)) snippet ||= bytes.toString('utf8').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 150);
+      return { ...part, body: { size: bytes.length, data: bytes.toString('base64url') } };
+    }
+    files.set(`${id}-a${n}`, bytes.toString('base64url'));
+    return { ...part, body: { size: bytes.length, attachmentId: `${id}-a${n}` } };
+  });
+  mail.push({ id, threadId, labelIds, snippet, internalDate: String(at), payload: { mimeType: type.split(';')[0], headers, body: { size: 0 }, parts } });
+}
 function addMail(id, threadId, labelIds, raw, at) {
   const [head, ...rest] = raw.split('\r\n\r\n');
   const headers = head.replace(/\r\n[ \t]+/g, ' ').split('\r\n').map((l) => ({ name: l.slice(0, l.indexOf(':')), value: l.slice(l.indexOf(':') + 1).trim() }));
   const type = headers.find((x) => x.name === 'Content-Type')?.value ?? 'text/plain';
   let bytes = Buffer.from(rest.join('\r\n\r\n'), 'utf8');
   if (headers.some((x) => x.name === 'Content-Transfer-Encoding' && x.value === 'base64')) bytes = Buffer.from(rest.join(''), 'base64');
+  const multi = /^multipart\/\w+; boundary="([^"]+)"/.exec(type);
+  if (multi) return addParts(id, threadId, labelIds, headers, type, rest.join('\r\n\r\n').split(`--${multi[1]}`).slice(1, -1), at);
   const snippet = bytes.toString('utf8').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 150).replace(/&(?!\w+;)/g, '&amp;').replace(/'/g, '&#39;');
   mail.push({ id, threadId, labelIds, snippet, internalDate: String(at), payload: { mimeType: type.split(';')[0], headers, body: { data: bytes.toString('base64url'), size: bytes.length } } });
 }
@@ -174,6 +198,13 @@ function addMail(id, threadId, labelIds, raw, at) {
   m(3, AVA, ME, '=?UTF-8?B?Q2Fmw6kg4oCUIHBsYW5z?=', '<html><head><style>p{color:red}</style></head><body><p>Hi Sam,</p><p>It&rsquo;s <b>open</b> &amp; ready.<script>alert(1)</script></p><img src=x onerror=alert(2)></body></html>', 50, { html: true });
   m(4, 'Not Ava <not.ava.chen@example.com>', ME, 'A different person', 'You should not see this on Ava’s card.', 1);
   m(5, AVA, ME, '<b>Tags</b> in a subject', '<img src=x onerror=alert(3)> stays text', 60, { extra: 'Reply-To: ava.studio@example.com\r\n' });
+  const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  addMail('m30', 'th30', ['INBOX'], [
+    `From: ${AVA}`, `To: ${ME}, Ben Okafor <ben@example.com>`, 'Cc: "Fox, Dana" <dana@example.com>', 'Subject: Garden plan', 'Date: Tue, 29 Dec 2026 10:00:00 -0800', 'Message-ID: <m30@mail.example.com>', 'Content-Type: multipart/mixed; boundary="edge"', '',
+    '--edge', 'Content-Type: text/html; charset="UTF-8"', '', '<h1 style="color:#a03">Garden</h1><p>The plan is attached.</p><img src="cid:logo" width="40" height="40"><img src="https://tracker.example.com/p.gif"><script>parent.document.title="pwned"</script><img src=x onerror="parent.document.title=1"><a href="https://example.com/">Map</a>',
+    '--edge', 'Content-Type: image/png', 'Content-Transfer-Encoding: base64', 'Content-ID: <logo>', '', PIXEL,
+    '--edge', 'Content-Type: application/pdf', 'Content-Transfer-Encoding: base64', "Content-Disposition: attachment; filename*=UTF-8''Caf%C3%A9%20plan.pdf", '', Buffer.from('%PDF-1.4 plan').toString('base64'),
+    '--edge--'].join('\r\n'), Date.now() - 4 * HOUR);
   for (let i = 6; i < 22; i++) m(i, AVA, ME, `Older note ${i}`, `Note ${i}`, 100 + i * 10);
 }
 
@@ -276,13 +307,16 @@ http
 
     // ---- People API
     if (!authed(req)) return send(res, 401, { error: { code: 401, status: 'UNAUTHENTICATED', message: 'bad token' } });
-    if (path === '/gmail/v1/users/me/messages/send') {
+    if (path === '/gmail/v1/users/me/profile') return send(res, 200, { emailAddress: 'ligature.test@gmail.com' });
+    if (path === '/gmail/v1/users/me/messages/send' || path === '/upload/gmail/v1/users/me/messages/send') {
       if (!granted.has('https://www.googleapis.com/auth/gmail.send')) {
         return send(res, 403, { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Request had insufficient authentication scopes.' } });
       }
-      const raw = Buffer.from(JSON.parse(body).raw, 'base64url').toString('latin1');
+      const edge = /boundary="([^"]+)"/.exec(req.headers['content-type'])?.[1];
+      const upload = edge && body.split(`--${edge}`).slice(1, 3).map((x) => x.slice(x.indexOf('\r\n\r\n') + 4, -2));
+      const raw = upload ? upload[1] : Buffer.from(JSON.parse(body).raw, 'base64url').toString('latin1');
       sent.push(raw);
-      const threadId = JSON.parse(body).threadId ?? `t-${sent.length}`;
+      const threadId = JSON.parse(upload ? upload[0] : body).threadId ?? `t-${sent.length}`;
       addMail(`msg-${sent.length}`, threadId, ['SENT'], raw, Date.now());
       return send(res, 200, { id: `msg-${sent.length}`, threadId });
     }
@@ -291,6 +325,8 @@ http
         return send(res, 403, { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Request had insufficient authentication scopes.' } });
       }
       const id = path.split('/')[6];
+      const file = path.split('/')[8];
+      if (file) return send(res, 200, { size: 1, data: files.get(decodeURIComponent(file)) });
       if (id) {
         const m = mail.find((x) => x.id === id);
         if (!m) return send(res, 404, { error: { code: 404, status: 'NOT_FOUND', message: 'Requested entity was not found.' } });
