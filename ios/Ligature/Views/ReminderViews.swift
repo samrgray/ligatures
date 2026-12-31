@@ -386,6 +386,8 @@ struct PeoplePicker: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("pick-person")
+            .accessibilityAddTraits(on ? .isSelected : [])
         }
         .listStyle(.plain)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")

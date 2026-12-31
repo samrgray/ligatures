@@ -461,12 +461,13 @@ final class LigatureUITests: XCTestCase {
             search.tap()
             search.typeText(name)
             sleep(1)
-            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.tap()
+            app.buttons.matching(identifier: "pick-person").matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.tap()
             if app.buttons["Clear text"].exists { app.buttons["Clear text"].tap() }
         }
         shot("ui-newgroup-people")
         for label in ["Cancel", "Close", "close"] where app.buttons[label].firstMatch.isHittable { app.buttons[label].firstMatch.tap(); break }
         sleep(1)
+        XCTAssertTrue(app.navigationBars["2 Chosen"].exists, "people weren’t picked: \(app.navigationBars.allElementsBoundByIndex.map(\.identifier))")
         app.navigationBars["2 Chosen"].buttons.element(boundBy: 0).tap()
         let text = element("new-message-text")
         XCTAssertTrue(text.waitForExistence(timeout: 5), "no message box for the group")
