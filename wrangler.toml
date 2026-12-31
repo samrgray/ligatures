@@ -22,3 +22,10 @@ ALLOW_SIGNUPS = "first"
 binding = "DB"
 database_name = "ligature"
 database_id = "4249f71c-de5a-4115-8504-0fa1eba0a35f"
+
+# Passes requests to your Mac and back, for Signal, iMessage and texts. The Worker in workers/relay
+# must have been deployed first, or this deploy fails. Leave it out to do without them.
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+script_name = "ligature-relay"
