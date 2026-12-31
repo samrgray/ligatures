@@ -1,3 +1,4 @@
+import UIKit
 import Foundation
 
 /// Sample data for the demo build (launched with `-demo`), used for screenshots and for
@@ -192,36 +193,117 @@ extension Store {
         return BulkParse(fields: fields, people: people)
     }
 
-    /// A few made-up texts and Signal messages with someone.
-    func demoChats(_ id: String) -> ChatPage {
-        guard let phone = details[id]?.card.phones.first?.value else { return ChatPage(connected: true, messages: [], targets: [], next: nil, from: nil) }
-        let sample: [(String, Bool, Double, String, [String])] = [
-            ("signal", true, 28, "What’s the address again?", []),
-            ("signal", false, 27.02, "", ["photo"]),
-            ("signal", false, 27, "Sent you the address here.", []),
-            ("imessage", true, 2.6, "We’re at the table by the window.", []),
-            ("imessage", false, 2, "Running ten minutes late, sorry!", []),
-        ]
-        let made = sample.enumerated().map { i, m in
-            ChatMessage(id: "\(id)-c\(i)", service: m.0, direction: m.1 ? "out" : "in", text: m.3, attachments: m.4,
-                        at: Date().addingTimeInterval(-m.2 * 3600).timeIntervalSince1970 * 1000, status: m.1 ? "sent" : nil)
-        }
-        let targets = ["imessage", "signal"].map { ChatTarget(id: $0, service: $0, address: phone, existing: true) }
-        return ChatPage(connected: true, messages: made + (demoSentChats[id] ?? []), targets: targets, next: nil, from: nil,
-                        groups: [ChatGroup(id: "dinner", service: "signal", name: "Dinner Crew", count: 6, message: demoGroupMessages(id)[1])])
+    func demoKey(_ id: String, _ group: String?) -> String { "\(id) \(group ?? "")" }
+
+    func demoCan(mine: Bool) -> ChatAbilities {
+        let later = Date().addingTimeInterval(86_400).timeIntervalSince1970 * 1000
+        return ChatAbilities(reply: true, react: true, editUntil: mine ? later : 0, unsendUntil: mine ? later : 0)
     }
 
-    /// A made-up group chat.
-    func demoGroupMessages(_ id: String) -> [ChatMessage] {
-        let sample: [(String?, Double, String)] = [
-            ("Priya", 70, "Last week was fun."),
-            (nil, 46, "Dinner at ours on Friday?"),
-            (details[id]?.card.givenName ?? "Them", 45, "Count me in. I’ll bring wine."),
-        ]
-        return sample.enumerated().map { i, m in
-            ChatMessage(id: "g\(i)", service: "signal", direction: m.0 == nil ? "out" : "in", text: m.2, attachments: [],
-                        at: Date().addingTimeInterval(-m.1 * 3600).timeIntervalSince1970 * 1000, status: m.0 == nil ? "sent" : nil, sender: m.0)
+    /// How long ago each demo contact last wrote, so the Messages list has an order.
+    private func demoAge(_ id: String) -> Double {
+        Double(abs((Int(id.dropFirst("demo-".count)) ?? 0) - 7)) * 9
+    }
+
+    /// A made-up conversation with someone, or in a group. What you send and change stays until you leave the demo.
+    func demoThread(_ id: String, group: String? = nil) -> [ChatMessage] {
+        if let have = demoThreads[demoKey(id, group)] { return have }
+        let made: [ChatMessage]
+        let start = Date()
+        if let group {
+            let sample: [(String?, Double, String)] = [
+                ("Priya", 70, "Last week was fun."),
+                (nil, 46, "Dinner at ours on Friday?"),
+                (details[id]?.card.givenName ?? "Them", 45, "Count me in. I’ll bring wine."),
+            ]
+            made = sample.enumerated().map { i, m in
+                ChatMessage(id: "\(group) \(i)", service: "signal", direction: m.0 == nil ? "out" : "in", text: m.2, attachments: [],
+                            at: start.addingTimeInterval(-m.1 * 3600).timeIntervalSince1970 * 1000, status: m.0 == nil ? "sent" : nil, sender: m.0,
+                            reactions: m.0 == nil ? [ChatReaction(emoji: "❤️", count: 3, mine: false)] : nil, can: demoCan(mine: m.0 == nil))
+            }
+        } else {
+            let sample: [(String, Bool, Double, String, [String])] = [
+                ("signal", true, 28, "What’s the address again?", []),
+                ("signal", false, 27.02, "", ["photo"]),
+                ("signal", false, 27, "Sent you the address here.", []),
+                ("imessage", true, 2.6, "We’re at the table by the window.", []),
+                ("imessage", false, 2, "Running ten minutes late, sorry!", []),
+            ]
+            made = sample.enumerated().map { i, m in
+                ChatMessage(id: "\(m.0) \(id)-c\(i)", service: m.0, direction: m.1 ? "out" : "in", text: m.3, attachments: m.4,
+                            at: start.addingTimeInterval(-(m.2 + demoAge(id)) * 3600).timeIntervalSince1970 * 1000, status: m.1 ? "sent" : nil,
+                            photos: m.4.isEmpty ? nil : [0], reply: i == 2 ? ChatQuote(sender: "", mine: true, text: "What’s the address again?") : nil,
+                            reactions: i == 3 ? [ChatReaction(emoji: "👍", count: 1, mine: false)] : nil, seen: m.1, can: demoCan(mine: m.1))
+            }
         }
+        demoThreads[demoKey(id, group)] = made
+        return made
+    }
+
+    func demoChats(_ id: String) -> ChatPage {
+        guard let phone = details[id]?.card.phones.first?.value else { return ChatPage(connected: true, messages: [], targets: [], next: nil, from: nil) }
+        let targets = ["imessage", "signal"].map { ChatTarget(id: "chat \($0)", service: $0, address: phone, existing: true) }
+        return ChatPage(connected: true, messages: demoThread(id), targets: targets, next: nil, from: nil, groups: [demoGroup(id)])
+    }
+
+    private func demoGroup(_ id: String) -> ChatGroup {
+        let all = demoThread(id, group: "dinner")
+        return ChatGroup(id: "dinner", service: "signal", name: "Dinner Crew", count: 6, target: "chat dinner", message: all.last(where: \.mine) ?? all[0])
+    }
+
+    func demoChange(_ id: String, group: String?, message: String, action: String, emoji: String?, text: String?) {
+        var all = demoThread(id, group: group)
+        guard let i = all.firstIndex(where: { $0.id == message }) else { return }
+        switch action {
+        case "unsend":
+            all.remove(at: i)
+        case "edit":
+            all[i].text = text ?? ""
+            all[i].edited = true
+        default:
+            var r = (all[i].reactions ?? []).filter { !$0.mine }
+            if action == "react", let emoji { r.append(ChatReaction(emoji: emoji, count: 1, mine: true)) }
+            all[i].reactions = r
+        }
+        demoThreads[demoKey(id, group)] = all
+    }
+
+    func demoPhoto() -> UIImage {
+        let size = CGSize(width: 900, height: 675)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            UIColor(hex: 0xBFD3E2).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            UIColor(hex: 0xF4DDA8).setFill()
+            ctx.cgContext.fillEllipse(in: CGRect(x: 610, y: 90, width: 130, height: 130))
+            for (color, x, top) in [(UInt32(0x8FA99A), CGFloat(-120), CGFloat(300)), (0x6E8C7B, 260, 390)] {
+                UIColor(hex: color).setFill()
+                ctx.cgContext.fillEllipse(in: CGRect(x: x, y: top, width: 900, height: 900))
+            }
+        }
+    }
+
+    func demoChatInbox() -> InboxChatPage {
+        var all = [7, 8, 5, 10, 2].map { n -> InboxChat in
+            let id = "demo-\(n)"
+            let last = demoThread(id).max { $0.at < $1.at }!
+            let chat = "\(last.service)-\(n)"
+            return InboxChat(id: chat, service: last.service, group: false, name: "", count: 2, contacts: [id], unread: n == 8 && !demoRead.contains(chat) ? 1 : 0,
+                             target: "chat \(last.service)", message: last)
+        }
+        let dinner = demoThread("demo-7", group: "dinner")
+        all.append(InboxChat(id: "dinner", service: "signal", group: true, name: "Dinner Crew", count: 6, contacts: ["demo-7", "demo-0"], unread: 0,
+                             target: "chat dinner", message: dinner.max { $0.at < $1.at }!))
+        return InboxChatPage(connected: true, chats: all, next: nil, from: nil)
+    }
+
+    func demoMailInbox() -> InboxMailPage {
+        let all = [7, 11, 14].compactMap { n -> MailSummary? in
+            guard var m = demoMail("demo-\(n)").first?.0 else { return nil }
+            m.contacts = ["demo-\(n)"]
+            m.threadId = m.id
+            return m
+        }
+        return InboxMailPage(connected: true, messages: all, next: nil, from: nil, errors: [])
     }
 
     /// A simple stand-in for the AI: everyone whose first name is in the note was seen today, and “met Lee Moon” is someone new.
@@ -280,7 +362,7 @@ extension Store {
             let to = [m.0 ? them : you]
             return (
                 MailSummary(id: "\(id)-m\(i)", accountId: "demo", direction: m.0 ? "out" : "in", from: from, to: to, subject: m.2,
-                            snippet: m.3.replacingOccurrences(of: "\n", with: " "), at: Date().addingTimeInterval(-m.1 * 3600).timeIntervalSince1970 * 1000, unread: false),
+                            snippet: m.3.replacingOccurrences(of: "\n", with: " "), at: Date().addingTimeInterval(-(m.1 + demoAge(id)) * 3600).timeIntervalSince1970 * 1000, unread: false),
                 MailMessage(from: from, to: to, text: m.3, quoted: m.4, attachments: [], replyTo: them, url: "https://mail.google.com/")
             )
         }

@@ -43,6 +43,11 @@ final class API {
         try await send("DELETE", path, body: nil)
     }
 
+    /// Sends raw bytes, such as a photo.
+    func upload<T: Decodable>(_ path: String, _ data: Data, type: String) async throws -> T {
+        try await send("POST", path, raw: data, type: type)
+    }
+
     /// Raw bytes, such as a recording.
     func data(_ path: String) async throws -> Data {
         guard let url = URL(string: "/api" + path, relativeTo: baseURL) else {
@@ -68,6 +73,10 @@ final class API {
     }
 
     private func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]?) async throws -> T {
+        try await send(method, path, raw: body.map { try JSONSerialization.data(withJSONObject: $0) }, type: "application/json")
+    }
+
+    private func send<T: Decodable>(_ method: String, _ path: String, raw: Data?, type: String) async throws -> T {
         guard let url = URL(string: "/api" + path, relativeTo: baseURL) else {
             throw APIError(status: 0, message: "Bad server address.", code: nil, contact: nil)
         }
@@ -76,9 +85,9 @@ final class API {
         req.timeoutInterval = 60
         req.setValue("application/json", forHTTPHeaderField: "accept")
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
-        if let body {
-            req.setValue("application/json", forHTTPHeaderField: "content-type")
-            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        if let raw {
+            req.setValue(type, forHTTPHeaderField: "content-type")
+            req.httpBody = raw
         }
         let data: Data
         let response: URLResponse

@@ -16,7 +16,17 @@ final class Store {
     var fields: [FieldDef] = []
     /// Signal, iMessage and texts from a Mac: on, none or off.
     var macMessages = "off"
-    var demoSentChats: [String: [ChatMessage]] = [:]
+    /// Open conversations and their photos, only while the app is.
+    @ObservationIgnored private var chatModels: [String: ChatModel] = [:]
+    @ObservationIgnored let chatPhotos: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 150
+        return c
+    }()
+    @ObservationIgnored private var photosLoading = 0
+    @ObservationIgnored private(set) lazy var inbox = InboxModel(store: self)
+    @ObservationIgnored var demoThreads: [String: [ChatMessage]] = [:]
+    @ObservationIgnored var demoRead: Set<String> = []
     var contacts: [ContactRow] = []
     var relationships: [Relationship] = []
     var reminders: [Reminder] = []
@@ -116,6 +126,7 @@ final class Store {
         UserDefaults.standard.set(on, forKey: "demo")
         syncSoonTask?.cancel()
         demo = on
+        forgetMessages()
         accounts = []
         fields = []
         contacts = []
@@ -193,6 +204,7 @@ final class Store {
         if !demo { let _: Empty? = try? await api.post("/auth/logout", [:]) }
         Keychain.delete("session")
         api.token = nil
+        forgetMessages()
         accounts = []
         fields = []
         pinned = []
@@ -659,7 +671,37 @@ final class Store {
         let _: Empty = try await api.post("/messages/thread", ["contactId": id, "accountId": m.accountId, "messageId": m.id, "to": to, "body": body])
     }
 
-    /// Recent Signal, iMessage and text messages, live from your Mac.
+    /// Recent email with anyone in Ligatures, for the Messages list.
+    func mailInbox(page: String?) async throws -> InboxMailPage {
+        if demo { return demoMailInbox() }
+        return try await api.get("/messages/inbox?" + query(page.map { [("page", $0)] } ?? []))
+    }
+
+    // MARK: - Signal, iMessage and texts, live from your Mac
+
+    /// The conversation with a contact, or in a group they’re in. The same one each time, so what you’ve half written stays.
+    func chatModel(_ id: String, group: ChatGroup? = nil) -> ChatModel {
+        let key = "\(id) \(group?.id ?? "")"
+        if let have = chatModels[key] { return have }
+        let made = ChatModel(contactId: id, group: group, store: self)
+        chatModels[key] = made
+        return made
+    }
+
+    /// Forgets every message on this iPhone, on signing out or switching the demo.
+    private func forgetMessages() {
+        chatModels = [:]
+        chatPhotos.removeAllObjects()
+        inbox = InboxModel(store: self)
+        demoThreads = [:]
+    }
+
+    /// Conversations with anyone in Ligatures.
+    func chatInbox(before: String?) async throws -> InboxChatPage {
+        if demo { return demoChatInbox() }
+        return try await api.get("/chats/inbox?" + query(before.map { [("before", $0)] } ?? []))
+    }
+
     func chats(_ id: String, page: String?) async throws -> ChatPage {
         if demo { return demoChats(id) }
         return try await api.get("/chats/history?" + query([("contact", id)] + (page.map { [("page", $0)] } ?? [])))
@@ -667,18 +709,78 @@ final class Store {
 
     /// The latest in a group chat they’re in.
     func chatGroup(_ id: String, group: String) async throws -> [ChatMessage] {
-        if demo { return demoGroupMessages(id) }
+        if demo { return demoThread(id, group: group) }
         let page: ChatGroupPage = try await api.get("/chats/group?" + query([("contact", id), ("group", group)]))
         return page.messages
     }
 
-    func sendChat(_ id: String, target: ChatTarget, text: String, requestId: String) async throws {
+    /// A photo in a message. Kept only in memory, and a few at a time so the Mac keeps up.
+    func chatPhoto(_ t: ChatPhotoTarget) async throws -> UIImage {
+        if let have = chatPhotos.object(forKey: t.id as NSString) { return have }
+        let image: UIImage
+        if demo {
+            image = demoPhoto()
+        } else {
+            while photosLoading >= 3 { try await Task.sleep(for: .milliseconds(200)) }
+            photosLoading += 1
+            defer { photosLoading -= 1 }
+            let data = try await api.data("/chats/photo?" + query([("contact", t.contactId), ("message", t.message), ("n", String(t.n))]))
+            guard let made = UIImage(data: data) else { throw APIError(status: 0, message: "That photo can’t be opened.", code: "no_photo", contact: nil) }
+            image = made
+        }
+        chatPhotos.setObject(image, forKey: t.id as NSString)
+        return image
+    }
+
+    /// Hands a photo to the Mac, ready to send. What it’s called there is good for 15 minutes.
+    func uploadChatPhoto(_ data: Data, type: String) async throws -> String {
+        struct R: Decodable { let photo: String }
+        if demo { return "demo" }
+        let r: R = try await api.upload("/chats/photo", data, type: type)
+        return r.photo
+    }
+
+    func sendChat(_ id: String, group: ChatGroup?, target: String, service: String, text: String, photo: String?, replyTo: ChatMessage?, requestId: String) async throws {
         if demo {
             try await Task.sleep(nanoseconds: 300_000_000)
-            demoSentChats[id, default: []].append(ChatMessage(id: requestId, service: target.service, direction: "out", text: text, attachments: [], at: Date().timeIntervalSince1970 * 1000, status: "sent"))
+            _ = demoThread(id, group: group?.id)
+            demoThreads[demoKey(id, group?.id)]?.append(ChatMessage(
+                id: "\(group?.id ?? service) \(requestId)", service: service, direction: "out", text: text, attachments: photo == nil ? [] : ["photo"],
+                at: Date().timeIntervalSince1970 * 1000, status: "sent", photos: photo == nil ? nil : [0],
+                reply: replyTo.map { ChatQuote(sender: $0.sender ?? "", mine: $0.mine, text: $0.summary) }, can: demoCan(mine: true)))
             return
         }
-        let _: Empty = try await api.post("/chats/send", ["contactId": id, "target": target.id, "text": text, "requestId": requestId])
+        var body: [String: Any] = ["contactId": id, "target": target, "text": text, "requestId": requestId]
+        if let photo { body["photo"] = photo }
+        if let replyTo { body["replyTo"] = replyTo.id }
+        let _: Empty = try await api.post("/chats/send", body)
+    }
+
+    /// React, unreact, edit or unsend.
+    func changeChat(_ id: String, group: ChatGroup?, message: String, action: String, emoji: String?, text: String?) async throws {
+        if demo { return demoChange(id, group: group?.id, message: message, action: action, emoji: emoji, text: text) }
+        var body: [String: Any] = ["contactId": id, "message": message, "action": action]
+        if let emoji { body["emoji"] = emoji }
+        if let text { body["text"] = text }
+        let _: Empty = try await api.post("/chats/change", body)
+    }
+
+    /// Marks a conversation read, on your phone and Mac too.
+    func readChat(_ id: String, chat: String) async throws {
+        if demo {
+            demoRead.insert(chat)
+            return
+        }
+        let _: Empty = try await api.post("/chats/read", ["contactId": id, "chat": chat])
+    }
+
+    /// Who’s typing to you, for the optional typing extras. With `target`, first shows them whether you are.
+    func chatTyping(_ id: String, target: String?, on: Bool) async throws -> [String] {
+        if demo { return [] }
+        var body: [String: Any] = ["contactId": id, "on": on]
+        if let target { body["target"] = target }
+        let r: ChatTyping = try await api.post("/chats/typing", body)
+        return r.typing
     }
 
     private func query(_ items: [(String, String)]) -> String {
@@ -1438,6 +1540,7 @@ final class Store {
     }
 
     private func expired() {
+        forgetMessages()
         Keychain.delete("session")
         api.token = nil
         clearCache()

@@ -49,6 +49,8 @@ targets:
         # Recording how to say someone’s name, and talking to Log Updates.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Ligatures listens when you log updates by talking, and when you record how to say someone’s name."
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Ligatures turns what you say into text when you log updates by talking."
+        # Saving a photo from a message.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Ligatures saves a photo from a message when you ask it to."
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
   LigatureUITests:
     type: bundle.ui-testing

@@ -1,178 +1,8 @@
+import PhotosUI
 import SwiftUI
 
-// Recent Signal, iMessage and text messages with a contact, and sending from here. They come
-// live from your Mac each time (see public/mac/helper.mjs). Nothing is saved on the server or
-// the iPhone.
-
-struct ChatMessage: Codable, Identifiable, Hashable {
-    let id: String
-    /// "signal" or "imessage" (which covers SMS and RCS too).
-    let service: String
-    /// "in" from them, "out" from you.
-    let direction: String
-    let text: String
-    /// What came with it: "photo", "voice message"…
-    let attachments: [String]
-    /// Milliseconds since 1970.
-    let at: Double
-    /// For yours: sent, sending or failed.
-    let status: String?
-    /// Who wrote it, in a group.
-    var sender: String? = nil
-
-    var date: Date { Date(timeIntervalSince1970: at / 1000) }
-    var mine: Bool { direction == "out" }
-    var attached: String { attachments.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: ", ") }
-}
-
-/// Somewhere a message can go: a conversation you have, or a number to start one with.
-struct ChatTarget: Codable, Identifiable, Hashable {
-    let id: String
-    let service: String
-    let address: String
-    let existing: Bool
-}
-
-/// A group chat they’re in with you, and your latest message there (or theirs, if you’ve said nothing lately).
-struct ChatGroup: Codable, Identifiable, Hashable {
-    let id: String
-    let service: String
-    let name: String
-    let count: Int
-    let message: ChatMessage
-
-    var title: String { name.isEmpty ? "Group" : name }
-}
-
-struct ChatGroupPage: Codable {
-    let messages: [ChatMessage]
-}
-
-struct ChatPage: Codable {
-    let connected: Bool
-    let messages: [ChatMessage]
-    let targets: [ChatTarget]
-    let next: String?
-    /// How far back `messages` is complete: anything before this may have gaps.
-    let from: Double?
-    var groups: [ChatGroup]? = nil
-}
-
-func chatServiceName(_ service: String) -> String { service == "signal" ? "Signal" : "iMessage or text" }
-
-/// One contact’s messages, shared by the card and the conversation opened from it.
-@MainActor
-@Observable
-final class ChatModel {
-    let contactId: String
-    private let store: Store
-
-    private(set) var messages: [ChatMessage] = []
-    private(set) var targets: [ChatTarget] = []
-    private(set) var groups: [ChatGroup] = []
-    private(set) var next: String?
-    private(set) var loaded = false
-    private(set) var loading = false
-    private(set) var loadingOlder = false
-    private(set) var sending = false
-    private(set) var error: String?
-    var sendError: String?
-    var text = ""
-    var picked: String?
-    private var from: Double = 0
-    private var hasOlder = false
-    private var loadedAt = Date.distantPast
-    private var request: (key: String, id: String)?
-
-    init(contactId: String, store: Store) {
-        self.contactId = contactId
-        self.store = store
-    }
-
-    /// Oldest first, leaving out anything older than a gap.
-    var shown: [ChatMessage] { messages.filter { $0.at >= from }.sorted { $0.at < $1.at } }
-    var target: ChatTarget? { targets.first { $0.id == picked } ?? targets.first }
-    var canSend: Bool { !sending && target != nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-
-    func load() async {
-        guard !loading else { return }
-        loading = true
-        defer { loading = false }
-        do {
-            let page = try await store.chats(contactId, page: nil)
-            let oldest = page.from ?? 0
-            // Older ones you loaded stay, unless so long has passed that there could be a gap.
-            if hasOlder, Date().timeIntervalSince(loadedAt) < 600 {
-                let fresh = Set(page.messages.map(\.id))
-                messages = page.messages + messages.filter { $0.at < oldest && !fresh.contains($0.id) }
-            } else {
-                messages = page.messages
-                next = page.next
-                from = oldest
-                hasOlder = false
-            }
-            targets = page.targets
-            groups = page.groups ?? []
-            // Keep sending the way the last message came, unless you’ve picked another.
-            if !targets.contains(where: { $0.id == picked }) { picked = targets.first?.id }
-            loadedAt = .now
-            loaded = true
-            error = nil
-        } catch is CancellationError {
-            return
-        } catch {
-            show(error)
-        }
-    }
-
-    func older() async {
-        guard let cursor = next, !loadingOlder else { return }
-        loadingOlder = true
-        defer { loadingOlder = false }
-        do {
-            let page = try await store.chats(contactId, page: cursor)
-            let have = Set(messages.map(\.id))
-            messages += page.messages.filter { !have.contains($0.id) }
-            next = page.next
-            from = page.from ?? 0
-            hasOlder = true
-        } catch is CancellationError {
-            return
-        } catch {
-            show(error)
-        }
-    }
-
-    func send() async {
-        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canSend, let target else { return }
-        // If the connection drops, trying again reuses the same request, so it can’t send twice.
-        let key = target.id + "\n" + body
-        let id = request.flatMap { $0.key == key ? $0.id : nil } ?? UUID().uuidString
-        request = (key, id)
-        sending = true
-        sendError = nil
-        do {
-            try await store.sendChat(contactId, target: target, text: body, requestId: id)
-            text = ""
-            request = nil
-        } catch is CancellationError {
-            sendError = "Ligatures lost track of this message. Check the conversation before sending it again."
-        } catch {
-            // The server answered, so another try is a new message.
-            if let e = error as? APIError, e.status != 0 { request = nil }
-            if (error as? APIError)?.code == "signed_out" { store.handle(error) }
-            sendError = error.localizedDescription
-        }
-        sending = false
-        await load()
-    }
-
-    private func show(_ error: Error) {
-        if (error as? APIError)?.code == "signed_out" { return store.handle(error) }
-        self.error = error.localizedDescription
-    }
-}
+// Recent Signal, iMessage and text messages with a contact, and sending from here. The models are
+// in Chats.swift.
 
 /// The latest few messages on a contact’s card. Tap for the whole conversation.
 struct ChatSection: View {
@@ -191,7 +21,7 @@ struct ChatSection: View {
                 let recent = Array(model.shown.suffix(3))
                 if !recent.isEmpty {
                     Button { open = true } label: {
-                        ChatBubbles(messages: recent, links: false)
+                        ChatBubbles(messages: recent, contactId: id)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -231,18 +61,18 @@ struct ChatSection: View {
             }
         }
         .task(id: "\(id) \(phase == .active)") {
-            let m = model?.contactId == id ? model! : ChatModel(contactId: id, store: store)
+            let m = store.chatModel(id)
             model = m
             // New messages turn up while you’re looking.
             while phase == .active, !Task.isCancelled {
-                if !m.sending { await m.load() }
-                try? await Task.sleep(for: .seconds(m.error == nil ? 15 : 60))
+                await m.poll()
+                try? await Task.sleep(for: .seconds(3))
             }
         }
         .sheet(isPresented: $open) {
             if let model { ChatView(model: model, name: name) }
         }
-        .sheet(item: $group) { ChatGroupView(contactId: id, group: $0) }
+        .sheet(item: $group) { ChatView(model: store.chatModel(id, group: $0), name: $0.title) }
     }
 
     private func groupRow(_ g: ChatGroup) -> some View {
@@ -255,7 +85,7 @@ struct ChatSection: View {
                 Text(Reminder.whenText(m.date)).font(.app(.caption)).foregroundStyle(.secondary)
             }
             Text("\(chatServiceName(g.service)) · \(g.count) people").font(.app(.footnote)).foregroundStyle(.secondary)
-            Text("\(who): \([m.text, m.attached].filter { !$0.isEmpty }.joined(separator: " · "))")
+            Text("\(who): \(m.summary)")
                 .font(.app(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
         }
         .multilineTextAlignment(.leading)
@@ -264,44 +94,107 @@ struct ChatSection: View {
     }
 }
 
-/// The conversation, with a box to write in.
+/// A conversation in a sheet of its own, from a contact’s card.
 struct ChatView: View {
-    @Bindable var model: ChatModel
+    let model: ChatModel
     let name: String
-
     @Environment(\.dismiss) private var dismiss
-    @FocusState private var typing: Bool
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    if model.next != nil {
-                        Button { Task { await model.older() } } label: {
-                            if model.loadingOlder { ProgressView() } else { Text("Show Earlier").font(.app(.subheadline, .medium)) }
-                        }
-                        .disabled(model.loadingOlder)
-                    }
-                    if model.shown.isEmpty, model.loaded {
-                        Text("No recent messages with them.").font(.app(.subheadline)).foregroundStyle(.secondary)
-                    }
-                    ChatBubbles(messages: model.shown, links: true)
+            ChatScreen(model: model, name: name)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.disabled(model.sending) }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
-            }
-            .defaultScrollAnchor(.bottom)
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom) { bar }
-            .background(PaperBackground())
-            .navigationTitle(name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.disabled(model.sending) }
-            }
         }
         .interactiveDismissDisabled(model.sending)
+    }
+}
+
+/// The conversation, with a box to write in. Hold a message for what you can do with it.
+struct ChatScreen: View {
+    @Bindable var model: ChatModel
+    let name: String
+
+    @Environment(\.scenePhase) private var phase
+    @FocusState private var typing: Bool
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var addingPhoto = false
+    @State private var unsending: ChatMessage?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                if model.next != nil {
+                    Button { Task { await model.older() } } label: {
+                        if model.loadingOlder { ProgressView() } else { Text("Show Earlier").font(.app(.subheadline, .medium)) }
+                    }
+                    .disabled(model.loadingOlder)
+                }
+                if model.shown.isEmpty {
+                    if model.loaded {
+                        Text(model.group == nil ? "No recent messages with them." : "No recent messages.").font(.app(.subheadline)).foregroundStyle(.secondary)
+                    } else if model.error == nil {
+                        ProgressView().padding(.vertical, 20)
+                    }
+                }
+                ChatBubbles(messages: model.shown, contactId: model.contactId, actions: ChatActions(
+                    react: { m, e in Task { await model.react(m, e) } },
+                    reply: { m in
+                        model.startReply(m)
+                        typing = true
+                    },
+                    edit: { m in
+                        model.startEditing(m)
+                        typing = true
+                    },
+                    unsend: { unsending = $0 }
+                ))
+                if !model.typists.isEmpty {
+                    Text("Typing on \(model.typists.map { $0 == "signal" ? "Signal" : "iMessage" }.joined(separator: " and "))…")
+                        .font(.app(.footnote)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.bottom)
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) { bar }
+        .background(PaperBackground())
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: phase == .active) {
+            while phase == .active, !Task.isCancelled {
+                await model.poll()
+                await model.typingTick()
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+        .onChange(of: model.text) { Task { await model.wrote() } }
+        .onDisappear { Task { await model.stoppedTyping() } }
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            pickerItem = nil
+            addingPhoto = true
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    model.addPhoto(data)
+                } else {
+                    model.sendError = "That photo can’t be opened here."
+                }
+                addingPhoto = false
+            }
+        }
+        .confirmationDialog("Unsend this message?", isPresented: Binding(get: { unsending != nil }, set: { if !$0 { unsending = nil } }),
+                            titleVisibility: .visible, presenting: unsending) { m in
+            Button("Unsend", role: .destructive) { Task { await model.unsend(m) } }
+        } message: { _ in
+            Text("It’s removed for everyone, on phones that support it. They may already have seen it.")
+        }
     }
 
     private var bar: some View {
@@ -309,21 +202,62 @@ struct ChatView: View {
             if let e = model.sendError ?? model.error {
                 Text(e).font(.app(.footnote)).foregroundStyle(.red)
             }
-            if let target = model.target {
-                if model.targets.count > 1 {
-                    Picker("Send with", selection: Binding(get: { target.id }, set: { model.picked = $0 })) {
-                        ForEach(model.targets) { Text(label($0)).tag($0.id) }
+            if model.sendsTo != nil {
+                if model.group != nil {
+                    Text("Goes to everyone in the group").font(.app(.footnote)).foregroundStyle(.secondary)
+                } else if let target = model.target {
+                    if model.targets.count > 1 {
+                        Picker("Send with", selection: Binding(get: { target.id }, set: { model.pick($0) })) {
+                            ForEach(model.targets) { Text(label($0)).tag($0.id) }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .font(.app(.footnote))
+                        .disabled(model.sending || model.editing != nil)
+                        .accessibilityIdentifier("chat-target")
+                    } else {
+                        Text(label(target)).font(.app(.footnote)).foregroundStyle(.secondary)
                     }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .font(.app(.footnote))
-                    .disabled(model.sending)
-                    .accessibilityIdentifier("chat-target")
-                } else {
-                    Text(label(target)).font(.app(.footnote)).foregroundStyle(.secondary)
+                }
+                if model.editing != nil {
+                    about("Editing your message", nil, cancel: "Stop editing") { model.stopEditing() }
+                } else if let r = model.replying {
+                    about(r.mine ? "Replying to yourself" : "Replying to \((r.sender ?? "").isEmpty ? name : r.sender!)", r.summary, cancel: "Don’t reply to it") { model.stopReply() }
+                }
+                if let photo = model.photo, model.editing == nil {
+                    Image(uiImage: photo.image)
+                        .resizable().scaledToFill()
+                        .frame(width: 84, height: 84)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .accessibilityLabel("Photo to send")
+                        .overlay(alignment: .topTrailing) {
+                            Button { model.photo = nil } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 22))
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(Theme.card, Theme.ink)
+                                    .padding(4)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(model.sending)
+                            .accessibilityLabel("Remove photo")
+                        }
                 }
                 HStack(alignment: .bottom, spacing: 10) {
-                    TextField("Message", text: $model.text, axis: .vertical)
+                    if model.editing == nil {
+                        PhotosPicker(selection: $pickerItem, matching: .images) {
+                            Group {
+                                if addingPhoto { ProgressView() } else { Image(systemName: "photo").font(.system(size: 20)) }
+                            }
+                            .frame(width: 36, height: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .disabled(model.sending || addingPhoto)
+                        .accessibilityLabel("Add photo")
+                        .accessibilityIdentifier("chat-photo")
+                    }
+                    TextField(model.group == nil ? "Message" : "Message \(name)", text: $model.text, axis: .vertical)
                         .lineLimit(1...8)
                         .font(.app(.body))
                         .focused($typing)
@@ -334,11 +268,13 @@ struct ChatView: View {
                         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line, lineWidth: 0.5))
                         .accessibilityIdentifier("chat-text")
                     Button { Task { await model.send() } } label: {
-                        if model.sending { ProgressView() } else { Text("Send") }
+                        if model.sending { ProgressView() } else { Text(model.editing == nil ? "Send" : "Save") }
                     }
                     .buttonStyle(TactileButtonStyle(kind: .primary))
-                    .disabled(!model.canSend)
+                    .disabled(!model.canSend || addingPhoto)
                 }
+            } else if model.group != nil, model.loaded {
+                Text("You can only read this group here.").font(.app(.footnote)).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -347,89 +283,88 @@ struct ChatView: View {
         .background(.bar)
     }
 
+    /// What the next message answers or changes, and a way out.
+    private func about(_ title: String, _ text: String?, cancel: String, _ stop: @escaping () -> Void) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            RoundedRectangle(cornerRadius: 1.5).fill(Theme.brand).frame(width: 3)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.app(.footnote, .semibold))
+                if let text { Text(text).font(.app(.footnote)).foregroundStyle(.secondary).lineLimit(2) }
+            }
+            Spacer(minLength: 0)
+            Button(action: stop) {
+                Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+                    .frame(width: 32, height: 32).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.sending)
+            .accessibilityLabel(cancel)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private func label(_ t: ChatTarget) -> String {
         let same = model.targets.filter { $0.service == t.service }.count
         return same > 1 ? "\(chatServiceName(t.service)), \(t.address)" : chatServiceName(t.service)
     }
 }
 
-/// The latest in a group chat they’re in. Only for reading: messages go to one person at a time.
-struct ChatGroupView: View {
-    let contactId: String
-    let group: ChatGroup
-
-    @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var messages: [ChatMessage]?
-    @State private var error: String?
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    if let messages {
-                        ChatBubbles(messages: messages, links: true)
-                    } else if let error {
-                        Text(error).font(.app(.subheadline)).foregroundStyle(.red)
-                    } else {
-                        ProgressView().padding(.vertical, 20)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
-            }
-            .defaultScrollAnchor(.bottom)
-            .background(PaperBackground())
-            .navigationTitle(group.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-        }
-        .task {
-            do {
-                messages = try await store.chatGroup(contactId, group: group.id).sorted { $0.at < $1.at }
-            } catch is CancellationError {
-                return
-            } catch {
-                if (error as? APIError)?.code == "signed_out" { store.handle(error) }
-                self.error = error.localizedDescription
-            }
-        }
-    }
+/// What holding a message offers.
+struct ChatActions {
+    let react: (ChatMessage, String) -> Void
+    let reply: (ChatMessage) -> Void
+    let edit: (ChatMessage) -> Void
+    let unsend: (ChatMessage) -> Void
 }
 
 /// Messages as bubbles, oldest first, with the day and service above each run.
 struct ChatBubbles: View {
     let messages: [ChatMessage]
-    /// Whether web addresses can be tapped (not on the card, where a tap opens the conversation).
-    let links: Bool
+    let contactId: String
+    /// Nil on the card, where a tap anywhere opens the conversation.
+    var actions: ChatActions?
+
+    @State private var reacting: String?
+    @State private var viewing: ChatPhotoTarget?
 
     var body: some View {
+        // Only the latest one they’ve read says so, as in Messages.
+        let read = messages.last { $0.mine && $0.seen == true }?.id
         VStack(spacing: 3) {
             ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
                 let before = i > 0 ? messages[i - 1] : nil
                 let after = i + 1 < messages.count ? messages[i + 1] : nil
-                if startsRun(m, after: before) {
-                    Text("\(day(m.date)) · \(chatServiceName(m.service))")
-                        .font(.app(.caption)).foregroundStyle(.secondary)
-                        .padding(.top, i == 0 ? 0 : 8).padding(.bottom, 4)
-                }
-                if let sender = m.sender, !sender.isEmpty, startsRun(m, after: before) || before?.sender != sender || before?.direction != m.direction {
-                    Text(sender)
-                        .font(.app(.caption)).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 4).padding(.top, 4)
-                }
-                bubble(m)
-                if endsRun(m, before: after) {
-                    Text(m.status == "failed" ? "Not sent" : m.status == "sending" ? "Sending…" : m.date.formatted(date: .omitted, time: .shortened))
-                        .font(.app(.caption))
-                        .foregroundStyle(m.status == "failed" ? Color.red : Color.secondary)
-                        .frame(maxWidth: .infinity, alignment: m.mine ? .trailing : .leading)
-                        .padding(.horizontal, 4).padding(.bottom, 5)
+                VStack(spacing: 3) {
+                    if startsRun(m, after: before) {
+                        Text("\(day(m.date)) · \(chatServiceName(m.service))")
+                            .font(.app(.caption)).foregroundStyle(.secondary)
+                            .padding(.top, i == 0 ? 0 : 8).padding(.bottom, 4)
+                    }
+                    if let sender = m.sender, !sender.isEmpty, startsRun(m, after: before) || before?.sender != sender || before?.direction != m.direction {
+                        Text(sender)
+                            .font(.app(.caption)).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4).padding(.top, 4)
+                    }
+                    line(m)
+                    if endsRun(m, before: after) || m.id == read || m.edited == true {
+                        Text(note(m, read: m.id == read))
+                            .font(.app(.caption))
+                            .foregroundStyle(m.status == "failed" ? Color.red : Color.secondary)
+                            .frame(maxWidth: .infinity, alignment: m.mine ? .trailing : .leading)
+                            .padding(.horizontal, 4).padding(.bottom, 5)
+                    }
                 }
             }
         }
+        .fullScreenCover(item: $viewing) { ChatPhotoViewer(target: $0) }
+    }
+
+    private func note(_ m: ChatMessage, read: Bool) -> String {
+        if m.status == "failed" { return "Not sent" }
+        if m.status == "sending" { return "Sending…" }
+        return [m.date.formatted(date: .omitted, time: .shortened), m.edited == true ? "Edited" : "", read ? "Read" : ""]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private func startsRun(_ m: ChatMessage, after before: ChatMessage?) -> Bool {
@@ -442,25 +377,95 @@ struct ChatBubbles: View {
         return after.direction != m.direction || after.service != m.service || after.sender != m.sender || after.at - m.at > 600_000
     }
 
-    private func bubble(_ m: ChatMessage) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if !m.text.isEmpty {
-                Text(links ? EmailMessageView.linked(m.text) : AttributedString(m.text))
-                    .font(.app(.body))
-                    .lineLimit(links ? nil : 4)
+    private func line(_ m: ChatMessage) -> some View {
+        VStack(alignment: m.mine ? .trailing : .leading, spacing: 3) {
+            if let actions {
+                bubble(m)
+                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16))
+                    .contextMenu { menu(m, actions) }
+                    .onTapGesture(count: 2) { if m.canReact { reacting = m.id } }
+                    .popover(isPresented: Binding(get: { reacting == m.id }, set: { if !$0, reacting == m.id { reacting = nil } })) {
+                        ReactionPicker(message: m) { emoji in
+                            reacting = nil
+                            actions.react(m, emoji)
+                        }
+                        .presentationCompactAdaptation(.popover)
+                    }
+            } else {
+                bubble(m)
             }
-            if !m.attached.isEmpty {
-                Text(m.attached).font(.app(.body)).italic().foregroundStyle(.secondary)
+            if let all = m.reactions, !all.isEmpty { reactions(all, m) }
+        }
+        .padding(m.mine ? .leading : .trailing, 48)
+        .frame(maxWidth: .infinity, alignment: m.mine ? .trailing : .leading)
+    }
+
+    @ViewBuilder
+    private func menu(_ m: ChatMessage, _ actions: ChatActions) -> some View {
+        if m.canReact {
+            // After the menu has closed, or the reactions wouldn’t open.
+            Button { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { reacting = m.id } } label: { Label("React…", systemImage: "face.smiling") }
+        }
+        if m.canReply { Button { actions.reply(m) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") } }
+        if !m.text.isEmpty { Button { UIPasteboard.general.string = m.text } label: { Label("Copy", systemImage: "doc.on.doc") } }
+        if m.canEdit { Button { actions.edit(m) } label: { Label("Edit", systemImage: "pencil") } }
+        if m.canUnsend { Button(role: .destructive) { actions.unsend(m) } label: { Label("Unsend…", systemImage: "arrow.uturn.backward") } }
+    }
+
+    private func bubble(_ m: ChatMessage) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let r = m.reply {
+                HStack(alignment: .top, spacing: 7) {
+                    RoundedRectangle(cornerRadius: 1).fill(Color.secondary).frame(width: 2)
+                    VStack(alignment: .leading, spacing: 1) {
+                        let who = r.mine == true ? "You" : r.sender ?? ""
+                        if !who.isEmpty { Text(who).font(.app(.caption, .semibold)) }
+                        Text(r.text.isEmpty ? "An earlier message" : r.text).font(.app(.footnote)).lineLimit(2)
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(m.photos ?? [], id: \.self) { n in
+                let target = ChatPhotoTarget(contactId: contactId, message: m.id, n: n)
+                ChatPhotoView(target: target, open: actions == nil ? nil : { viewing = target })
+            }
+            if !m.text.isEmpty {
+                Text(actions != nil ? EmailMessageView.linked(m.text) : AttributedString(m.text))
+                    .font(.app(.body))
+                    .lineLimit(actions != nil ? nil : 4)
+            }
+            if !m.otherAttached.isEmpty {
+                Text(m.otherAttached).font(.app(.body)).italic().foregroundStyle(.secondary)
             }
         }
         .multilineTextAlignment(.leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 16).fill(m.mine ? Theme.chatMine : Theme.chatTheirs))
-        .padding(m.mine ? .leading : .trailing, 48)
-        .frame(maxWidth: .infinity, alignment: m.mine ? .trailing : .leading)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(m.mine ? "You" : (m.sender ?? "").isEmpty ? "Them" : m.sender!): \([m.text, m.attached].filter { !$0.isEmpty }.joined(separator: ", "))")
+        .accessibilityLabel("\(m.who): \([m.text, m.attached].filter { !$0.isEmpty }.joined(separator: ", "))")
+        .accessibilityIdentifier("chat-bubble")
+    }
+
+    private func reactions(_ all: [ChatReaction], _ m: ChatMessage) -> some View {
+        HStack(spacing: 4) {
+            ForEach(all, id: \.emoji) { r in
+                let chip = Text(r.count > 1 ? "\(r.emoji) \(r.count)" : r.emoji)
+                    .font(.app(.footnote))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Capsule().fill(r.mine ? Theme.chatMine : Theme.card))
+                    .overlay(Capsule().strokeBorder(r.mine ? Color.accentColor : Theme.line, lineWidth: r.mine ? 1 : 0.5))
+                    .accessibilityLabel("\(r.emoji), \(r.count)\(r.mine ? ", including you" : "")")
+                if let actions, m.canReact, r.mine || m.can?.emoji?.contains(r.emoji) ?? true {
+                    Button { actions.react(m, r.emoji) } label: { chip }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(r.mine ? "Removes your reaction" : "Reacts the same way")
+                } else {
+                    chip
+                }
+            }
+        }
     }
 
     private func day(_ d: Date) -> String {
@@ -469,5 +474,138 @@ struct ChatBubbles: View {
         if cal.isDateInYesterday(d) { return "Yesterday" }
         let sameYear = cal.component(.year, from: d) == cal.component(.year, from: .now)
         return sameYear ? d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) : d.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+}
+
+/// The usual reactions in a row, and any other emoji where the service allows it.
+private struct ReactionPicker: View {
+    let message: ChatMessage
+    let pick: (String) -> Void
+    @State private var other = ""
+
+    private static let usual = ["❤️", "👍", "👎", "😂", "😮", "😢", "‼️", "❓"]
+
+    var body: some View {
+        let allowed = message.can?.emoji
+        let mine = Set((message.reactions ?? []).filter(\.mine).map(\.emoji))
+        VStack(spacing: 8) {
+            HStack(spacing: 0) {
+                ForEach(Self.usual.filter { allowed?.contains($0) ?? true }, id: \.self) { e in
+                    Button { pick(e) } label: {
+                        Text(e).font(.system(size: 25))
+                            .frame(width: 38, height: 40)
+                            .background(Circle().fill(mine.contains(e) ? Theme.chatMine : Color.clear))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(mine.contains(e) ? .isSelected : [])
+                }
+            }
+            if allowed == nil {
+                TextField("Another emoji", text: $other)
+                    .font(.app(.body))
+                    .multilineTextAlignment(.center)
+                    .autocorrectionDisabled()
+                    .onChange(of: other) { _, now in
+                        guard let c = now.last else { return }
+                        // Letters and digits aren’t reactions.
+                        if c.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }) { pick(String(c)) } else { other = "" }
+                    }
+            }
+        }
+        .padding(12)
+    }
+}
+
+/// One photo in one message.
+struct ChatPhotoTarget: Identifiable, Hashable {
+    let contactId: String
+    let message: String
+    let n: Int
+    var id: String { "\(message) \(n)" }
+}
+
+private struct ChatPhotoView: View {
+    let target: ChatPhotoTarget
+    let open: (() -> Void)?
+
+    @Environment(Store.self) private var store
+    @State private var image: UIImage?
+    @State private var missing = false
+
+    var body: some View {
+        Group {
+            if let image {
+                let picture = Image(uiImage: image)
+                    .resizable().scaledToFit()
+                    .frame(maxWidth: 240, maxHeight: 300)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                if let open {
+                    picture.onTapGesture(perform: open).accessibilityAddTraits(.isButton)
+                } else {
+                    picture
+                }
+            } else {
+                RoundedRectangle(cornerRadius: 10).fill(Theme.line)
+                    .frame(width: 180, height: missing ? 48 : 130)
+                    .overlay {
+                        if missing {
+                            Text("Photo (not on your Mac)").font(.app(.footnote)).foregroundStyle(.secondary)
+                        } else {
+                            ProgressView()
+                        }
+                    }
+            }
+        }
+        .task(id: target) {
+            image = store.chatPhotos.object(forKey: target.id as NSString)
+            while image == nil, !missing, !Task.isCancelled {
+                do {
+                    image = try await store.chatPhoto(target)
+                } catch let e as APIError where ["gone", "no_photo"].contains(e.code ?? "") {
+                    missing = true
+                } catch {
+                    // Try again later if the Mac was out of reach.
+                    try? await Task.sleep(for: .seconds(60))
+                }
+            }
+        }
+    }
+}
+
+private struct ChatPhotoViewer: View {
+    let target: ChatPhotoTarget
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var zoom: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
+
+    var body: some View {
+        let image = store.chatPhotos.object(forKey: target.id as NSString)
+        NavigationStack {
+            GeometryReader { geo in
+                ScrollView([.horizontal, .vertical]) {
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFit()
+                            .frame(width: geo.size.width * zoom * pinch, height: geo.size.height * zoom * pinch)
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
+                .gesture(MagnifyGesture()
+                    .updating($pinch) { v, state, _ in state = max(1 / zoom, v.magnification) }
+                    .onEnded { zoom = min(5, max(1, zoom * $0.magnification)) })
+                .onTapGesture(count: 2) { withAnimation(.snappy) { zoom = zoom > 1 ? 1 : 2.5 } }
+            }
+            .background(Color.black.ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                if let image {
+                    ToolbarItem(placement: .primaryAction) {
+                        ShareLink(item: Image(uiImage: image), preview: SharePreview("Photo", image: Image(uiImage: image)))
+                    }
+                }
+            }
+            .toolbarColorScheme(.dark, for: .navigationBar)
+        }
     }
 }

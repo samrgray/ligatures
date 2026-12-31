@@ -102,6 +102,7 @@ struct ContactsListView: View {
     @State private var showBulkAdd = false
     @State private var showLog = false
     @State private var showReminders = false
+    @State private var showMessages = false
     @State private var snoozing: ReminderEditTarget?
     @State private var showSettings = false
     @State private var showLists = false
@@ -390,6 +391,13 @@ struct ContactsListView: View {
                                 .disabled(store.contacts.isEmpty)
                         }
                     }
+                    // Only once there are some to show. The map’s bar has no room for it.
+                    if !showMap, store.macMessages == "on" || store.accounts.contains(where: { $0.canReadEmail == true }) {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button { showMessages = true } label: { Image(systemName: "bubble.left.and.bubble.right") }
+                                .accessibilityLabel("Messages")
+                        }
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         let overdue = store.reminders.contains { !$0.done && $0.date <= .now && store.row($0.contactId) != nil }
                         Button { showReminders = true } label: {
@@ -455,6 +463,7 @@ struct ContactsListView: View {
         }
         .sheet(isPresented: $showSettings, onDismiss: { store.applyFont() }) { SettingsView() }
         .sheet(isPresented: $showReminders) { RemindersListView { open($0) } }
+        .sheet(isPresented: $showMessages) { MessagesListView { open($0) } }
         .sheet(item: $snoozing) { t in ReminderEditor(contactId: t.contactId, existing: t.existing, snoozing: true) }
         // Snooze… on a notification: choose the new time here.
         .onChange(of: store.snoozeRequest, initial: true) { _, id in
@@ -1103,6 +1112,7 @@ struct ContactsListView: View {
         switch screen {
         case "detail", "edit", "lists", "fields": if let ava { open(ava) }
         case "reminders": showReminders = true
+        case "messages": showMessages = true
         case "together", "relate": open("demo-0")
         case "select":
             editMode = .active

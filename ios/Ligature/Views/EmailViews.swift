@@ -22,6 +22,9 @@ struct MailSummary: Codable, Identifiable, Hashable {
     /// Milliseconds since 1970.
     let at: Double
     let unread: Bool
+    // For the Messages list: its Gmail thread, and which contacts it’s with.
+    var threadId: String? = nil
+    var contacts: [String]? = nil
 
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
     var title: String { subject.isEmpty ? "No subject" : subject }

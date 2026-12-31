@@ -339,6 +339,88 @@ final class LigatureUITests: XCTestCase {
         shot("ui-chat-group")
     }
 
+    /// Holding a message replies to it, reacts, edits and unsends.
+    func testChatReplyReactEditUnsend() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-screen", "messages"]
+        app.launch()
+        let row = element("inbox-row")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "no conversations in Messages")
+        shot("ui-messages")
+        row.tap()
+        let box = element("chat-text")
+        XCTAssertTrue(box.waitForExistence(timeout: 5), "the conversation didn’t open")
+        sleep(1)
+        shot("ui-messages-chat")
+        let theirs = bubble("Running ten minutes late")
+        XCTAssertTrue(theirs.waitForExistence(timeout: 3))
+        theirs.press(forDuration: 1.2)
+        shot("ui-chat-menu")
+        tapMenuItem("Reply")
+        XCTAssertTrue(box.waitForExistence(timeout: 3))
+        box.tap()
+        box.typeText("No rush.")
+        shot("ui-chat-reply")
+        app.buttons["Send"].firstMatch.tap()
+        let mine = bubble("You: No rush.")
+        XCTAssertTrue(mine.waitForExistence(timeout: 5), "the reply didn’t send")
+        sleep(1)
+        theirs.press(forDuration: 1.2)
+        tapMenuItem("React…")
+        let laugh = app.buttons["😂"].firstMatch
+        XCTAssertTrue(laugh.waitForExistence(timeout: 4), "no reactions to pick")
+        shot("ui-chat-react")
+        laugh.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "😂, 1, including you")).firstMatch.waitForExistence(timeout: 4), "the reaction didn’t show")
+        mine.press(forDuration: 1.2)
+        tapMenuItem("Edit")
+        box.tap()
+        box.typeText(" Really.")
+        app.buttons["Save"].firstMatch.tap()
+        let edited = bubble("Really.")
+        XCTAssertTrue(edited.waitForExistence(timeout: 5), "the edit didn’t show")
+        sleep(1)
+        edited.press(forDuration: 1.2)
+        tapMenuItem("Unsend…")
+        let sure = app.buttons["Unsend"].firstMatch
+        XCTAssertTrue(sure.waitForExistence(timeout: 3), "unsending didn’t ask first")
+        sure.tap()
+        XCTAssertTrue(edited.waitForNonExistence(timeout: 5), "the message is still there")
+        shot("ui-chat-unsent")
+    }
+
+    /// Messages lists groups and email too, and finds them by name.
+    func testMessagesGroupAndSearch() {
+        app.terminate()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        let button = app.buttons["Messages"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "no Messages button")
+        shot("ui-list-toolbar")
+        button.tap()
+        let rows = app.descendants(matching: .any).matching(identifier: "inbox-row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+        let field = app.searchFields.firstMatch
+        if !field.exists { app.swipeDown() }
+        XCTAssertTrue(field.waitForExistence(timeout: 3), "no search")
+        field.tap()
+        field.typeText("Dinner Crew")
+        sleep(1)
+        shot("ui-messages-search")
+        rows.firstMatch.tap()
+        let box = element("chat-text")
+        XCTAssertTrue(box.waitForExistence(timeout: 5), "the group didn’t open")
+        box.tap()
+        box.typeText("See you all there.")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(bubble("You: See you all there.").waitForExistence(timeout: 5), "the message to the group didn’t show")
+        shot("ui-messages-group")
+    }
+
+    private func bubble(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "chat-bubble").matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
     /// The card’s Email section opens a message, and a reply can be sent from it.
     func testEmailHistoryAndReply() {
         app.terminate()
