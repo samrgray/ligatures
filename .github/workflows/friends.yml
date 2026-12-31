@@ -56,5 +56,6 @@ jobs:
           cp friends/wrangler.toml wrangler.toml
           # These describe the main copy. The friends’ copy needs its own, in friends/public.
           rm -f public/about.html public/privacy.html public/terms.html
+          sed -i '/google-site-verification/d; /Google Search Console/d' public/index.html
           if [ -d friends/public ]; then cp -R friends/public/. public/; fi
           npx wrangler pages deploy --branch main --commit-dirty=true
