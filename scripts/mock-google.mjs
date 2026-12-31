@@ -5,14 +5,16 @@ import http from 'node:http';
 const PORT = 8790;
 const SCOPE = 'openid https://www.googleapis.com/auth/contacts';
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-const ID_TOKEN = `${b64({ alg: 'none' })}.${b64({ iss: 'https://accounts.google.com', aud: 'mock-client', sub: 'mock-sub-1' })}.`;
+// Whoever signs in next: POST /_mock/account { sub } (each has their own contacts and lists).
+let signingIn = 'mock-sub-1';
+const idToken = () => `${b64({ alg: 'none' })}.${b64({ iss: 'https://accounts.google.com', aud: 'mock-client', sub: signingIn })}.`;
 // Scopes granted so far (Google keeps earlier grants with include_granted_scopes=true).
 const granted = new Set(SCOPE.split(' '));
 const sent = [];
 let version = 1;
 let nextId = 100;
 let geoCalls = 0;
-const people = new Map();
+let people = new Map();
 
 function put(p) {
   p.etag = `e${version}-${Math.random().toString(36).slice(2, 7)}`;
@@ -104,6 +106,23 @@ const only = (p, url) => {
   const want = url.searchParams.get('personFields')?.split(',');
   return want ? Object.fromEntries(Object.entries(p).filter(([k]) => ['resourceName', 'etag', ...want].includes(k))) : p;
 };
+// Each account’s contacts and lists. One that isn’t here yet starts with some of the same people
+// as the first (with their own IDs and fewer details), someone new, and its own lists.
+const worlds = new Map([['mock-sub-1', { people, groups }]]);
+function use(sub) {
+  if (!worlds.has(sub)) {
+    const from = [...worlds.get('mock-sub-1').people.values()].filter((p) => !p.metadata?.deleted);
+    const system = worlds.get('mock-sub-1').groups.filter((g) => g.groupType === 'SYSTEM_CONTACT_GROUP').map((g) => ({ ...g }));
+    people = new Map();
+    groups = [...system, { resourceName: 'contactGroups/work2', groupType: 'USER_CONTACT_GROUP', name: 'Work', formattedName: 'Work' }];
+    for (const p of from.slice(0, -2)) {
+      put({ resourceName: `people/c${nextId++}`, names: structuredClone(p.names), organizations: [], phoneNumbers: structuredClone(p.phoneNumbers ?? []), emailAddresses: [], memberships: [], clientData: [] });
+    }
+    put({ resourceName: `people/c${nextId++}`, names: [{ givenName: 'Zoe', familyName: 'Quinn' }], phoneNumbers: [{ value: '(971) 555-0190', type: 'mobile', formattedType: 'Mobile' }], emailAddresses: [], memberships: [], clientData: [] });
+    worlds.set(sub, { people, groups });
+  }
+  ({ people, groups } = worlds.get(sub));
+}
 const pub = (p) => {
   const { _v, ...rest } = p;
   void _v;
@@ -234,14 +253,14 @@ http
       if (f.get('client_secret') !== 'mock-secret') return send(res, 401, { error: 'invalid_client' });
       if (f.get('grant_type') === 'authorization_code') {
         if (!f.get('code_verifier')) return send(res, 400, { error: 'invalid_request', error_description: 'missing verifier' });
-        return send(res, 200, { access_token: `at-${Date.now()}`, refresh_token: 'rt-mock', expires_in: 3600, scope: [...granted].join(' '), id_token: ID_TOKEN });
+        return send(res, 200, { access_token: `at-${signingIn}-${Date.now()}`, refresh_token: `rt-${signingIn}`, expires_in: 3600, scope: [...granted].join(' '), id_token: idToken() });
       }
-      if (f.get('grant_type') === 'refresh_token') return send(res, 200, { access_token: `at-${Date.now()}`, expires_in: 3600, scope: [...granted].join(' ') });
+      if (f.get('grant_type') === 'refresh_token') return send(res, 200, { access_token: `at-${f.get('refresh_token').slice(3)}-${Date.now()}`, expires_in: 3600, scope: [...granted].join(' ') });
       return send(res, 400, { error: 'unsupported_grant_type' });
     }
 
     if (path === '/revoke') {
-      const ok = new URLSearchParams(body).get('token') === 'rt-mock';
+      const ok = /^rt-/.test(new URLSearchParams(body).get('token'));
       return send(res, ok ? 200 : 400, ok ? {} : { error: 'invalid_token' });
     }
 
@@ -280,7 +299,12 @@ http
       return send(res, 200, { id: 'mock', model: b.model, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(readNote(b.messages[1].content)) } }] });
     }
 
-    // ---- test hooks
+    // ---- test hooks (?as=SUB for an account other than the first)
+    use(/^Bearer at-(.+)-\d+$/.exec(req.headers.authorization ?? '')?.[1] ?? url.searchParams.get('as') ?? 'mock-sub-1');
+    if (path === '/_mock/account') {
+      signingIn = JSON.parse(body).sub;
+      return send(res, 200, { ok: true });
+    }
     if (path.startsWith('/_mock/edit/')) {
       const p = people.get(`people/${path.split('/').pop()}`);
       p.names[0].familyName += '!';
