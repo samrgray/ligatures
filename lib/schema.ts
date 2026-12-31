@@ -371,6 +371,25 @@ const MIGRATIONS: string[][] = [
     `CREATE INDEX IF NOT EXISTS move_changes_user ON move_changes(user_id, created_at)`,
     `CREATE INDEX IF NOT EXISTS move_changes_contact ON move_changes(contact_id)`,
   ],
+  [
+    // A copy of everything as it was just before a move, to go back to for 30 days
+    // (lib/restore.ts): the account it disconnected, and each row of each table, in order of its columns.
+    `CREATE TABLE IF NOT EXISTS restore_points (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      account_json TEXT NOT NULL,
+      prefs TEXT,
+      tables_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS restore_rows (
+      point_id TEXT NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      table_name TEXT NOT NULL,
+      row_json TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS restore_rows_user ON restore_rows(user_id, point_id, table_name)`,
+  ],
 ];
 
 let ready: Promise<void> | null = null;

@@ -4,6 +4,7 @@ import { featuresOff } from '../../lib/features';
 import { accountsFor } from '../../lib/contacts';
 import { canReadEmail, canSendEmail, googleConfigured } from '../../lib/providers/google';
 import { macFor } from '../../lib/mac';
+import { restorable } from '../../lib/restore';
 import { undoableMove } from '../../lib/move';
 import { provider } from '../../lib/providers';
 
@@ -45,6 +46,8 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
     fields,
     // What moving between accounts added in Google, while it can be undone.
     moved: await undoableMove(env.DB, user.id),
+    // The copy from just before a move, while it can be gone back to.
+    restore: await restorable(env.DB, user.id),
     // Parts switched off on this server.
     off,
     // Signal, iMessage and texts from a Mac: “off” if this server has no relay for them.

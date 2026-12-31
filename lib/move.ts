@@ -12,6 +12,7 @@ import { toDraft } from './demote';
 import { KEEP, photoOf } from './edits';
 import { HttpError, now } from './http';
 import { photoKey } from './photos';
+import { forgetCopies, saveEverything } from './restore';
 
 export interface Pair {
   id: string;
@@ -366,7 +367,7 @@ export async function keepCopies(env: Env, user: UserRow, from: AccountRow, ids:
 
 /**
  * The move itself, in one transaction: all of it happens or none does. Then the old account is
- * disconnected. `keep` become drafts; `leave` stay only in the old Google account.
+ * disconnected. A copy of how things were is kept, to go back to. `keep` become drafts; `leave` stay only in the old Google account.
  */
 export async function finishMove(env: Env, user: UserRow, from: AccountRow, to: AccountRow, pairs: Pair[], keep: string[], leave: string[]) {
   const db = env.DB;
@@ -387,7 +388,9 @@ export async function finishMove(env: Env, user: UserRow, from: AccountRow, to: 
   const ids = `(SELECT value FROM json_each(?1))`;
   // Drafts and archived people come along as they are.
   const mine = `account_id = ?1 AND deleted_at IS NULL AND merged_into IS NULL AND (draft = 1 OR archived_at IS NOT NULL)`;
+  const copy = await saveEverything(db, user, from);
   const stmts: D1PreparedStatement[] = [
+    ...copy.stmts,
     // The new account’s copy of the notes is the one that counts, and its mentions are recorded already.
     db.prepare(`DELETE FROM mentions WHERE source = 'notes' AND contact_id IN ${ids}`).bind(matched),
     ...(pairs.length ? mergeLocalData(db, user.id, pairs, t) : []),
@@ -448,9 +451,9 @@ export async function finishMove(env: Env, user: UserRow, from: AccountRow, to: 
     stmts.push(db.prepare('UPDATE users SET prefs = ?2 WHERE id = ?1').bind(user.id, prefs));
   }
   await db.batch(stmts);
-  const p = provider(from.provider);
-  const disconnected = await p.disconnect(env, from).catch(() => false);
-  return { moved: pairs.length, drafts: keep.length, left: leave.length, stillConnected: disconnected ? [] : [p.name] };
+  // The old account’s access is given up when the copy goes. One from an earlier move goes now.
+  await forgetCopies(env, user.id, { except: copy.id }).catch((e) => console.warn('older copy not removed', e));
+  return { moved: pairs.length, drafts: keep.length, left: leave.length };
 }
 
 // ---------------------------------------------------------------- undoing what it added in Google

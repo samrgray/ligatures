@@ -21,7 +21,7 @@ let M = null;
 export const initMove = (a) => (app = a);
 
 /** The rows under your accounts: moving, when there’s more than one, and undoing what a move added. */
-export function moveSettings(accounts, moved) {
+export function moveSettings(accounts, moved, restore) {
   const row = (label, note, action, button) =>
     `<div class="set-row"><div class="set-text"><div class="set-label">${label}</div><div class="set-note">${note}</div></div><button type="button" class="btn" data-action="${action}">${button}</button></div>`;
   const rows = [
@@ -30,6 +30,9 @@ export function moveSettings(accounts, moved) {
       : '',
     moved
       ? row('What moving added to Google', `${count(moved.people, 'contact', 'contacts')} changed or created on ${esc(app.shortDate(moved.at))}. Can be undone for 30 days.`, 'move-undo', 'Undo…')
+      : '',
+    restore
+      ? row('Go back to before the move', `Ligatures as it was on ${esc(app.shortDate(restore.at))}, with the old account connected. Kept until ${esc(app.shortDate(restore.until))}.`, 'move-restore', 'Restore…')
       : '',
   ].join('');
   return rows ? `<div class="set-group">${rows}</div>` : '';
@@ -171,16 +174,15 @@ function draw() {
   if (M.done) {
     const d = M.done;
     dlg.innerHTML = `<form method="dialog" class="dlg"><h2 id="move-title">Moved</h2>
-        <p>${count(d.moved, 'person', 'people')} moved, ${count(d.drafts, 'draft', 'drafts')} kept, ${d.left.toLocaleString()} left behind. The old account is disconnected.</p>
-        <p>To take back what this added to Google Contacts, go to Settings › Accounts within 30 days.</p>
+        <p>${count(d.moved, 'person', 'people')} moved, ${count(d.drafts, 'draft', 'drafts')} kept, ${d.left.toLocaleString()} left behind. The old account is no longer connected.</p>
+        <p>For 30 days, Settings › Accounts can put Ligatures back as it was, and take back what this added to Google Contacts. During that time, Ligatures keeps its access to the old account, so it can be connected again.</p>
         ${d.skipped.length ? `<p>Google didn’t take new people on ${esc(d.skipped.join(', '))}.</p>` : ''}
-        ${d.stillConnected.length ? '<p>Google didn’t confirm that Ligatures lost its access to the old account. You can remove it in that Google account’s settings.</p>' : ''}
         <div class="dlg-foot"><button type="button" class="btn primary" data-move-done autofocus>Done</button></div></form>`;
     return;
   }
   dlg.innerHTML = `<div class="dlg"><h2 id="move-title">Move to one account</h2>
       <div class="move-body">${body()}</div>
-      ${M.plan ? `<p><b data-move-totals>${esc(totals())}</b> That can be undone for 30 days. Moving your Ligatures data and disconnecting the old account can’t, so <a class="link" href="/api/backup" download>download a backup</a> first. The old Google account’s contacts aren’t touched.</p>` : ''}
+      ${M.plan ? `<p><b data-move-totals>${esc(totals())}</b> For 30 days you can undo that, and put Ligatures back exactly as it is now, in Settings › Accounts. The old Google account’s contacts aren’t touched. You can also <a class="link" href="/api/backup" download>download a backup</a> to keep.</p>` : ''}
       ${M.error ? `<p class="log-error" role="alert">${esc(M.error)}</p>` : ''}
       <div class="dlg-foot"><button type="button" class="btn" data-move-cancel>Cancel</button>
         ${M.plan || M.busy ? '' : M.error ? '<button type="button" class="btn" data-move-again>Try Again</button>' : ''}
@@ -315,6 +317,19 @@ async function patiently(fn, step) {
   }
 }
 
+/** Take back everything moving added in Google. Returns who was left alone, having changed since. */
+async function takeBack(say) {
+  const kept = new Set();
+  for (;;) {
+    const r = await app.api('/accounts/move', { method: 'POST', body: { action: 'undo' } });
+    r.kept.forEach((n) => kept.add(n));
+    if (!r.left) return [...kept];
+    say(r.wait ? 'Waiting for Google…' : `${r.left.toLocaleString()} left…`);
+    if (r.wait) await sleep(PAUSE);
+  }
+}
+const exceptions = (names) => (names.length ? `where something changed since: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}` : '');
+
 /** Settings › Accounts › Undo…: take back what moving added in Google. */
 export async function undoMoved(button) {
   const ok = await app.confirm({
@@ -325,22 +340,101 @@ export async function undoMoved(button) {
   if (!ok) return;
   const label = button.textContent;
   button.disabled = true;
-  const kept = new Set();
   try {
-    for (;;) {
-      const r = await app.api('/accounts/move', { method: 'POST', body: { action: 'undo' } });
-      r.kept.forEach((n) => kept.add(n));
-      if (!r.left) break;
-      button.textContent = r.wait ? 'Waiting for Google…' : `${r.left.toLocaleString()} left…`;
-      if (r.wait) await sleep(PAUSE);
-    }
+    const except = exceptions(await takeBack((text) => (button.textContent = text)));
     await app.api('/sync', { method: 'POST' }).catch(() => {}); // undone either way; the next sync catches up
-    const names = [...kept];
-    app.toast(names.length ? `Undone, except where something changed since: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}.` : 'Undone.', names.length ? 9000 : 4000);
+    app.toast(except ? `Undone, except ${except}.` : 'Undone.', except ? 9000 : 4000);
     await app.done();
   } catch (e) {
     button.disabled = false;
     button.textContent = label;
     app.handleError(e);
   }
+}
+
+/** Settings › Accounts › Restore…: everything in Ligatures as it was just before the move. */
+export async function openRestore(moved) {
+  document.getElementById('restore-dlg')?.remove();
+  const dlg = document.createElement('dialog');
+  dlg.id = 'restore-dlg';
+  dlg.className = 'move-dlg';
+  dlg.setAttribute('aria-labelledby', 'restore-title');
+  document.body.append(dlg);
+  const state = { plan: null, back: Boolean(moved), busy: '', error: '', done: null };
+  const redraw = () => {
+    if (state.done) {
+      dlg.innerHTML = `<div class="dlg"><h2 id="restore-title">Restored</h2><p>Ligatures is back as it was before the move, with both accounts connected.</p>
+        ${state.done.except ? `<p>In Google, these additions were left ${esc(state.done.except)}.</p>` : ''}
+        ${state.done.sync ? `<p>Syncing with Google didn’t work yet: ${esc(state.done.sync)} If it keeps happening, use Add Google Account to sign in to that account again.</p>` : ''}
+        <div class="dlg-foot"><button type="button" class="btn primary" data-close autofocus>Done</button></div></div>`;
+      return;
+    }
+    const p = state.plan;
+    const newer = p?.kinds.filter((k) => k.newer) ?? [];
+    dlg.innerHTML = `<div class="dlg"><h2 id="restore-title">Go back to before the move?</h2>
+      ${
+        p
+          ? `<div class="move-body"><p>This replaces everything in Ligatures with the copy from ${esc(new Date(p.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}, and connects the old account again. The new account stays connected too.</p>
+        <table class="restore-table"><thead><tr><th scope="col">What’s in Ligatures</th><th scope="col">Now</th><th scope="col">After restoring</th></tr></thead>
+          <tbody>${p.kinds.map((k) => `<tr><th scope="row">${esc(k.name)}</th><td>${k.now.toLocaleString()}</td><td>${k.saved.toLocaleString()}</td></tr>`).join('')}</tbody></table>
+        <p>${newer.length ? `<b>Added or changed since the move, and lost if you restore:</b> ${esc(newer.map((k) => `${k.name.toLowerCase()} (${k.newer.toLocaleString()})`).join(', '))}.` : 'Nothing has been added in Ligatures since the move.'} Changes to your fields, lists’ order, and settings since then go too. <a class="link" href="/api/backup" download>Download a backup</a> to keep a record of how it is now.</p>
+        <p>Edits you’ve made in Google Contacts since the move stay.</p>
+        ${moved ? `<label class="move-lists"><input type="checkbox" data-back${state.back ? ' checked' : ''}><span>Also take back what the move added to Google (${count(moved.people, 'contact', 'contacts')}). Contacts it created are deleted from Google, with any changes made to them since.</span></label>` : ''}</div>`
+          : state.error ? '' : '<p>Checking the saved copy…</p>'
+      }
+      ${state.error ? `<p class="log-error" role="alert">${esc(state.error)}</p>` : ''}
+      <div class="dlg-foot">${p ? '<button type="button" class="btn" data-forget>Delete the Copy…</button><span class="grow"></span>' : ''}<button type="button" class="btn" data-close>Cancel</button>
+        <button type="button" class="btn destructive" data-restore${p && !state.busy ? '' : ' disabled'}>${esc(state.busy || 'Restore')}</button></div></div>`;
+    if (state.busy) for (const el of dlg.querySelectorAll('button, input')) el.disabled = true;
+  };
+  const say = (text) => {
+    state.busy = text;
+    redraw();
+  };
+  const post = (body) => app.api('/accounts/restore', { method: 'POST', body });
+  dlg.addEventListener('cancel', (e) => state.busy && e.preventDefault());
+  dlg.addEventListener('close', () => (state.done ? location.replace('/') : dlg.remove()));
+  dlg.addEventListener('change', (e) => e.target.matches('[data-back]') && (state.back = e.target.checked));
+  dlg.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-close]')) return dlg.close();
+    if (e.target.closest('[data-forget]')) {
+      const ok = await app.confirm({ title: 'Delete the saved copy?', body: 'You won’t be able to go back to before the move. Ligatures gives up its access to the old Google account.', action: 'Delete' });
+      if (!ok) return;
+      try {
+        const { stillConnected } = await post({ action: 'delete' });
+        dlg.close();
+        app.toast(stillConnected.length ? 'Deleted. Google didn’t confirm that access ended, so check the old Google account’s settings.' : 'Deleted.', stillConnected.length ? 9000 : 4000);
+        await app.done();
+      } catch (err) {
+        app.handleError(err);
+      }
+      return;
+    }
+    if (!e.target.closest('[data-restore]')) return;
+    state.error = '';
+    try {
+      let except = '';
+      if (moved && state.back) {
+        say('Taking back additions…');
+        except = exceptions(await takeBack(say));
+      }
+      say('Restoring…');
+      await post({ action: 'restore', id: state.plan.id });
+      say('Syncing…');
+      const sync = await app.api('/sync', { method: 'POST' }).then(({ results }) => results.find((r) => r.error)?.error ?? '', (err) => err.message);
+      state.done = { except, sync };
+    } catch (err) {
+      state.error = err.message;
+    }
+    state.busy = '';
+    redraw();
+  });
+  redraw();
+  dlg.showModal();
+  try {
+    state.plan = await post({ action: 'preview' });
+  } catch (err) {
+    state.error = err.message;
+  }
+  redraw();
 }

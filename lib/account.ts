@@ -3,6 +3,7 @@ import { accountsFor } from './contacts';
 import { provider } from './providers';
 import { metaKeysFor } from './limits';
 import { relay } from './mac';
+import { copiedAccounts, giveUpAccess } from './restore';
 
 /** What others point to, so it goes last (and the database doesn’t have to chase each reference). */
 const PARENTS = ['field_defs', 'contacts', 'accounts'];
@@ -15,6 +16,8 @@ const PARENTS = ['field_defs', 'contacts', 'accounts'];
 export async function deleteAccount(env: Env, user: UserRow): Promise<string[]> {
   const db = env.DB;
   const accounts = await accountsFor(db, user.id); // their credentials, for disconnecting afterwards
+
+  const copied = await copiedAccounts(db, user.id);
 
   const tables = (
     await db
@@ -46,5 +49,6 @@ export async function deleteAccount(env: Env, user: UserRow): Promise<string[]> 
       if (!(await p.disconnect(env, a).catch(() => false)) && !left.includes(p.name)) left.push(p.name);
     }),
   );
+  for (const name of await giveUpAccess(env, copied).catch(() => [])) if (!left.includes(name)) left.push(name);
   return left;
 }

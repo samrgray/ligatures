@@ -8,7 +8,7 @@ import { demoApi, demoOn, setDemo } from './demo.js';
 import { initMail, linked, mailSection, mailShown, openMail } from './email.js';
 import { devicesSettings, initDevices, loadDevices } from './devices.js';
 import { deletedNotice, openDeleteAccount } from './account.js';
-import { initMove, moveSettings, openMove, undoMoved } from './move.js';
+import { initMove, moveSettings, openMove, openRestore, undoMoved } from './move.js';
 import { chatsSection, chatsShown, initChats, macSettings, macShown, openChat, startWriting } from './chats.js';
 import { clearInbox, drawInbox, initInbox, refreshInbox } from './inbox.js';
 import { initNewChat } from './new-chat.js';
@@ -928,7 +928,7 @@ function settingsPanel(tab) {
                 .join('')
             : '<p>No accounts yet.</p>'
         }</div>
-        ${DEMO ? '' : `<a class="nav-add" href="/api/auth/google/start?link=1">${ICON.plus} Add Google Account</a>${moveSettings(accounts, S.session?.moved)}${macSettings()}`}`;
+        ${DEMO ? '' : `<a class="nav-add" href="/api/auth/google/start?link=1">${ICON.plus} Add Google Account</a>${moveSettings(accounts, S.session?.moved, S.session?.restore)}${macSettings()}`}`;
     case 'devices':
       return devicesSettings();
     case 'fields': {
@@ -6098,6 +6098,8 @@ document.addEventListener('click', async (e) => {
       return openMove(S.session.accounts);
     case 'move-undo':
       return undoMoved(t);
+    case 'move-restore':
+      return openRestore(S.session.moved);
     case 'logout':
       await api('/auth/logout', { method: 'POST' }).catch(() => {});
       location.href = '/';
