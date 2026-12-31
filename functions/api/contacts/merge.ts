@@ -113,6 +113,8 @@ export type MergeRecord = Awaited<ReturnType<typeof beforeLocal>> & {
   pronunciationAfter: number | null;
   addedLists: string[];
   photoChanged: boolean;
+  /** before_json has every field, not only the ones sync fetches (merges before Dec 31, 2026 don’t). */
+  complete?: boolean;
 };
 
 const nameOf = (c: Card) => [c.givenName, c.familyName].filter(Boolean).join(' ') || c.displayName;
@@ -228,6 +230,10 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
       }
       throw stale();
     }
+    // The rest of what Google has on them (custom fields, chat handles…), which sync doesn’t
+    // fetch. If it can’t be had, stop here, before anything changes.
+    const whole = await L.p.withUnsynced(ctx, real.map(cached));
+    real.forEach((r, n) => (L.raws[L.rows.indexOf(r)] = whole[n]));
   }
 
   const picks = picksFrom(body.picks, all);
@@ -273,7 +279,7 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
     }
     saved = await saveDraft(env.DB, survivor, next, L.account.provider);
   } else {
-    let pc = await L.p.writeMerged(ctx, cached(survivor), raw);
+    let pc = await L.p.writeMerged(ctx, { ...cached(survivor), raw: L.raws[L.keep] }, raw);
     if (photoFrom !== L.keep) {
       try {
         const ph = await L.p.photo(L.raws[photoFrom], 720);
@@ -353,6 +359,7 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
           pronunciationAfter: record.hadPronunciation ? null : said?.updated_at ?? null,
           addedLists,
           photoChanged,
+          complete: true,
         }),
         t,
       )

@@ -41,11 +41,20 @@ const WRITABLE = [
   'organizations', 'phoneNumbers', 'relations', 'sipAddresses', 'urls', 'userDefined',
 ];
 
-/** Strip what Google fills in itself (sources, display names, formatted types) from a field. */
-function writable(item: unknown): unknown {
+// The ones sync doesn’t fetch. Asking sync for more would change every etag it has stored, so a
+// merge fetches these by themselves.
+const UNSYNCED = WRITABLE.filter((f) => !PERSON_FIELDS.split(',').includes(f));
+
+/** Strip what Google fills in itself (sources, a name’s display name, formatted types) from an entry of `field`. */
+function writable(item: unknown, field: string): unknown {
   if (!item || typeof item !== 'object') return item;
-  const { metadata, formattedType, formattedProtocol, displayName, displayNameLastFirst, ...rest } = item as Record<string, unknown>;
-  void metadata; void formattedType; void formattedProtocol; void displayName; void displayNameLastFirst;
+  const { metadata, formattedType, formattedProtocol, ...rest } = item as Record<string, unknown>;
+  void metadata; void formattedType; void formattedProtocol;
+  // An email address has a display name too, and that one is yours.
+  if (field === 'names') {
+    delete rest.displayName;
+    delete rest.displayNameLastFirst;
+  }
   return rest;
 }
 
@@ -346,16 +355,32 @@ function formatAddress(a: Omit<Address, 'value' | 'label'>): string {
   return [a.street.trim(), line2, a.country.trim()].filter(Boolean).join('\n');
 }
 
-/** Google addresses from edited parts. Keeps the country code when the country didn’t change. */
+const labelOf = (i: { type?: string; formattedType?: string }) => (i.formattedType || i.type || '').trim().toLowerCase();
+
+/**
+ * The label to write for an edited entry. Labels are shown in lowercase, so an unchanged one is
+ * written as Google had it (“workFax”, “Mom’s Cell”), not as shown.
+ */
+function typeFor(label: string, old: { type?: string; formattedType?: string }[], fallback: string) {
+  const l = label.trim();
+  const was = l ? old.find((o) => labelOf(o) === l.toLowerCase()) : undefined;
+  return { type: was?.type || was?.formattedType || l || fallback, ...(was?.formattedType ? { formattedType: was.formattedType } : {}) };
+}
+
+/** Google addresses from edited parts. One that didn’t change stays exactly as it was. */
 function rebuildAddresses(list: Omit<Address, 'value'>[], old: GooglePerson['addresses'] = []) {
   const t = (s: string) => s.trim();
+  const parts = (a: Omit<Address, 'value' | 'label'>) => JSON.stringify([a.street, a.city, a.region, a.postalCode, a.country].map(t));
+  const left = old.flatMap((raw) => toAddresses([raw]).map((shown) => ({ raw, shown })));
   return list
     .map((a) => ({ ...a, street: t(a.street), city: t(a.city), region: t(a.region), postalCode: t(a.postalCode), country: t(a.country) }))
     .filter((a) => a.street || a.city || a.region || a.postalCode || a.country)
     .map((a) => {
+      const i = left.findIndex(({ shown }) => parts(shown) === parts(a) && shown.label === t(a.label).toLowerCase());
+      if (i >= 0) return left.splice(i, 1)[0].raw;
       const code = old.find((o) => o.country && o.country === a.country)?.countryCode;
       return {
-        type: t(a.label) || 'home',
+        ...typeFor(a.label, old, 'home'),
         streetAddress: a.street,
         city: a.city,
         region: a.region,
@@ -367,11 +392,24 @@ function rebuildAddresses(list: Omit<Address, 'value'>[], old: GooglePerson['add
     });
 }
 
-/** Rebuild a list field (phones, emails, URLs) from edited values and labels. */
-function rebuildList(list: Labeled[]) {
-  return list
-    .map((i) => ({ value: i.value.trim(), type: i.label.trim() || 'other' }))
-    .filter((i) => i.value);
+/** Rebuild a list field (phones, emails, URLs) from edited values and labels. Entries that didn’t change stay exactly as they were. */
+function rebuildList(list: Labeled[], old: (GoogleField & { value?: string; type?: string; formattedType?: string })[] = []) {
+  const left = [...old];
+  const take = (test: (o: (typeof old)[number]) => boolean) => {
+    const i = left.findIndex(test);
+    return i < 0 ? undefined : left.splice(i, 1)[0];
+  };
+  const items = list.map((i) => ({ value: i.value.trim(), label: i.label.trim() })).filter((i) => i.value);
+  // Unchanged entries claim theirs first, so a relabeled copy of the same value can’t take it.
+  const same = items.map((i) => take((o) => (o.value ?? '').trim() === i.value && labelOf(o) === i.label.toLowerCase()));
+  return items.map((i, n) => {
+    if (same[n]) return same[n];
+    const label = typeFor(i.label, old, 'other');
+    // The same value under another label keeps the rest, such as an email’s display name.
+    const { type, formattedType, metadata, ...rest } = take((o) => (o.value ?? '').trim() === i.value) ?? {};
+    void type; void formattedType; void metadata;
+    return { ...rest, value: i.value, ...label };
+  });
 }
 
 // Google's built-in groups worth showing. Importing a CSV with a “Family”, “Friends” or
@@ -430,9 +468,9 @@ function editBody(p: GooglePerson, edit: CardEdit): { body: Record<string, unkno
     body.organizations = name || title ? [{ ...rest, name, title }, ...(p.organizations ?? []).slice(1)] : (p.organizations ?? []).slice(1);
     fields.push('organizations');
   }
-  if (edit.phones) { body.phoneNumbers = rebuildList(edit.phones); fields.push('phoneNumbers'); }
-  if (edit.emails) { body.emailAddresses = rebuildList(edit.emails); fields.push('emailAddresses'); }
-  if (edit.urls) { body.urls = rebuildList(edit.urls); fields.push('urls'); }
+  if (edit.phones) { body.phoneNumbers = rebuildList(edit.phones, p.phoneNumbers); fields.push('phoneNumbers'); }
+  if (edit.emails) { body.emailAddresses = rebuildList(edit.emails, p.emailAddresses); fields.push('emailAddresses'); }
+  if (edit.urls) { body.urls = rebuildList(edit.urls, p.urls); fields.push('urls'); }
   if (edit.addresses) { body.addresses = rebuildAddresses(edit.addresses, p.addresses); fields.push('addresses'); }
   if (edit.notes !== undefined) {
     body.biographies = edit.notes.trim() ? [{ value: edit.notes, contentType: 'TEXT_PLAIN' }] : [];
@@ -484,7 +522,7 @@ function sameKey(field: string, item: Record<string, unknown>): string {
     case 'memberships':
       return String((item.contactGroupMembership as { contactGroupResourceName?: string } | undefined)?.contactGroupResourceName ?? '');
     default:
-      return JSON.stringify(writable(item));
+      return JSON.stringify(writable(item, field));
   }
 }
 
@@ -518,7 +556,7 @@ function mergePeople(raws: unknown[], pick: MergePick): GooglePerson {
       }
     }
     if (field === 'names') merged = merged.map(({ unstructuredName, ...rest }) => (void unstructuredName, rest));
-    if (merged.length) out[field] = merged.map((x) => writable(x) as Record<string, unknown>);
+    if (merged.length) out[field] = merged.map((x) => writable(x, field) as Record<string, unknown>);
     else delete out[field];
   }
   return out as unknown as GooglePerson;
@@ -688,12 +726,12 @@ export const google: Provider = {
     const fields: string[] = [];
     for (const f of WRITABLE) {
       if (f === 'clientData') continue;
-      const a = JSON.stringify(((before[f] as unknown[]) ?? []).map(writable));
-      const b = JSON.stringify(((after[f] as unknown[]) ?? []).map(writable));
+      const a = JSON.stringify(((before[f] as unknown[]) ?? []).map((x) => writable(x, f)));
+      const b = JSON.stringify(((after[f] as unknown[]) ?? []).map((x) => writable(x, f)));
       if (a === b) continue;
       // Only what can be written (a copy from before a merge still has Google’s own extras).
       body[f] = ((after[f] as Record<string, unknown>[]) ?? []).map((x) => {
-        const w = writable(x) as Record<string, unknown>;
+        const w = writable(x, f) as Record<string, unknown>;
         if (f === 'names' && w && typeof w === 'object') delete w.unstructuredName;
         return w;
       });
@@ -727,6 +765,33 @@ export const google: Provider = {
     return out;
   },
 
+  async withUnsynced(ctx, contacts) {
+    const full = new Map<string, Record<string, unknown>>();
+    try {
+      for (let i = 0; i < contacts.length; i += 200) {
+        // Only what’s on the contact itself, not what the person shows on their own Google profile.
+        const q = new URLSearchParams({ personFields: [...UNSYNCED, 'metadata'].join(','), sources: 'READ_SOURCE_TYPE_CONTACT' });
+        for (const c of contacts.slice(i, i + 200)) q.append('resourceNames', c.providerContactId);
+        const r = await api<{ responses?: { requestedResourceName?: string; person?: GooglePerson }[] }>(ctx, `/v1/people:batchGet?${q}`);
+        for (const x of r.responses ?? []) {
+          if (x.person && !x.person.metadata?.deleted) full.set(x.requestedResourceName ?? x.person.resourceName, x.person as unknown as Record<string, unknown>);
+        }
+      }
+    } catch (e) {
+      toHttpError(e);
+    }
+    return contacts.map((c) => {
+      const more = full.get(c.providerContactId);
+      if (!more) throw new HttpError(409, 'Someone here changed in Google. Sync and try again.', 'conflict');
+      const raw = { ...(c.raw as Record<string, unknown>) };
+      for (const f of UNSYNCED) {
+        if (Array.isArray(more[f]) && (more[f] as unknown[]).length) raw[f] = more[f];
+        else delete raw[f];
+      }
+      return raw;
+    });
+  },
+
   async get(ctx, providerContactId) {
     try {
       return toContact(await api<GooglePerson>(ctx, `/v1/${providerContactId}?personFields=${PERSON_FIELDS}`));
@@ -738,6 +803,7 @@ export const google: Provider = {
   async update(ctx, contact, edit) {
     const p = contact.raw as GooglePerson;
     const { body, fields } = editBody(p, edit);
+    for (const f of fields) body[f] = (body[f] as unknown[]).map((x) => writable(x, f));
     body.etag = contact.etag;
     if (!fields.length) return toContact(p);
 
@@ -818,7 +884,7 @@ export const google: Provider = {
     const person: Record<string, unknown> = {};
     for (const key of WRITABLE) {
       const v = p[key];
-      if (Array.isArray(v) && v.length) person[key] = v.map(writable);
+      if (Array.isArray(v) && v.length) person[key] = v.map((x) => writable(x, key));
     }
     person.clientData = [
       ...((person.clientData as { key?: string }[] | undefined) ?? []).filter((c) => c.key !== LINK_KEY),

@@ -89,6 +89,11 @@ export interface Provider {
   writeMerged(ctx: ProviderCtx, contact: CachedContact, raw: unknown): Promise<ProviderContact>;
   /** Fresh copies of several contacts (ones not found are left out). */
   getMany(ctx: ProviderCtx, providerContactIds: string[]): Promise<ProviderContact[]>;
+  /**
+   * Each contact’s raw data with the fields sync leaves out (custom fields, chat handles…) added,
+   * for merging without losing them. Throws if any is gone.
+   */
+  withUnsynced(ctx: ProviderCtx, contacts: CachedContact[]): Promise<Record<string, unknown>[]>;
 
   // Lists (Google calls them labels or contact groups).
   listGroups(ctx: ProviderCtx): Promise<Group[]>;

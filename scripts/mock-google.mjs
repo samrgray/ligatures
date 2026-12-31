@@ -99,6 +99,11 @@ let groups = [
   { resourceName: 'contactGroups/friends', groupType: 'SYSTEM_CONTACT_GROUP', name: 'friends', formattedName: 'Friends', memberCount: 8 },
 ];
 
+// Like Google, answer with only the fields asked for.
+const only = (p, url) => {
+  const want = url.searchParams.get('personFields')?.split(',');
+  return want ? Object.fromEntries(Object.entries(p).filter(([k]) => ['resourceName', 'etag', ...want].includes(k))) : p;
+};
 const pub = (p) => {
   const { _v, ...rest } = p;
   void _v;
@@ -293,6 +298,11 @@ http
       put(a);
       return send(res, 200, { ok: true });
     }
+    // { id, patch }: set any of someone’s fields, as if edited in Google.
+    if (path === '/_mock/patch') {
+      const { id, patch } = JSON.parse(body);
+      return send(res, 200, pub(put(Object.assign(people.get(id), patch))));
+    }
     if (path === '/_mock/state') return send(res, 200, [...people.values()].map(pub));
     if (path === '/_mock/sent') return send(res, 200, sent);
     if (path === '/_mock/revoke-gmail') {
@@ -404,12 +414,12 @@ http
       const st = url.searchParams.get('syncToken');
       const since = st ? Number(st.slice(1)) : 0;
       const list = [...people.values()].filter((p) => (st ? p._v >= since : !p.metadata?.deleted));
-      return send(res, 200, { connections: list.map(pub), nextSyncToken: `v${version}`, totalItems: list.length });
+      return send(res, 200, { connections: list.map((p) => only(pub(p), url)), nextSyncToken: `v${version}`, totalItems: list.length });
     }
     if (path === '/v1/people:createContact') {
       const p = JSON.parse(body);
       p.resourceName = `people/c${nextId++}`;
-      return send(res, 200, pub(put(p)));
+      return send(res, 200, only(pub(put(p)), url));
     }
     if (path === '/v1/people:batchGet') {
       const names = url.searchParams.getAll('resourceNames');
@@ -419,7 +429,7 @@ http
         // (what sync and edits use) gives the etag Ligature has stored.
         const full = (url.searchParams.get('personFields') || '').split(',').length > 5;
         const etag = full ? p?.etag : `${p?.etag}-partial`;
-        return p && !p.metadata?.deleted ? { requestedResourceName: n, person: { ...pub(p), etag } } : { requestedResourceName: n, status: { code: 5 } };
+        return p && !p.metadata?.deleted ? { requestedResourceName: n, person: { ...only(pub(p), url), etag } } : { requestedResourceName: n, status: { code: 5 } };
       }) });
     }
     if (path === '/v1/people:batchDeleteContacts') {
@@ -442,7 +452,7 @@ http
     if (m) {
       const p = people.get(m[1]);
       if (!p || p.metadata?.deleted) return send(res, 404, { error: { code: 404, status: 'NOT_FOUND', message: 'Not found' } });
-      if (!m[2]) return send(res, 200, pub(p));
+      if (!m[2]) return send(res, 200, only(pub(p), url));
       const patch = JSON.parse(body);
       if (patch.etag !== p.etag) {
         return send(res, 400, {
@@ -450,7 +460,7 @@ http
         });
       }
       for (const f of url.searchParams.get('updatePersonFields').split(',')) p[f] = patch[f];
-      return send(res, 200, pub(put(p)));
+      return send(res, 200, only(pub(put(p)), url));
     }
     send(res, 404, { error: { code: 404, message: `mock: no route ${path}` } });
   })

@@ -83,7 +83,11 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
       kept = true;
       await saveFromProvider(db, survivor, fresh, account.provider);
     } else {
-      let pc = await p.writeMerged(ctx, { providerContactId: fresh.providerContactId, etag: fresh.etag, raw: fresh.raw }, before);
+      const current = { providerContactId: fresh.providerContactId, etag: fresh.etag, raw: fresh.raw };
+      // Compare every field only if the copy from before has every field: against an older,
+      // partial copy, what’s missing would look like something to delete.
+      if (rec.complete) [current.raw] = await p.withUnsynced(ctx, [current]);
+      let pc = await p.writeMerged(ctx, current, before);
       for (const g of rec.addedLists) {
         try {
           await p.modifyGroup(ctx, g, [], [survivor.provider_contact_id]);
