@@ -17,6 +17,10 @@ on:
         description: Upload to TestFlight
         type: boolean
         default: false
+      only:
+        description: Only these UI tests, by name, with spaces between
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -57,7 +61,8 @@ jobs:
           ios.sort(key=lambda kv: ver(kv[0]))
           for k,v in reversed(ios):
               for dev in v:
-                  if dev['name'].startswith('iPhone 16') and 'Plus' not in dev['name'] and 'Max' not in dev['name'] and 'e' != dev['name'][-1]:
+                  # An ordinary iPhone, such as “iPhone 17” or “iPhone 17 Pro”: not the folding one, which has two displays.
+                  if re.fullmatch(r'iPhone \d+( Pro)?', dev['name']):
                       print(dev['udid']); sys.exit()
           for k,v in reversed(ios):
               for dev in v:
@@ -101,13 +106,16 @@ jobs:
       - name: UI tests
         working-directory: ios
         continue-on-error: true
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           set -o pipefail
           export SHOTS_DIR="$PWD/shots"
           mkdir -p shots
-          SIMCTL_CHILD_SHOTS_DIR="$SHOTS_DIR" xcodebuild -project Ligature.xcodeproj -scheme Ligature -configuration Debug \
+          # xcodebuild passes TEST_RUNNER_ variables on to the tests, without the prefix.
+          TEST_RUNNER_SHOTS_DIR="$SHOTS_DIR" xcodebuild -project Ligature.xcodeproj -scheme Ligature -configuration Debug \
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
-            CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO test > uitest.log 2>&1 || true
+            CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO ${ONLY:+$(printf -- '-only-testing:LigatureUITests/LigatureUITests/%s ' $ONLY)} test > uitest.log 2>&1 || true
           grep -E "Test Case .*(passed|failed)|error: -\[|XCTAssert" uitest.log | head -30 | while IFS= read -r l; do echo "::warning::$l"; done
           cp uitest.log shots/ 2>/dev/null || true
           xcrun simctl spawn booted log show --last 15m --style compact --predicate 'process == "Ligature"' 2>/dev/null | grep -iE -A12 "terminat|fatal error|exception|crash" | head -120 > shots/testlog.txt || true

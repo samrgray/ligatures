@@ -90,7 +90,7 @@ struct MessagesListView: View {
                 }
             }
             .refreshable { await inbox.refresh() }
-            .searchable(text: $search, prompt: "Search messages")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search messages")
             .task(id: search) { await look() }
             .navigationTitle("Messages")
             .navigationBarTitleDisplayMode(.inline)
