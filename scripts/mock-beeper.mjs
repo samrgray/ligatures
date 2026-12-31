@@ -37,7 +37,7 @@ add('im-ava', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: av
   ...Array.from({ length: 45 }, (_, i) => [30 + i * 10, i % 2, `Older text ${i + 1} <b>&</b>`]),
 ]);
 // Signal: no number on the person, as for people who hide theirs. Only a lookup ties them together.
-add('sig-ava', 'signal', 'single', [person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' })], [[1.5, 0, 'Did you see the Signal one? https://example.com'], [26, 1, 'On Signal']], { unreadCount: 2 });
+add('sig-ava', 'signal', 'single', [person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' })], [[1.5, 0, 'Did you see the Signal one? https://example.com'], [26, 1, 'On Signal']], { unreadCount: 2, messageExpirySeconds: 86_400, capabilities: { disappearingTimer: { types: ['afterRead'] } } });
 add('im-other', 'imessage', 'single', [person('imessage:+15035550199', { phoneNumber: '+15035550199', fullName: 'Ava' })], [[0.1, 0, 'WRONG PERSON']]);
 add('im-group', 'imessage', 'group', [person(`imessage:${ava}`, { phoneNumber: ava }), person('imessage:+15035550199', {})], [[0.2, 0, 'GROUP CHAT']]);
 // Groups: by number, by a Signal person whose number is hidden, one with too many people to list, and one they’re not in.
@@ -113,6 +113,7 @@ http
       }
       return out(c);
     }
+    if (req.method === 'PATCH' && p[1] === 'chats') return flags.fail ? out({ code: 'NOT_SUPPORTED' }, 400) : (changes.push({ do: `patch ${p[2]}`, ...b }), out(Object.assign(chats.find((c) => c.id === p[2]), b)));
     if (req.method === 'GET' && p[1] === 'chats' && p.length === 3) return out(chats.find((c) => c.id === p[2]) ?? {});
     if (req.method === 'POST' && p[3] === 'read') return changes.push({ do: `read ${p[2]}` }), (chats.find((c) => c.id === p[2]).unreadCount = 0), (chats.find((c) => c.id === p[2]).isMarkedUnread = false), out({});
     if (req.method === 'POST' && p[3] === 'unread') return changes.push({ do: `unread ${p[2]}` }), (chats.find((c) => c.id === p[2]).isMarkedUnread = true), out({});

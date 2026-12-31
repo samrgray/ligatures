@@ -946,6 +946,8 @@ dialog.rel-dlg { width: min(420px, calc(100vw - 32px)); }
 @media (hover: hover) { .chat:not(:hover) .chat-more:not(:focus-visible, [aria-expanded='true']) { visibility: hidden; } .chat-more { visibility: visible; } }
 .chat.found .chat-bubble { outline: 2px solid var(--accent); }
 .chat-quote { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 4px; padding-left: 8px; border-left: 2px solid var(--border); color: var(--secondary); font-size: 13px; white-space: normal; }
+.chat-expiry { display: block; }
+.chat-expiry select { border: 0; background: none; padding: 0; font: inherit; color: var(--text); }
 .chat-photo { display: block; }
 .chat-media { display: block; width: 260px; max-width: 100%; }
 video.chat-media { max-height: 360px; border-radius: 8px; background: #000; }

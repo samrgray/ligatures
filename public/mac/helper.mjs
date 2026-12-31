@@ -108,7 +108,7 @@ export class Beeper {
     this.chats.set(chat.id, {
       id: chat.id, service: account.service, accountId: account.id, group: chat.type === 'group', name: chat.title ?? '', count: chat.participants?.total ?? people.length, people: new Set(people.map((p) => p.id)), keys,
       last: Date.parse(chat.lastActivity ?? '') || 0, readOnly: !!chat.isReadOnly,
-      me: (chat.participants?.items ?? []).find((p) => p.isSelf)?.id ?? account.me, can: chat.capabilities ?? {},
+      me: (chat.participants?.items ?? []).find((p) => p.isSelf)?.id ?? account.me, can: chat.capabilities ?? {}, expires: chat.messageExpirySeconds ?? 0,
       unread: chat.unreadCount || (chat.isMarkedUnread ? 1 : 0), preview: chat.preview ?? null,
     });
   }
@@ -231,9 +231,34 @@ export class Beeper {
     };
   }
 
+  /** How long until messages disappear, in seconds (0 for never), and what it can be. Null if it can’t be set. */
+  timer({ can, expires, readOnly }) {
+    if (readOnly || !can.disappearingTimer) return null;
+    return { expires, allowed: can.disappearingTimer.timers?.map((ms) => ms / 1000) ?? null };
+  }
+
+  // { phones, emails, chat, seconds } → { done: true }: sets it, for everyone in the conversation
+  async expire({ phones, emails, chat: id, seconds }) {
+    const { chats, groups } = await this.match({ phones, emails });
+    const chat = [...chats, ...groups].find((c) => c.id === id);
+    if (!chat) throw new HelperError('gone', 'That conversation isn’t available any more.');
+    const timer = this.timer(chat);
+    if (!timer || (seconds && timer.allowed && !timer.allowed.includes(seconds))) throw new HelperError('refused', 'Disappearing messages can’t be set to that here.');
+    try {
+      await this.call(`/v1/chats/${encodeURIComponent(id)}`, { method: 'PATCH', body: { messageExpirySeconds: seconds || null }, timeout: 20_000 });
+    } catch (e) {
+      if (e.code === 'slow' || e.code === 'beeper_closed' || e.status >= 500) throw new HelperError('unsure', 'Beeper didn’t confirm that. Check the conversation on your phone.');
+      if (e.code === 'beeper_error') throw new HelperError('refused', `${NAMES[chat.service]} couldn’t change that.`);
+      throw e;
+    }
+    if (this.chats.has(id)) this.chats.get(id).expires = seconds;
+    this.checked = 0;
+    return { done: true };
+  }
+
   inboxRow(c, contacts, m) {
     const message = this.message(m, c);
-    return { id: c.id, service: c.service, group: c.group, name: c.group ? c.name : '', count: c.count, contacts, unread: c.unread, target: c.readOnly ? null : `chat ${c.id}`, message: { ...message, text: message.text.slice(0, 300) } };
+    return { id: c.id, service: c.service, group: c.group, name: c.group ? c.name : '', count: c.count, contacts, unread: c.unread, target: c.readOnly ? null : `chat ${c.id}`, timer: this.timer(c), message: { ...message, text: message.text.slice(0, 300) } };
   }
 
   // { people, q } → { chats }: messages with these words, in conversations with anyone in Ligatures,
@@ -499,7 +524,7 @@ export class Beeper {
     // Only this person’s conversations, whatever the page says.
     const reading = chats.filter((c) => !cursors || typeof cursors[c.id] === 'string').slice(0, 8);
     // One group that can’t be read shouldn’t hide the rest.
-    const rows = page ? [] : await Promise.all(groups.slice(0, SHOW_GROUPS).map((g) => this.groupRow(g).catch(() => null)));
+    const rows = page ? [] : await Promise.all(groups.slice(0, SHOW_GROUPS).map((g) => this.groupRow(g).then((r) => r && { ...r, timer: this.timer(g) }).catch(() => null)));
     const pages = await Promise.all(
       reading.map((c) => this.call(`/v1/chats/${encodeURIComponent(c.id)}/messages`, { query: cursors ? { cursor: cursors[c.id], direction: 'before' } : {} })),
     );
@@ -516,7 +541,7 @@ export class Beeper {
     return {
       messages: messages.sort((a, b) => b.at - a.at),
       groups: rows.filter(Boolean).sort((a, b) => b.message.at - a.message.at),
-      targets: targets.map(({ id, service, address, existing }) => ({ id, service, address, existing })),
+      targets: targets.map(({ id, service, address, existing, chat }) => ({ id, service, address, existing, timer: chat ? this.timer(chat) : null })),
       services: ['signal', 'imessage'].map((service) => ({ service, connected: accounts.some((a) => a.service === service && a.ok) })),
       next: Object.keys(next).length ? JSON.stringify(next) : null,
       typing: this.extra?.status() ?? {}, // which services can show it, if any
@@ -698,7 +723,7 @@ export async function run({ site, token, beeper, typing }) {
       log(`Typing indicators couldn’t start: ${e.code ?? e.name}`);
     }
   }
-  const ops = { inbox: (a) => app.inbox(a), search: (a) => app.search(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), file: (a) => app.file(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), start: (a) => app.start(a), change: (a) => app.change(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ typing: app.extra?.status() ?? {} }) };
+  const ops = { inbox: (a) => app.inbox(a), search: (a) => app.search(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), file: (a) => app.file(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), start: (a) => app.start(a), change: (a) => app.change(a), expire: (a) => app.expire(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ typing: app.extra?.status() ?? {} }) };
   let pause = 1000;
   for (;;) {
     const began = Date.now();

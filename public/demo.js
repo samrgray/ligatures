@@ -570,7 +570,7 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       const c = find(q.get('contact'));
       const own = D.started?.find((g) => g.id === q.get('group'));
       if (id === 'group') return copy({ messages: own ? [own.message] : demoGroup(c) });
-      return copy({ connected: true, messages: demoChats(c), groups: c.card.phones.length ? [{ id: 'dinner', service: 'signal', name: 'Dinner Crew', count: 6, target: 'chat dinner', message: demoGroup(c)[0] }] : [], targets: demoTargets(c), services: [], next: null, from: 0 });
+      return copy({ connected: true, messages: demoChats(c), groups: c.card.phones.length ? [{ id: 'dinner', service: 'signal', name: 'Dinner Crew', count: 6, target: 'chat dinner', timer: { expires: 604_800, allowed: null }, message: demoGroup(c)[0] }] : [], targets: demoTargets(c), services: [], next: null, from: 0 });
     }
     case 'POST chats': {
       if (id === 'start') {
@@ -579,7 +579,7 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
         return { status: 'sent' };
       }
       const c = find(b.contactId);
-      if (id === 'read') return { done: true };
+      if (id === 'read' || id === 'expire') return { done: true };
       const all = [demoChats(c), demoGroup(c)];
       if (id === 'change') {
         const list = all.find((l) => l.some((m) => m.id === b.message));
@@ -621,7 +621,7 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
 
 const demoTargets = (c) => {
   const phone = c.card.phones[0]?.value;
-  return phone ? ['imessage', 'signal'].map((service) => ({ id: service, service, address: phone, existing: true })) : [];
+  return phone ? ['imessage', 'signal'].map((service) => ({ id: service, service, address: phone, existing: true, timer: service === 'signal' ? { expires: 0, allowed: null } : null })) : [];
 };
 
 /** A made-up group chat, newest first. */

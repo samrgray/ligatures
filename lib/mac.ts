@@ -31,7 +31,7 @@ export async function macOnline(env: Env, userId: string): Promise<boolean> {
 }
 
 /** Asks the Mac to do something and waits for the answer. */
-export async function askMac<T>(env: Env, userId: string, op: 'inbox' | 'search' | 'history' | 'group' | 'send' | 'start' | 'change' | 'read' | 'typing' | 'status', args: unknown): Promise<T> {
+export async function askMac<T>(env: Env, userId: string, op: 'inbox' | 'search' | 'history' | 'group' | 'send' | 'start' | 'change' | 'expire' | 'read' | 'typing' | 'status', args: unknown): Promise<T> {
   if (!(await macFor(env, userId))) throw new HttpError(409, 'Connect your Mac first.', 'no_mac');
   const sending = op === 'send' || op === 'start';
   let r: Answer;
@@ -42,7 +42,7 @@ export async function askMac<T>(env: Env, userId: string, op: 'inbox' | 'search'
     r = { ok: false, code: 'mac_lost' }; // the relay went away partway
   }
   if (r.ok) return r.result as T;
-  if (op === 'change' && (r.code === 'mac_timeout' || r.code === 'mac_lost')) throw new HttpError(504, 'Your Mac didn’t confirm that. Check the conversation.', 'unsure');
+  if ((op === 'change' || op === 'expire') && (r.code === 'mac_timeout' || r.code === 'mac_lost')) throw new HttpError(504, 'Your Mac didn’t confirm that. Check the conversation.', 'unsure');
   throw refusal(r, sending);
 }
 

@@ -117,6 +117,35 @@ function bubbles(st, list, sender = false) {
     .join('');
 }
 
+// The times Signal itself offers.
+const TIMES = [[0, 'Off'], [30, '30 seconds'], [300, '5 minutes'], [3600, '1 hour'], [28_800, '8 hours'], [86_400, '1 day'], [604_800, '1 week'], [2_419_200, '4 weeks']];
+
+const chatOf = (where) => (where.target ?? where.id).replace(/^chat /, '');
+
+/** Disappearing messages, where they can be set. `where` has the timer: a target or a group. */
+function expiry(where) {
+  const t = where?.timer;
+  if (!t) return '';
+  const times = TIMES.filter(([s]) => !s || !t.allowed || t.allowed.includes(s));
+  if (!times.some(([s]) => s === t.expires)) times.push([t.expires, 'Custom']);
+  return `<label class="mail-note chat-expiry">Disappearing messages <select data-chat-expiry="${esc(chatOf(where))}"${where.saving ? ' disabled' : ''}>${times.map(([s, label]) => `<option value="${s}"${s === t.expires ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`;
+}
+
+async function expire(d, st, chat, seconds) {
+  const all = [...st.targets, ...st.groups].filter((x) => x.timer && chatOf(x) === chat);
+  const before = all[0]?.timer.expires;
+  for (const x of all) Object.assign(x, { saving: true, timer: { ...x.timer, expires: seconds } });
+  redraw(d.id);
+  try {
+    await app.api('/chats/expire', { method: 'POST', body: { contactId: d.id, chat, seconds } });
+  } catch (e) {
+    for (const x of all) x.timer = { ...x.timer, expires: before };
+    app.handleError(e);
+  }
+  for (const x of all) x.saving = false;
+  redraw(d.id);
+}
+
 /** Where you write. `via` is what goes beside the Send button. */
 function composer(st, key, label, via) {
   const f = draftFor(st, key);
@@ -148,7 +177,7 @@ function groups(st) {
           <span class="mail-note">${esc(NAMES[g.service])} · ${g.count} people</span>
           ${open ? '' : `<span class="mail-snippet">${esc(m.direction === 'out' ? 'You' : m.sender || 'Someone')}: ${esc(said(m))}</span>`}
         </button>
-        ${open ? (thread?.messages ? `${thread.next ? `<div><button type="button" class="link" data-chat="group-more"${thread.more ? ' disabled' : ''}>${thread.more ? 'Loading…' : 'Show earlier'}</button></div>` : ''}<ul class="chat-list">${bubbles(st, [...thread.messages].reverse(), true)}</ul>${g.target ? composer(st, g.id, `Message ${g.name || 'the group'}`, `<span class="mail-note chat-via">Goes to everyone in the group</span>`) : ''}` : `<p class="mail-note${thread?.error ? ' error' : ''}">${esc(thread?.error ?? 'Loading…')}</p>`) : ''}
+        ${open ? (thread?.messages ? `${thread.next ? `<div><button type="button" class="link" data-chat="group-more"${thread.more ? ' disabled' : ''}>${thread.more ? 'Loading…' : 'Show earlier'}</button></div>` : ''}<ul class="chat-list">${bubbles(st, [...thread.messages].reverse(), true)}</ul>${g.target ? composer(st, g.id, `Message ${g.name || 'the group'}`, `<span class="mail-note chat-via">Goes to everyone in the group</span>`) + expiry(g) : ''}` : `<p class="mail-note${thread?.error ? ' error' : ''}">${esc(thread?.error ?? 'Loading…')}</p>`) : ''}
       </li>`;
     })
     .join('')}</ul>`;
@@ -168,7 +197,7 @@ function inner(d) {
   const via = st.targets.length > 1
     ? `<select data-chat-input="target" aria-label="Send with"${off}>${st.targets.map((t) => `<option value="${esc(t.id)}"${t === target ? ' selected' : ''}>${esc(targetLabel(t, st.targets))}</option>`).join('')}</select>`
     : target ? `<span class="mail-note chat-via">${esc(NAMES[target.service])}</span>` : '';
-  const form = target ? composer(st, 'one', target.existing ? 'Message' : 'Start a conversation', via) : '';
+  const form = target ? composer(st, 'one', target.existing ? 'Message' : 'Start a conversation', via) + expiry(target) : '';
   return `${head}
     ${more && !loading ? `<div><button type="button" class="link" data-chat="more"${st.more ? ' disabled' : ''}>${st.more ? 'Loading…' : 'Show earlier'}</button></div>` : ''}
     ${list.length ? `<ul class="chat-list">${bubbles(st, list.slice(0, st.shown).reverse())}</ul>` : ''}
@@ -833,6 +862,7 @@ export function initChats(deps) {
   });
   document.addEventListener('change', (e) => {
     const d = app.contact();
+    if (e.target.dataset?.chatExpiry && d) return expire(d, stateFor(d), e.target.dataset.chatExpiry, Number(e.target.value));
     if (e.target.dataset?.chatFile == null || !d) return;
     const file = e.target.files[0];
     if (file) addPhoto(d, stateFor(d), keyOf(e.target), file);
