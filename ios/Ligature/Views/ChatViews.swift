@@ -1,4 +1,5 @@
 import PhotosUI
+import QuickLook
 import SwiftUI
 
 // Recent Signal, iMessage and text messages with a contact, and sending from here. The models are
@@ -115,14 +116,38 @@ struct ChatView: View {
 struct ChatScreen: View {
     @Bindable var model: ChatModel
     let name: String
+    /// A message to go to, from a search.
+    var find: String?
 
     @Environment(\.scenePhase) private var phase
     @FocusState private var typing: Bool
     @State private var pickerItem: PhotosPickerItem?
+    @State private var pickingPhoto = false
+    @State private var pickingFile = false
     @State private var addingPhoto = false
     @State private var unsending: ChatMessage?
+    @State private var recorder = VoiceRecorder()
+    @State private var preview: URL?
 
     var body: some View {
+        ScrollViewReader { proxy in
+            scroll
+                .task(id: find) {
+                    guard let find else { return model.forgetFound() }
+                    let there = await model.goTo(find)
+                    guard !Task.isCancelled else { return }
+                    if there {
+                        try? await Task.sleep(for: .milliseconds(300)) // so it’s drawn
+                        withAnimation(.snappy) { proxy.scrollTo(find, anchor: .center) }
+                    } else if model.error == nil {
+                        model.sendError = "That message is further back than Ligatures can go."
+                    }
+                }
+        }
+        .quickLookPreview($preview)
+    }
+
+    private var scroll: some View {
         ScrollView {
             VStack(spacing: 14) {
                 if model.next != nil {
@@ -148,8 +173,9 @@ struct ChatScreen: View {
                         model.startEditing(m)
                         typing = true
                     },
-                    unsend: { unsending = $0 }
-                ))
+                    unsend: { unsending = $0 },
+                    open: { preview = $0 }
+                ), found: model.found)
                 if !model.typists.isEmpty {
                     Text("Typing on \(model.typists.map { $0 == "signal" ? "Signal" : "iMessage" }.joined(separator: " and "))…")
                         .font(.app(.footnote)).foregroundStyle(.secondary)
@@ -175,13 +201,28 @@ struct ChatScreen: View {
             }
         }
         .onChange(of: model.text) { Task { await model.wrote() } }
-        .onDisappear { Task { await model.stoppedTyping() } }
+        .onDisappear {
+            recorder.cancel()
+            VoicePlayer.shared.stop()
+            Task { await model.stoppedTyping() }
+        }
+        .photosPicker(isPresented: $pickingPhoto, selection: $pickerItem, matching: .any(of: [.images, .videos]))
+        .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.item]) { result in
+            model.addFile { try FileDraft(try result.get()) }
+        }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             pickerItem = nil
             addingPhoto = true
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self) {
+                if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
+                    let movie = try? await item.loadTransferable(type: PickedMovie.self)
+                    model.addFile {
+                        guard let movie else { throw FileDraft.problem("That video can’t be opened here.") }
+                        defer { try? FileManager.default.removeItem(at: movie.url) }
+                        return try FileDraft(movie.url, kind: .video)
+                    }
+                } else if let data = try? await item.loadTransferable(type: Data.self) {
                     model.addPhoto(data)
                 } else {
                     model.sendError = "That photo can’t be opened here."
@@ -199,10 +240,11 @@ struct ChatScreen: View {
 
     private var bar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let e = model.sendError ?? model.error {
+            if let e = model.sendError ?? recorder.problem ?? model.error {
                 Text(e).font(.app(.footnote)).foregroundStyle(.red)
             }
             if model.sendsTo != nil {
+                HStack(spacing: 8) {
                 if model.group != nil {
                     Text("Goes to everyone in the group").font(.app(.footnote)).foregroundStyle(.secondary)
                 } else if let target = model.target {
@@ -218,6 +260,9 @@ struct ChatScreen: View {
                     } else {
                         Text(label(target)).font(.app(.footnote)).foregroundStyle(.secondary)
                     }
+                }
+                Spacer(minLength: 0)
+                if let timer = model.timer { timerMenu(timer) }
                 }
                 if model.editing != nil {
                     about("Editing your message", nil, cancel: "Stop editing") { model.stopEditing() }
@@ -244,18 +289,25 @@ struct ChatScreen: View {
                             .accessibilityLabel("Remove photo")
                         }
                 }
+                if let file = model.file, model.editing == nil { attached(file) }
+                if recorder.recording {
+                    recording
+                } else {
                 HStack(alignment: .bottom, spacing: 10) {
                     if model.editing == nil {
-                        PhotosPicker(selection: $pickerItem, matching: .images) {
+                        Menu {
+                            Button { pickingPhoto = true } label: { Label("Photo or Video", systemImage: "photo") }
+                            Button { pickingFile = true } label: { Label("File", systemImage: "folder") }
+                        } label: {
                             Group {
-                                if addingPhoto { ProgressView() } else { Image(systemName: "photo").font(.system(size: 20)) }
+                                if addingPhoto { ProgressView() } else { Image(systemName: "plus").font(.system(size: 20, weight: .medium)) }
                             }
                             .frame(width: 36, height: 44)
                             .contentShape(Rectangle())
                         }
                         .disabled(model.sending || addingPhoto)
-                        .accessibilityLabel("Add photo")
-                        .accessibilityIdentifier("chat-photo")
+                        .accessibilityLabel("Add a photo or file")
+                        .accessibilityIdentifier("chat-add")
                     }
                     TextField(model.group == nil ? "Message" : "Message \(name)", text: $model.text, axis: .vertical)
                         .lineLimit(1...8)
@@ -267,11 +319,22 @@ struct ChatScreen: View {
                         .background(RoundedRectangle(cornerRadius: 20).fill(Theme.card))
                         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line, lineWidth: 0.5))
                         .accessibilityIdentifier("chat-text")
-                    Button { Task { await model.send() } } label: {
-                        if model.sending { ProgressView() } else { Text(model.editing == nil ? "Send" : "Save") }
+                    if model.text.isEmpty, !model.hasAttachment, model.editing == nil, !model.sending, !addingPhoto {
+                        Button { record() } label: {
+                            Image(systemName: "mic").font(.system(size: 20)).frame(width: 40, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityLabel("Record a voice message")
+                        .accessibilityIdentifier("chat-record")
+                    } else {
+                        Button { Task { await model.send() } } label: {
+                            if model.sending { ProgressView() } else { Text(model.editing == nil ? "Send" : "Save") }
+                        }
+                        .buttonStyle(TactileButtonStyle(kind: .primary))
+                        .disabled(!model.canSend || addingPhoto)
                     }
-                    .buttonStyle(TactileButtonStyle(kind: .primary))
-                    .disabled(!model.canSend || addingPhoto)
+                }
                 }
             } else if model.group != nil, model.loaded {
                 Text("You can only read this group here.").font(.app(.footnote)).foregroundStyle(.secondary)
@@ -281,6 +344,75 @@ struct ChatScreen: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(.bar)
+    }
+
+    private func record() {
+        typing = false
+        Task { await recorder.start { take($0) } }
+    }
+
+    private func take(_ made: FileDraft?) {
+        guard let made else { return }
+        model.addFile { made }
+    }
+
+    /// While you’re recording a voice message. You can listen before sending it.
+    private var recording: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "mic.fill").foregroundStyle(Theme.no).symbolEffect(.pulse, options: .repeating)
+            Text(clockText(recorder.elapsed)).font(.app(.body, .medium)).monospacedDigit()
+            Spacer()
+            Button("Cancel") { recorder.cancel() }.buttonStyle(TactileButtonStyle())
+            Button("Stop") { take(recorder.stop()) }.buttonStyle(TactileButtonStyle(kind: .primary))
+        }
+    }
+
+    /// A voice message, video or file ready to send.
+    private func attached(_ f: FileDraft) -> some View {
+        HStack(spacing: 10) {
+            if f.kind == .voice {
+                let on = VoicePlayer.shared.playing == f.id
+                Button {
+                    do { try VoicePlayer.shared.toggle(f.id, f.data) } catch { model.sendError = "That can’t be played here." }
+                } label: {
+                    Label(on ? clockText(VoicePlayer.shared.elapsed) : "Voice message · \(clockText(f.duration))", systemImage: on ? "stop.fill" : "play.fill")
+                        .font(.app(.subheadline, .medium)).monospacedDigit()
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+            } else {
+                Label(f.name, systemImage: f.kind == .video ? "video" : "doc").font(.app(.subheadline, .medium)).lineLimit(1)
+                Text(fileSizeText(Double(f.data.count))).font(.app(.footnote)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button {
+                VoicePlayer.shared.stop()
+                model.file = nil
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).frame(width: 32, height: 32).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.sending)
+            .accessibilityLabel("Remove it")
+        }
+    }
+
+    /// Disappearing messages, where the service has them.
+    private func timerMenu(_ t: ChatTimer) -> some View {
+        Menu {
+            Picker("Disappearing Messages", selection: Binding(get: { t.expires }, set: { s in Task { await model.setTimer(s) } })) {
+                ForEach(t.choices) { Text($0.label).tag($0.seconds) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(t.expires == 0 ? "" : t.label, systemImage: "timer")
+                .labelStyle(TimerLabel(on: t.expires != 0))
+                .frame(minWidth: 32, minHeight: 28)
+                .contentShape(Rectangle())
+        }
+        .disabled(model.settingTimer || model.sending)
+        .accessibilityLabel("Disappearing messages, \(t.label)")
+        .accessibilityIdentifier("chat-timer")
     }
 
     /// What the next message answers or changes, and a way out.
@@ -309,12 +441,27 @@ struct ChatScreen: View {
     }
 }
 
+private struct TimerLabel: LabelStyle {
+    let on: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            if on { configuration.title }
+        }
+        .font(.app(.footnote))
+        .foregroundStyle(on ? Color.accentColor : Color.secondary)
+    }
+}
+
 /// What holding a message offers.
 struct ChatActions {
     let react: (ChatMessage, String) -> Void
     let reply: (ChatMessage) -> Void
     let edit: (ChatMessage) -> Void
     let unsend: (ChatMessage) -> Void
+    /// Shows a file that’s been fetched.
+    let open: (URL) -> Void
 }
 
 /// Messages as bubbles, oldest first, with the day and service above each run.
@@ -323,6 +470,8 @@ struct ChatBubbles: View {
     let contactId: String
     /// Nil on the card, where a tap anywhere opens the conversation.
     var actions: ChatActions?
+    /// The one a search found.
+    var found: String?
 
     @State private var reacting: String?
     @State private var viewing: ChatPhotoTarget?
@@ -430,6 +579,9 @@ struct ChatBubbles: View {
                 let target = ChatPhotoTarget(contactId: contactId, message: m.id, n: n)
                 ChatPhotoView(target: target, open: actions == nil ? nil : { viewing = target })
             }
+            ForEach(m.files ?? [], id: \.n) { f in
+                ChatFileView(contactId: contactId, message: m.id, file: f, open: actions?.open)
+            }
             if !m.text.isEmpty {
                 Text(actions != nil ? EmailMessageView.linked(m.text) : AttributedString(m.text))
                     .font(.app(.body))
@@ -443,7 +595,8 @@ struct ChatBubbles: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 16).fill(m.mine ? Theme.chatMine : Theme.chatTheirs))
-        .accessibilityElement(children: .combine)
+        .overlay { if m.id == found { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accentColor, lineWidth: 2) } }
+        .accessibilityElement(children: actions != nil && m.files?.isEmpty == false ? .contain : .combine)
         .accessibilityLabel("\(m.who): \([m.text, m.attached].filter { !$0.isEmpty }.joined(separator: ", "))")
         .accessibilityIdentifier("chat-bubble")
     }
@@ -569,6 +722,71 @@ private struct ChatPhotoView: View {
                     try? await Task.sleep(for: .seconds(60))
                 }
             }
+        }
+    }
+}
+
+/// A voice message that plays in place, or a video or file that opens. Fetched from the Mac when you ask.
+private struct ChatFileView: View {
+    let contactId: String
+    let message: String
+    let file: ChatFile
+    /// Nil on the card, where a tap anywhere opens the conversation.
+    let open: ((URL) -> Void)?
+
+    @Environment(Store.self) private var store
+    @State private var data: Data?
+    @State private var loading = false
+    @State private var problem: String?
+
+    private var id: String { "\(message) \(file.n)" }
+
+    var body: some View {
+        if open == nil {
+            label.foregroundStyle(.secondary)
+        } else {
+            Button { Task { await tap() } } label: { label.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .disabled(loading)
+                .accessibilityIdentifier("chat-file")
+        }
+    }
+
+    private var label: some View {
+        let on = VoicePlayer.shared.playing == id
+        let icon = on ? "stop.fill" : file.isSound || file.kind == "video" ? "play.fill" : "doc"
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                if loading { ProgressView().frame(width: 18) } else { Image(systemName: icon).frame(width: 18) }
+                Text(on ? clockText(VoicePlayer.shared.elapsed) : [file.title, file.detail].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.app(.body, .medium)).monospacedDigit()
+            }
+            if let problem { Text(problem).font(.app(.footnote)).foregroundStyle(.red) }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func tap() async {
+        problem = nil
+        do {
+            let bytes: Data
+            if let data {
+                bytes = data
+            } else {
+                loading = true
+                defer { loading = false }
+                bytes = try await store.chatFile(contactId, message: message, file)
+                data = bytes
+            }
+            if file.isSound {
+                do { return try VoicePlayer.shared.toggle(id, bytes) } catch {} // one that can’t play here may still open
+            }
+            let name = file.kind == "video" ? "Video.mp4" : file.isSound ? "Audio.m4a" : file.title
+            open?(try TemporaryFiles.save(bytes, name: name))
+        } catch is CancellationError {
+        } catch {
+            problem = error.localizedDescription
         }
     }
 }

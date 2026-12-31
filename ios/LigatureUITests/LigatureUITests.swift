@@ -418,6 +418,95 @@ final class LigatureUITests: XCTestCase {
         shot("ui-messages-group")
     }
 
+    /// Voice messages play in place, a search finds words in a conversation, and several people make a group.
+    func testVoiceSearchAndNewGroup() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-screen", "messages"]
+        app.launch()
+        let row = element("inbox-row")
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(element("chat-text").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("chat-record").exists, "no way to record a voice message")
+        let voice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Voice message")).firstMatch
+        XCTAssertTrue(voice.waitForExistence(timeout: 3), "no voice message")
+        voice.tap()
+        shot("ui-chat-voice")
+        app.navigationBars.buttons.firstMatch.tap()
+        let field = app.searchFields.firstMatch
+        if !field.waitForExistence(timeout: 2) { app.swipeDown() }
+        XCTAssertTrue(field.waitForExistence(timeout: 3), "no search")
+        field.tap()
+        field.typeText("address again")
+        let hit = element("inbox-hit")
+        XCTAssertTrue(hit.waitForExistence(timeout: 6), "the search didn’t look in the messages")
+        shot("ui-messages-hits")
+        hit.tap()
+        XCTAssertTrue(bubble("What’s the address again?").waitForExistence(timeout: 5), "it didn’t go to the message")
+        sleep(1)
+        shot("ui-messages-found")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        element("new-message").tap()
+        let to = element("new-message-to")
+        XCTAssertTrue(to.waitForExistence(timeout: 5), "New Message didn’t open")
+        to.tap()
+        for name in ["Zoe", "Jonah"] {
+            let search = app.searchFields.firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            search.tap()
+            search.typeText(name)
+            sleep(1)
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.tap()
+            if app.buttons["Clear text"].exists { app.buttons["Clear text"].tap() }
+        }
+        shot("ui-newgroup-people")
+        for label in ["Cancel", "Close", "close"] where app.buttons[label].firstMatch.isHittable { app.buttons[label].firstMatch.tap(); break }
+        sleep(1)
+        app.navigationBars.buttons.firstMatch.tap()
+        let text = element("new-message-text")
+        XCTAssertTrue(text.waitForExistence(timeout: 5), "no message box for the group")
+        text.tap()
+        text.typeText("Hello both")
+        shot("ui-newgroup")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Hello both")).firstMatch.waitForExistence(timeout: 6), "the group isn’t in the list")
+        shot("ui-newgroup-sent")
+    }
+
+    /// Reply All fills in everyone, and the email’s own design opens.
+    func testEmailReplyAllAndDesign() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-screen", "detail"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
+        let row = element("email-row")
+        for _ in 0..<6 where !onScreen(row) { app.swipeUp(); sleep(1) }
+        row.tap()
+        let design = element("email-design")
+        XCTAssertTrue(design.waitForExistence(timeout: 5), "no original design")
+        XCTAssertTrue(element("email-file").exists, "no attachment")
+        shot("ui-email-extras")
+        design.tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("ui-email-design")
+        app.buttons["Close"].firstMatch.tap()
+        sleep(1)
+        element("email-more").tap()
+        tapMenuItem("Reply All")
+        let cc = element("mail-cc")
+        XCTAssertTrue(cc.waitForExistence(timeout: 5), "Reply All didn’t open")
+        XCTAssertTrue((cc.value as? String ?? "").contains("priya@example.com"), "Cc isn’t filled in")
+        element("mail-body").tap()
+        element("mail-body").typeText("Works for everyone.")
+        shot("ui-email-replyall")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(cc.waitForNonExistence(timeout: 5), "sending didn’t close it")
+    }
+
     private func bubble(_ text: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: "chat-bubble").matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }

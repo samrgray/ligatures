@@ -27,6 +27,7 @@ final class Store {
     @ObservationIgnored private(set) lazy var inbox = InboxModel(store: self)
     @ObservationIgnored var demoThreads: [String: [ChatMessage]] = [:]
     @ObservationIgnored var demoRead: Set<String> = []
+    @ObservationIgnored var demoStarted: [InboxChat] = []
     var contacts: [ContactRow] = []
     var relationships: [Relationship] = []
     var reminders: [Reminder] = []
@@ -711,6 +712,45 @@ final class Store {
         let _: Empty = try await api.post("/messages/thread", ["contactId": id, "accountId": m.accountId, "messageId": m.id, "to": to, "body": body])
     }
 
+    /// A new email, a reply or a forward, to exactly these people. `about` is what it answers or passes on.
+    func sendMail(_ id: String, accountId: String, about: MailSummary?, forward: Bool, to: [MailAddress], cc: [MailAddress], bcc: [MailAddress], subject: String, body: String, files: [FileDraft]) async throws {
+        if demo { return try await Task.sleep(nanoseconds: 300_000_000) }
+        let list = { (all: [MailAddress]) in all.map { ["name": $0.name, "email": $0.email] } }
+        var out: [String: Any] = ["accountId": accountId, "to": list(to), "cc": list(cc), "bcc": list(bcc), "body": body]
+        if let about {
+            out["contactId"] = id
+            out["messageId"] = about.id
+            out["forward"] = forward
+        } else {
+            out["subject"] = subject
+        }
+        let path = about == nil ? "/messages/email" : "/messages/thread"
+        if files.isEmpty {
+            let _: Empty = try await api.post(path, out)
+        } else {
+            let _: Empty = try await api.form(path, out, files: files)
+        }
+    }
+
+    /// An attachment, straight from Gmail.
+    func mailFile(_ id: String, _ m: MailSummary, n: Int) async throws -> Data {
+        if demo { return Data("A made-up attachment for the demo.\n".utf8) }
+        return try await api.data("/messages/attachment?" + query([("contact", id), ("account", m.accountId), ("message", m.id), ("n", String(n))]), timeout: 180)
+    }
+
+    /// An email the way its sender designed it, as a page. Pictures from other servers stay off unless you ask.
+    func mailDesign(_ id: String, _ m: MailSummary, images: Bool) async throws -> String {
+        if demo { return "<html><head><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"font: 17px -apple-system; padding: 16px\"><h2>\(m.title)</h2><p>\(m.snippet)</p></body></html>" }
+        let data = try await api.data("/messages/formatted?" + query([("contact", id), ("account", m.accountId), ("message", m.id)] + (images ? [("images", "1")] : [])))
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    func searchMail(_ words: String) async throws -> [MailSummary] {
+        if demo { return [] }
+        let page: InboxMailPage = try await api.get("/messages/inbox?" + query([("q", words)]))
+        return page.messages
+    }
+
     /// Recent email with anyone in Ligatures, for the Messages list.
     func mailInbox(page: String?) async throws -> InboxMailPage {
         if demo { return demoMailInbox() }
@@ -732,6 +772,8 @@ final class Store {
     private func forgetMessages() {
         chatModels = [:]
         chatPhotos.removeAllObjects()
+        VoicePlayer.shared.stop()
+        TemporaryFiles.clear()
         inbox = InboxModel(store: self)
         demoThreads = [:]
     }
@@ -748,10 +790,48 @@ final class Store {
     }
 
     /// The latest in a group chat they’re in.
-    func chatGroup(_ id: String, group: String) async throws -> [ChatMessage] {
-        if demo { return demoThread(id, group: group) }
-        let page: ChatGroupPage = try await api.get("/chats/group?" + query([("contact", id), ("group", group)]))
-        return page.messages
+    func chatGroup(_ id: String, group: String, page: String?) async throws -> ChatGroupPage {
+        if demo { return ChatGroupPage(messages: demoThread(id, group: group)) }
+        return try await api.get("/chats/group?" + query([("contact", id), ("group", group)] + (page.map { [("page", $0)] } ?? [])))
+    }
+
+    func searchChats(_ words: String) async throws -> [InboxChat] {
+        if demo { return demoSearch(words) }
+        struct R: Decodable { let chats: [InboxChat] }
+        let r: R = try await api.get("/chats/search?" + query([("q", words)]))
+        return r.chats
+    }
+
+    /// Starts a group with people in Ligatures, and sends its first message. `phones` picks numbers, by contact.
+    func startGroup(_ people: [String], phones: [String: String], service: String, title: String, text: String, requestId: String) async throws {
+        if demo {
+            try await Task.sleep(nanoseconds: 300_000_000)
+            return demoStart(people, service: service, title: title, text: text)
+        }
+        let _: Empty = try await api.post("/chats/start", [
+            "requestId": requestId, "service": service, "title": title, "text": text,
+            "people": people.map { id in phones[id].map { ["contactId": id, "phone": $0] } ?? ["contactId": id] },
+        ])
+    }
+
+    func expireChat(_ id: String, chat: String, seconds: Double) async throws {
+        if demo { return try await Task.sleep(nanoseconds: 200_000_000) }
+        let _: Empty = try await api.post("/chats/expire", ["contactId": id, "chat": chat, "seconds": Int(seconds)])
+    }
+
+    /// A voice message, video or other file in a message, from your Mac.
+    func chatFile(_ id: String, message: String, _ f: ChatFile) async throws -> Data {
+        if demo { return f.isSound ? demoSound() : Data("A made-up file for the demo.\n".utf8) }
+        return try await api.data("/chats/file?" + query([("contact", id), ("message", message), ("n", String(f.n))]), timeout: 180)
+    }
+
+    /// Hands a voice message, video or other file to the Mac, ready to send.
+    func uploadChatFile(_ f: FileDraft) async throws -> String {
+        struct R: Decodable { let photo: String }
+        if demo { return "demo" }
+        let voice = f.kind == .voice ? [("voice", "1"), ("duration", String(f.duration))] : []
+        let r: R = try await api.upload("/chats/file?" + query([("name", f.name)] + voice), f.data, type: f.type, timeout: 180)
+        return r.photo
     }
 
     /// A photo in a message. Kept only in memory, and a few at a time so the Mac keeps up.
@@ -780,13 +860,15 @@ final class Store {
         return r.photo
     }
 
-    func sendChat(_ id: String, group: ChatGroup?, target: String, service: String, text: String, photo: String?, replyTo: ChatMessage?, requestId: String) async throws {
+    func sendChat(_ id: String, group: ChatGroup?, target: String, service: String, text: String, photo: String?, file: FileDraft?, replyTo: ChatMessage?, requestId: String) async throws {
         if demo {
             try await Task.sleep(nanoseconds: 300_000_000)
             _ = demoThread(id, group: group?.id)
             demoThreads[demoKey(id, group?.id)]?.append(ChatMessage(
-                id: "\(group?.id ?? service) \(requestId)", service: service, direction: "out", text: text, attachments: photo == nil ? [] : ["photo"],
-                at: Date().timeIntervalSince1970 * 1000, status: "sent", photos: photo == nil ? nil : [0],
+                id: "\(group?.id ?? service) \(requestId)", service: service, direction: "out", text: text,
+                attachments: file != nil ? [file!.kind == .voice ? "voice message" : file!.kind == .video ? "video" : "file"] : photo == nil ? [] : ["photo"],
+                at: Date().timeIntervalSince1970 * 1000, status: "sent", photos: photo == nil || file != nil ? nil : [0],
+                files: file.map { [ChatFile(n: 0, kind: $0.kind == .voice ? "voice" : $0.kind == .video ? "video" : "file", name: $0.name, size: Double($0.data.count), duration: $0.duration)] },
                 reply: replyTo.map { ChatQuote(sender: $0.sender ?? "", mine: $0.mine, text: $0.summary) }, can: demoCan(mine: true)))
             return
         }
@@ -805,13 +887,13 @@ final class Store {
         let _: Empty = try await api.post("/chats/change", body)
     }
 
-    /// Marks a conversation read, on your phone and Mac too.
-    func readChat(_ id: String, chat: String) async throws {
+    /// Marks a conversation read (or unread, to come back to), on your phone and Mac too.
+    func readChat(_ id: String, chat: String, unread: Bool = false) async throws {
         if demo {
-            demoRead.insert(chat)
+            if unread { demoRead.remove(chat) } else { demoRead.insert(chat) }
             return
         }
-        let _: Empty = try await api.post("/chats/read", ["contactId": id, "chat": chat])
+        let _: Empty = try await api.post("/chats/read", ["contactId": id, "chat": chat, "unread": unread])
     }
 
     /// Who’s typing to you, for the optional typing extras. With `target`, first shows them whether you are.

@@ -44,17 +44,34 @@ final class API {
     }
 
     /// Sends raw bytes, such as a photo.
-    func upload<T: Decodable>(_ path: String, _ data: Data, type: String) async throws -> T {
-        try await send("POST", path, raw: data, type: type)
+    func upload<T: Decodable>(_ path: String, _ data: Data, type: String, timeout: TimeInterval = 60) async throws -> T {
+        try await send("POST", path, raw: data, type: type, timeout: timeout)
+    }
+
+    /// Sends a form: `body` as `data`, and each file as `file`.
+    func form<T: Decodable>(_ path: String, _ body: [String: Any], files: [FileDraft]) async throws -> T {
+        let line = "ligatures-\(UUID().uuidString)"
+        var out = Data()
+        func add(_ s: String) { out.append(Data(s.utf8)) }
+        add("--\(line)\r\nContent-Disposition: form-data; name=\"data\"\r\n\r\n")
+        out.append(try JSONSerialization.data(withJSONObject: body))
+        for f in files {
+            // As browsers write names in forms.
+            let name = f.name.replacingOccurrences(of: "\"", with: "%22").replacingOccurrences(of: "\r", with: "%0D").replacingOccurrences(of: "\n", with: "%0A")
+            add("\r\n--\(line)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(name)\"\r\nContent-Type: \(f.type)\r\n\r\n")
+            out.append(f.data)
+        }
+        add("\r\n--\(line)--\r\n")
+        return try await send("POST", path, raw: out, type: "multipart/form-data; boundary=\(line)", timeout: 180)
     }
 
     /// Raw bytes, such as a recording.
-    func data(_ path: String) async throws -> Data {
+    func data(_ path: String, timeout: TimeInterval = 60) async throws -> Data {
         guard let url = URL(string: "/api" + path, relativeTo: baseURL) else {
             throw APIError(status: 0, message: "Bad server address.", code: nil, contact: nil)
         }
         var req = URLRequest(url: url)
-        req.timeoutInterval = 60
+        req.timeoutInterval = timeout
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
         let data: Data
         let response: URLResponse
@@ -76,13 +93,13 @@ final class API {
         try await send(method, path, raw: body.map { try JSONSerialization.data(withJSONObject: $0) }, type: "application/json")
     }
 
-    private func send<T: Decodable>(_ method: String, _ path: String, raw: Data?, type: String) async throws -> T {
+    private func send<T: Decodable>(_ method: String, _ path: String, raw: Data?, type: String, timeout: TimeInterval = 60) async throws -> T {
         guard let url = URL(string: "/api" + path, relativeTo: baseURL) else {
             throw APIError(status: 0, message: "Bad server address.", code: nil, contact: nil)
         }
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.timeoutInterval = 60
+        req.timeoutInterval = timeout
         req.setValue("application/json", forHTTPHeaderField: "accept")
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
         if let raw {

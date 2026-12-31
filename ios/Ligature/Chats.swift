@@ -22,6 +22,8 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     var sender: String? = nil
     /// Which of the attachments are photos that can be shown.
     var photos: [Int]? = nil
+    /// The ones that can be played or opened.
+    var files: [ChatFile]? = nil
     var reply: ChatQuote? = nil
     var reactions: [ChatReaction]? = nil
     var edited: Bool? = nil
@@ -32,9 +34,9 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
     var mine: Bool { direction == "out" }
     var attached: String { Self.list(attachments) }
-    /// The attachments that don’t show as photos.
+    /// The attachments that don’t show as photos or files.
     var otherAttached: String {
-        let shown = Set(photos ?? [])
+        let shown = Set((photos ?? []) + (files ?? []).map(\.n))
         return Self.list(attachments.enumerated().filter { !shown.contains($0.offset) }.map(\.element))
     }
     /// All of it in a line, for lists and VoiceOver.
@@ -49,6 +51,57 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     private static func list(_ all: [String]) -> String {
         all.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: ", ")
     }
+}
+
+/// A voice message, video or other file in a message. It stays on your Mac until you open it.
+struct ChatFile: Codable, Hashable {
+    let n: Int
+    /// "voice", "audio", "video" or "file".
+    let kind: String
+    var name: String? = nil
+    var size: Double? = nil
+    var duration: Double? = nil
+
+    var isSound: Bool { kind == "voice" || kind == "audio" }
+    var title: String {
+        switch kind {
+        case "voice": "Voice message"
+        case "audio": "Audio"
+        case "video": "Video"
+        default: (name ?? "").isEmpty ? "File" : name!
+        }
+    }
+    /// How long or how big it is.
+    var detail: String {
+        if let duration, duration > 0 { return clockText(duration) }
+        if let size, size > 0 { return fileSizeText(size) }
+        return ""
+    }
+}
+
+/// Disappearing messages: how long until they do, in seconds (0 for never), and what it can be if not anything.
+struct ChatTimer: Codable, Hashable {
+    var expires: Double
+    var allowed: [Double]? = nil
+
+    /// The times Signal itself offers.
+    static let times: [Choice] = [
+        Choice(seconds: 0, label: "Off"), Choice(seconds: 30, label: "30 Seconds"), Choice(seconds: 300, label: "5 Minutes"), Choice(seconds: 3600, label: "1 Hour"),
+        Choice(seconds: 28800, label: "8 Hours"), Choice(seconds: 86400, label: "1 Day"), Choice(seconds: 604800, label: "1 Week"), Choice(seconds: 2419200, label: "4 Weeks"),
+    ]
+
+    struct Choice: Identifiable {
+        let seconds: Double
+        let label: String
+        var id: Double { seconds }
+    }
+
+    var choices: [Choice] {
+        var all = Self.times.filter { $0.seconds == 0 || allowed?.contains($0.seconds) ?? true }
+        if !all.contains(where: { $0.seconds == expires }) { all.append(Choice(seconds: expires, label: "Custom")) }
+        return all
+    }
+    var label: String { choices.first { $0.seconds == expires }?.label ?? "Off" }
 }
 
 /// The message another one answers.
@@ -81,6 +134,8 @@ struct ChatTarget: Codable, Identifiable, Hashable {
     let service: String
     let address: String
     let existing: Bool
+    /// Nil where disappearing messages can’t be set.
+    var timer: ChatTimer? = nil
 }
 
 /// A group chat they’re in with you, and your latest message there (or theirs, if you’ve said nothing lately).
@@ -91,6 +146,7 @@ struct ChatGroup: Codable, Identifiable, Hashable {
     let count: Int
     /// Where a message to the group goes. Nil if you can only read it.
     var target: String? = nil
+    var timer: ChatTimer? = nil
     let message: ChatMessage
 
     var title: String { name.isEmpty ? "Group" : name }
@@ -98,6 +154,7 @@ struct ChatGroup: Codable, Identifiable, Hashable {
 
 struct ChatGroupPage: Codable {
     let messages: [ChatMessage]
+    var next: String? = nil
 }
 
 struct ChatPage: Codable {
@@ -189,6 +246,11 @@ final class ChatModel {
     // What you’re writing.
     var text = ""
     var photo: ChatPhotoDraft?
+    var file: FileDraft?
+    /// The message a search found.
+    private(set) var found: String?
+    private var groupTimer: ChatTimer?
+    private(set) var settingTimer = false
     private(set) var replying: ChatMessage?
     private(set) var editing: ChatMessage?
     private(set) var picked: String?
@@ -209,6 +271,7 @@ final class ChatModel {
         self.contactId = contactId
         self.group = group
         self.store = store
+        groupTimer = group?.timer
     }
 
     /// Oldest first, leaving out anything older than a gap.
@@ -217,7 +280,10 @@ final class ChatModel {
     /// Where a message goes. Nil if there’s nowhere to send one.
     var sendsTo: String? { group == nil ? target?.id : group?.target }
     private var body: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    var canSend: Bool { !sending && sendsTo != nil && (!body.isEmpty || (photo != nil && editing == nil)) }
+    var canSend: Bool { !sending && sendsTo != nil && (!body.isEmpty || (hasAttachment && editing == nil)) }
+    var hasAttachment: Bool { photo != nil || file != nil }
+    /// Nil where disappearing messages can’t be set.
+    var timer: ChatTimer? { group == nil ? target?.timer : groupTimer }
 
     // MARK: - Reading
 
@@ -235,7 +301,7 @@ final class ChatModel {
         defer { loading = false }
         do {
             if let group {
-                messages = try await store.chatGroup(contactId, group: group.id)
+                take(try await store.chatGroup(contactId, group: group.id, page: nil))
             } else {
                 take(try await store.chats(contactId, page: nil))
             }
@@ -248,6 +314,18 @@ final class ChatModel {
             show(error)
         }
         triedAt = .now
+    }
+
+    private func take(_ page: ChatGroupPage) {
+        // Older ones you loaded stay, unless so long has passed that there could be a gap.
+        if hasOlder, Date().timeIntervalSince(loadedAt) < 600, let oldest = page.messages.map(\.at).min() {
+            let fresh = Set(page.messages.map(\.id))
+            messages = page.messages + messages.filter { $0.at <= oldest && !fresh.contains($0.id) }
+        } else {
+            messages = page.messages
+            next = page.next
+            hasOlder = false
+        }
     }
 
     private func take(_ page: ChatPage) {
@@ -274,11 +352,17 @@ final class ChatModel {
         loadingOlder = true
         defer { loadingOlder = false }
         do {
-            let page = try await store.chats(contactId, page: cursor)
             let have = Set(messages.map(\.id))
-            messages += page.messages.filter { !have.contains($0.id) }
-            next = page.next
-            from = page.from ?? 0
+            if let group {
+                let page = try await store.chatGroup(contactId, group: group.id, page: cursor)
+                messages += page.messages.filter { !have.contains($0.id) }
+                next = page.next == cursor ? nil : page.next
+            } else {
+                let page = try await store.chats(contactId, page: cursor)
+                messages += page.messages.filter { !have.contains($0.id) }
+                next = page.next
+                from = page.from ?? 0
+            }
             hasOlder = true
         } catch is CancellationError {
             return
@@ -286,6 +370,19 @@ final class ChatModel {
             show(error)
         }
     }
+
+    /// Goes back to a message a search found. False if it’s too far back.
+    func goTo(_ id: String) async -> Bool {
+        found = id
+        if !loaded { await load() }
+        for _ in 0..<25 where !shown.contains(where: { $0.id == id }) {
+            guard next != nil, error == nil, !Task.isCancelled else { break }
+            await older()
+        }
+        return shown.contains { $0.id == id }
+    }
+
+    func forgetFound() { if found != nil { found = nil } }
 
     private func show(_ error: Error) {
         if (error as? APIError)?.code == "signed_out" { return store.handle(error) }
@@ -333,9 +430,45 @@ final class ChatModel {
         guard !sending, editing == nil else { return }
         do {
             photo = try ChatPhotoDraft(data)
+            file = nil
             sendError = nil
         } catch {
             sendError = error.localizedDescription
+        }
+    }
+
+    func addFile(_ make: () throws -> FileDraft) {
+        guard !sending, editing == nil else { return }
+        do {
+            file = try make()
+            photo = nil
+            sendError = nil
+        } catch {
+            sendError = error.localizedDescription
+        }
+    }
+
+    /// Sets when messages disappear, for everyone in the conversation.
+    func setTimer(_ seconds: Double) async {
+        guard let chat = sendsTo?.replacingOccurrences(of: "^chat ", with: "", options: .regularExpression), let was = timer, was.expires != seconds, !settingTimer else { return }
+        settingTimer = true
+        sendError = nil
+        showTimer(seconds)
+        do {
+            try await store.expireChat(contactId, chat: chat, seconds: seconds)
+        } catch {
+            showTimer(was.expires)
+            if (error as? APIError)?.code == "signed_out" { store.handle(error) }
+            if !(error is CancellationError) { sendError = error.localizedDescription }
+        }
+        settingTimer = false
+    }
+
+    private func showTimer(_ seconds: Double) {
+        if group != nil {
+            groupTimer?.expires = seconds
+        } else if let i = targets.firstIndex(where: { $0.id == target?.id }) {
+            targets[i].timer?.expires = seconds
         }
     }
 
@@ -352,25 +485,28 @@ final class ChatModel {
         }
         typed = nil // the message itself ends it
         // If the connection drops, trying again reuses the same request, so it can’t send twice.
-        let key = [to, body, photo?.id ?? "", replying?.id ?? ""].joined(separator: "\n")
+        let key = [to, body, photo?.id ?? file?.id ?? "", replying?.id ?? ""].joined(separator: "\n")
         let id = request.flatMap { $0.key == key ? $0.id : nil } ?? UUID().uuidString
         request = (key, id)
         do {
             var again = false
             while true {
                 if let p = photo, p.token == nil { photo?.token = try await store.uploadChatPhoto(p.data, type: p.type) }
+                if let f = file, f.token == nil { file?.token = try await store.uploadChatFile(f) }
                 do {
                     try await store.sendChat(contactId, group: group, target: to, service: group?.service ?? target?.service ?? "", text: body,
-                                             photo: photo?.token, replyTo: replying, requestId: id)
+                                             photo: photo?.token ?? file?.token, file: file, replyTo: replying, requestId: id)
                     break
                 } catch let e as APIError where e.code == "photo_gone" && !again {
                     // The Mac has forgotten the photo (it restarted, say), and sent nothing: give it again.
                     again = true
                     photo?.token = nil
+                    file?.token = nil
                 }
             }
             text = ""
             photo = nil
+            file = nil
             replying = nil
             request = nil
         } catch is CancellationError {
@@ -481,9 +617,10 @@ struct InboxChat: Codable, Hashable {
     /// Nil if you can only read it.
     let target: String?
     let message: ChatMessage
+    var timer: ChatTimer? = nil
 
     var asGroup: ChatGroup? {
-        group ? ChatGroup(id: id, service: service, name: name, count: count, target: target, message: message) : nil
+        group ? ChatGroup(id: id, service: service, name: name, count: count, target: target, timer: timer, message: message) : nil
     }
 }
 
@@ -509,6 +646,8 @@ struct InboxRow: Identifiable, Hashable {
     let contacts: [String]
     var chat: InboxChat?
     var mail: MailSummary?
+    /// The message in it that a search found.
+    var find: String?
 
     var unread: Bool { (chat?.unread ?? 0) > 0 || mail?.unread == true }
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
@@ -632,6 +771,46 @@ final class InboxModel {
             sources[k]!.error = error.localizedDescription
             sources[k]!.at = .now
         }
+    }
+
+    /// Every message with these words, however far back, in conversations with contacts.
+    func search(_ words: String) async -> (rows: [InboxRow], error: String?) {
+        async let chats = chatHits(words)
+        async let mail = mailHits(words)
+        let (a, b) = await (chats, mail)
+        let known = Set(store.contacts.map(\.id))
+        return ((a.rows + b.rows).filter { $0.contacts.contains(where: known.contains) }.sorted { $0.at > $1.at }, a.error ?? b.error)
+    }
+
+    private func chatHits(_ words: String) async -> (rows: [InboxRow], error: String?) {
+        guard uses(.chats) else { return ([], nil) }
+        do {
+            let found = try await store.searchChats(words)
+            return (found.map { InboxRow(id: "hit \($0.message.id)", at: $0.message.at, contacts: $0.contacts, chat: $0, find: $0.message.id) }, nil)
+        } catch is CancellationError {
+            return ([], nil)
+        } catch {
+            return ([], error.localizedDescription)
+        }
+    }
+
+    private func mailHits(_ words: String) async -> (rows: [InboxRow], error: String?) {
+        guard uses(.mail) else { return ([], nil) }
+        do {
+            let found = try await store.searchMail(words)
+            return (found.map { InboxRow(id: "hit \($0.accountId) \($0.id)", at: $0.at, contacts: $0.contacts ?? [], mail: $0) }, nil)
+        } catch is CancellationError {
+            return ([], nil)
+        } catch {
+            return ([], error.localizedDescription)
+        }
+    }
+
+    /// Leaves it to come back to, on your phone and Mac too.
+    func markUnread(_ row: InboxRow) async {
+        guard let chat = sources[.chats]?.rows[row.id]?.chat, let contact = chat.contacts.first(where: { store.row($0) != nil }) else { return }
+        sources[.chats]!.rows[row.id]!.chat!.unread = 1
+        do { try await store.readChat(contact, chat: chat.id, unread: true) } catch { store.handle(error) }
     }
 
     /// Reads a conversation, on your phone and Mac too. Email stays as it is in Gmail.

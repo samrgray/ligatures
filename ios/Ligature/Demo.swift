@@ -208,7 +208,7 @@ extension Store {
     /// A made-up conversation with someone, or in a group. What you send and change stays until you leave the demo.
     func demoThread(_ id: String, group: String? = nil) -> [ChatMessage] {
         if let have = demoThreads[demoKey(id, group)] { return have }
-        let made: [ChatMessage]
+        var made: [ChatMessage]
         let start = Date()
         if let group {
             let sample: [(String?, Double, String)] = [
@@ -236,19 +236,28 @@ extension Store {
                             reactions: i == 3 ? [ChatReaction(emoji: "👍", count: 1, mine: false)] : nil, seen: m.1, can: demoCan(mine: m.1))
             }
         }
+        if group == nil {
+            let hour = { (h: Double) in start.addingTimeInterval(-(h + self.demoAge(id)) * 3600).timeIntervalSince1970 * 1000 }
+            made += [
+                ChatMessage(id: "signal \(id)-file", service: "signal", direction: "in", text: "", attachments: ["file"], at: hour(26.9), status: nil,
+                            files: [ChatFile(n: 0, kind: "file", name: "Garden plan.txt", size: 28)], can: demoCan(mine: false)),
+                ChatMessage(id: "imessage \(id)-voice", service: "imessage", direction: "in", text: "", attachments: ["voice message"], at: hour(3), status: nil,
+                            files: [ChatFile(n: 0, kind: "voice", duration: 2)], can: demoCan(mine: false)),
+            ]
+        }
         demoThreads[demoKey(id, group)] = made
         return made
     }
 
     func demoChats(_ id: String) -> ChatPage {
         guard let phone = details[id]?.card.phones.first?.value else { return ChatPage(connected: true, messages: [], targets: [], next: nil, from: nil) }
-        let targets = ["imessage", "signal"].map { ChatTarget(id: "chat \($0)", service: $0, address: phone, existing: true) }
+        let targets = ["imessage", "signal"].map { ChatTarget(id: "chat \($0)", service: $0, address: phone, existing: true, timer: $0 == "signal" ? ChatTimer(expires: 0) : nil) }
         return ChatPage(connected: true, messages: demoThread(id), targets: targets, next: nil, from: nil, groups: [demoGroup(id)])
     }
 
     private func demoGroup(_ id: String) -> ChatGroup {
         let all = demoThread(id, group: "dinner")
-        return ChatGroup(id: "dinner", service: "signal", name: "Dinner Crew", count: 6, target: "chat dinner", message: all.last(where: \.mine) ?? all[0])
+        return ChatGroup(id: "dinner", service: "signal", name: "Dinner Crew", count: 6, target: "chat dinner", timer: ChatTimer(expires: 604800), message: all.last(where: \.mine) ?? all[0])
     }
 
     func demoChange(_ id: String, group: String?, message: String, action: String, emoji: String?, text: String?) {
@@ -292,8 +301,37 @@ extension Store {
         }
         let dinner = demoThread("demo-7", group: "dinner")
         all.append(InboxChat(id: "dinner", service: "signal", group: true, name: "Dinner Crew", count: 6, contacts: ["demo-7", "demo-0"], unread: 0,
-                             target: "chat dinner", message: dinner.max { $0.at < $1.at }!))
+                             target: "chat dinner", message: dinner.max { $0.at < $1.at }!, timer: ChatTimer(expires: 604800)))
+        all += demoStarted
         return InboxChatPage(connected: true, chats: all, next: nil, from: nil)
+    }
+
+    func demoStart(_ people: [String], service: String, title: String, text: String) {
+        let id = "group-\(demoStarted.count + 1)"
+        let m = ChatMessage(id: "\(id) 0", service: service, direction: "out", text: text, attachments: [], at: Date().timeIntervalSince1970 * 1000, status: "sent", can: demoCan(mine: true))
+        for p in people { demoThreads[demoKey(p, id)] = [m] }
+        demoStarted.append(InboxChat(id: id, service: service, group: true, name: title, count: people.count + 1, contacts: people, unread: 0, target: "chat \(id)", message: m))
+    }
+
+    func demoSearch(_ words: String) -> [InboxChat] {
+        let all = words.lowercased().split(separator: " ")
+        return [7, 8, 5].flatMap { n in
+            let id = "demo-\(n)"
+            return demoThread(id).filter { m in all.allSatisfy { m.text.lowercased().contains($0) } }
+                .map { InboxChat(id: "\($0.service)-\(n)", service: $0.service, group: false, name: "", count: 2, contacts: [id], unread: 0, target: "chat \($0.service)", message: $0) }
+        }
+    }
+
+    /// Two seconds of a quiet tone, as a WAV.
+    func demoSound() -> Data {
+        let rate = 8000, count = rate * 2
+        var out = Data()
+        func number<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { out.append(contentsOf: $0) } }
+        out.append(Data("RIFF".utf8)); number(UInt32(36 + count * 2)); out.append(Data("WAVEfmt ".utf8))
+        number(UInt32(16)); number(UInt16(1)); number(UInt16(1)); number(UInt32(rate)); number(UInt32(rate * 2)); number(UInt16(2)); number(UInt16(16))
+        out.append(Data("data".utf8)); number(UInt32(count * 2))
+        for i in 0..<count { number(Int16(3000 * sin(Double(i) * 2 * .pi * 440 / Double(rate)))) }
+        return out
     }
 
     func demoMailInbox() -> InboxMailPage {
@@ -357,14 +395,21 @@ extension Store {
             (true, 30, "Saturday", "Dinner at our place on Saturday? Six o’clock.", ""),
             (false, 390, "Photos from the hike", "Here are the ones that turned out. The view from the top is my favorite.", ""),
         ]
-        return sample.enumerated().map { i, m in
+        let priya = MailAddress(name: "Priya", email: "priya@example.com")
+        return sample.enumerated().map { i, m -> (MailSummary, MailMessage) in
             let from = m.0 ? you : them
             let to = [m.0 ? them : you]
-            return (
-                MailSummary(id: "\(id)-m\(i)", accountId: "demo", direction: m.0 ? "out" : "in", from: from, to: to, subject: m.2,
-                            snippet: m.3.replacingOccurrences(of: "\n", with: " "), at: Date().addingTimeInterval(-(m.1 + demoAge(id)) * 3600).timeIntervalSince1970 * 1000, unread: false),
-                MailMessage(from: from, to: to, text: m.3, quoted: m.4, attachments: [], replyTo: them, url: "https://mail.google.com/")
-            )
+            let at = Date().addingTimeInterval(-(m.1 + demoAge(id)) * 3600).timeIntervalSince1970 * 1000
+            let summary = MailSummary(id: "\(id)-m\(i)", accountId: "demo", direction: m.0 ? "out" : "in", from: from, to: to, subject: m.2,
+                                      snippet: m.3.replacingOccurrences(of: "\n", with: " "), at: at, unread: false)
+            var full = MailMessage(from: from, to: to, text: m.3, quoted: m.4, attachments: i == 0 ? ["Directions.txt"] : [], replyTo: them, url: "https://mail.google.com/")
+            if i == 0 {
+                full.files = [MailFile(name: "Directions.txt", type: "text/plain", size: 36)]
+                full.formatted = true
+                full.cc = [priya]
+                full.replyAll = MailReplyAll(to: [them], cc: [priya])
+            }
+            return (summary, full)
         }
     }
 
