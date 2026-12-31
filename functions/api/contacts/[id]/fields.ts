@@ -3,6 +3,8 @@ import { HttpError, json, now, readJson } from '../../../../lib/http';
 import { requireUser } from '../../../../lib/session';
 import { loadContact, stampLink } from '../../../../lib/contacts';
 import { contactPayload } from '../../../../lib/payload';
+import { fieldValues, recordEdit } from '../../../../lib/edits';
+import { provider } from '../../../../lib/providers';
 import { fieldSource, rememberMentions } from '../../../../lib/mentions';
 
 // PUT /api/contacts/:id/fields  { values: { [fieldId]: string } }
@@ -35,7 +37,11 @@ export const onRequestPut: PagesFunction<Env, 'id', Data> = async ({ request, en
         : env.DB.prepare('DELETE FROM field_values WHERE contact_id = ?1 AND field_id = ?2').bind(row.id, fieldId),
     );
   }
-  if (stmts.length) await env.DB.batch(stmts);
+  if (stmts.length) {
+    const before = await fieldValues(env.DB, row.id);
+    await env.DB.batch(stmts);
+    await recordEdit(env.DB, provider(account.provider), user, { before: row, after: row, fields: { before, after: await fieldValues(env.DB, row.id) } });
+  }
   await rememberMentions(env.DB, user.id, row.id, texts);
 
   // First time this contact gets fields of its own: put our ID in Google’s hidden per-app data

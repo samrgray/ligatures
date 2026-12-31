@@ -1302,6 +1302,11 @@ dialog::backdrop { background: rgb(50 35 20 / 0.16); backdrop-filter: blur(3px);
   border-radius: 999px; padding: 10px 18px; box-shadow: var(--shadow);
 }
 
+.toast button {
+  margin-left: 12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+
 /* Drafts in the warm accent. */
 .draft-tag { border-color: var(--brand); color: var(--brand); }
 .grid tr.is-draft .mini-av { outline-color: var(--brand); }

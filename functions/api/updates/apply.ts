@@ -4,6 +4,7 @@ import { requireUser } from '../../../lib/session';
 import { provider } from '../../../lib/providers';
 import { cached, loadContact, refreshContacts, saveDraft, saveFromProvider, setDraftMembership, stampLink } from '../../../lib/contacts';
 import { contactPayload } from '../../../lib/payload';
+import { fieldValues, recordEdit } from '../../../lib/edits';
 import { fieldSource, rememberMentions } from '../../../lib/mentions';
 import { cleanAt, cleanNote } from '../reminders';
 import { CHANGE_KINDS, cleanDate, type Change } from '../../../lib/updates';
@@ -76,6 +77,11 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
   const ctx = { env, db: env.DB, account };
   const t = now();
   const done: number[] = [];
+  // What to remember so this can be undone.
+  const seen: string[] = [];
+  const fieldsBefore = await fieldValues(env.DB, row.id);
+  let cardBefore = row;
+  let cardAfter = row;
   const finish = (test: (c: Incoming) => boolean) => changes.forEach((c, i) => test(c) && done.push(i));
   let error: HttpError | null = null;
   const attempt = async (fn: () => Promise<void>) => {
@@ -112,10 +118,12 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
             set.set(day.id, c.date!);
             set.set(where.id, c.value);
           }
+          const sighting = crypto.randomUUID();
+          seen.push(sighting);
           stmts.push(
             env.DB
               .prepare(`INSERT INTO interactions (id, user_id, contact_id, channel, mode, subject, body, occurred_at, batch_id) VALUES (?1, ?2, ?3, 'in_person', 'seen', ?4, NULL, ?5, NULL)`)
-              .bind(crypto.randomUUID(), user.id, row.id, c.value, Date.parse(`${c.date}T12:00:00Z`)),
+              .bind(sighting, user.id, row.id, c.value, Date.parse(`${c.date}T12:00:00Z`)),
           );
         } else if (c.kind === 'field' || c.kind === 'note') {
           // Notes go to Private notes, or any long text field of yours, which never leave Ligatures.
@@ -162,9 +170,12 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
       const write = async () => {
         const edit = cardEdit(row, account, card);
         if (!Object.keys(edit).length) return;
+        const was = row;
         row = row.draft
           ? await saveDraft(env.DB, row, p.editDraft(JSON.parse(row.data_json ?? '{}'), edit), account.provider)
           : await saveFromProvider(env.DB, row, await p.update(ctx, cached(row), edit), account.provider);
+        cardBefore = was;
+        cardAfter = row;
       };
       try {
         await write();
@@ -174,6 +185,16 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
         await write();
       }
       finish((c) => card.includes(c));
+    });
+  }
+
+  if (done.length) {
+    await recordEdit(env.DB, p, user, {
+      before: cardBefore,
+      after: cardAfter,
+      fields: { before: fieldsBefore, after: await fieldValues(env.DB, row.id) },
+      sightings: seen,
+      alone: true,
     });
   }
 

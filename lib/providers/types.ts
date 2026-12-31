@@ -32,6 +32,15 @@ export interface MergePick {
   notes: number;
 }
 
+/** One part of a contact (its phones, say) that an edit changed, exactly as the provider holds it. */
+export interface PartChange {
+  key: string;
+  /** What to call it on screen. */
+  label: string;
+  before: unknown[];
+  after: unknown[];
+}
+
 export interface ProviderCtx {
   env: Env;
   db: D1Database;
@@ -87,6 +96,14 @@ export interface Provider {
   mergeRaw(raws: unknown[], pick: MergePick): unknown;
   /** Write a merged contact (from `mergeRaw`, or the copy from before a merge, to undo it) over `contact`, with its etag. Leaves the photo and lists. */
   writeMerged(ctx: ProviderCtx, contact: CachedContact, raw: unknown): Promise<ProviderContact>;
+  /** The parts an edit can change that differ between two copies of a contact, ignoring what the provider fills in itself. */
+  changes(before: unknown, after: unknown): PartChange[];
+  /**
+   * A copy of the contact with some parts replaced (by key, as `changes` gave them). Nothing is
+   * written. To write it, pass `own`: that leaves out entries that aren’t the contact’s own, such
+   * as an email shown from the person’s Google profile, which would otherwise be copied in.
+   */
+  withParts(raw: unknown, parts: Record<string, unknown[]>, own?: boolean): unknown;
   /** Fresh copies of several contacts (ones not found are left out). */
   getMany(ctx: ProviderCtx, providerContactIds: string[]): Promise<ProviderContact[]>;
   /**

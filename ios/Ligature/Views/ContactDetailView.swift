@@ -30,6 +30,7 @@ struct ContactDetailView: View {
     private var archived: ContactDetail.Archived? { detail?.archived }
     @State private var confirmForget = false
     @State private var confirmUnmerge = false
+    @State private var confirmUndo = false
     @State private var working = false
     private var detail: ContactDetail? { store.details[id] }
     @State private var pastOpen = false
@@ -109,6 +110,23 @@ struct ContactDetailView: View {
             }
         } message: {
             Text("Their details, your fields and relationships are removed from Ligatures. This can’t be undone.")
+        }
+        .confirmationDialog("Undo the last edit?", isPresented: $confirmUndo, titleVisibility: .visible) {
+            Button("Undo Edit") {
+                working = true
+                Task {
+                    let kept = await store.undoEdit(id)
+                    working = false
+                    if let kept, !kept.isEmpty {
+                        store.alert("Edit Undone", "Left as they are, because they changed again since: \(kept.formatted(.list(type: .and))).")
+                    }
+                }
+            }
+        } message: {
+            if let e = detail?.lastEdit {
+                let when = Date(timeIntervalSince1970: e.at / 1000).formatted(.dateTime.month(.abbreviated).day().hour().minute())
+                Text("\(e.what.formatted(.list(type: .and))), edited \(when), \(e.what.count == 1 ? "goes" : "go") back to what \(e.what.count == 1 ? "it was" : "they were") before.")
+            }
         }
         .confirmationDialog("Undo this merge?", isPresented: $confirmUnmerge, titleVisibility: .visible) {
             Button("Undo Merge", role: .destructive) {
@@ -223,6 +241,9 @@ struct ContactDetailView: View {
                                 if !done.isEmpty { close() }
                             }
                         } label: { Label("Archive", systemImage: "archivebox") }
+                        if detail?.lastEdit != nil {
+                            Button { confirmUndo = true } label: { Label("Undo Edit", systemImage: "arrow.uturn.backward") }
+                        }
                         if detail?.merge != nil {
                             Button { confirmUnmerge = true } label: { Label("Undo Merge", systemImage: "arrow.uturn.backward") }
                         }

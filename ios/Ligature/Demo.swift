@@ -145,6 +145,11 @@ extension Store {
 
     func demoEdit(_ id: String, _ edit: [String: Any]) -> ContactDetail {
         guard var d = details[id] else { return details.values.first! }
+        let undo = UUID().uuidString
+        demoUndo[undo] = d
+        let names = ["givenName": "Name", "familyName": "Name", "organization": "Company and title", "title": "Company and title", "addresses": "Address", "notes": "Notes"]
+        let what = Set(edit.keys.compactMap { names[$0] }).sorted()
+        if !what.isEmpty { d.lastEdit = .init(id: undo, at: Date().timeIntervalSince1970 * 1000, what: what) }
         if let v = edit["givenName"] as? String { d.card.givenName = v }
         if let v = edit["familyName"] as? String { d.card.familyName = v }
         if let v = edit["organization"] as? String { d.card.organization = v }

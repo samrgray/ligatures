@@ -2,6 +2,7 @@ import type { AccountRow, Card, CardEdit, ContactRow, Labeled, UserRow } from '.
 import { provider } from './providers';
 import { HttpError } from './http';
 import { mentionsOf } from './mentions';
+import { lastEdit } from './edits';
 
 export interface FieldInfo {
   label: string;
@@ -78,16 +79,19 @@ export async function contactPayload(db: D1Database, user: UserRow, row: Contact
     .prepare('SELECT id, merged_json, created_at FROM merges WHERE contact_id = ?1 AND undone_at IS NULL ORDER BY created_at DESC LIMIT 1')
     .bind(row.id)
     .first<{ id: string; merged_json: string; created_at: number }>();
+  const defs = await fieldDefsFor(db, user.id);
   return {
     id: row.id,
     etag: row.etag,
     archived,
     merge: m ? { id: m.id, at: m.created_at, names: (JSON.parse(m.merged_json) as { name: string }[]).map((x) => x.name) } : null,
+    // The latest edit made here that can still be undone, and what it changed.
+    lastEdit: await lastEdit(db, p, row, fields, defs),
     // Only in Ligature, not in Google (until it’s added).
     draft: Boolean(row.draft),
     card,
     fields,
-    search: searchText(card, fields, await fieldDefsFor(db, user.id), account.id),
+    search: searchText(card, fields, defs, account.id),
     linked: Boolean(row.link_stamped),
     account: { id: account.id, provider: account.provider, providerName: p.name, label: account.label },
     syncedAt: row.updated_at,

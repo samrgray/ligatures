@@ -242,6 +242,7 @@ function payload(c) {
     account: { id: ACCOUNT, provider: 'google', providerName: 'Google', label: 'Google' },
     syncedAt: D.syncedAt,
     pronunciation: c.pronunciation ?? null,
+    lastEdit: c.edits?.length && !c.archivedAt ? { id: c.edits.at(-1).id, at: c.edits.at(-1).at, what: c.edits.at(-1).what } : null,
   });
 }
 
@@ -311,6 +312,25 @@ function applyEdit(c, edit = {}) {
     c.card.addresses = edit.addresses.map((a) => address(a.label ?? '', a.street ?? '', a.city ?? '', a.region ?? '', a.postalCode ?? '', a.country ?? ''));
   }
   touch(c);
+}
+
+const PARTS = [['Name', 'givenName', 'familyName'], ['Company and title', 'organization', 'title'], ['Phone', 'phones'], ['Email', 'emails'], ['Links', 'urls'], ['Address', 'addresses'], ['Notes', 'notes'], ['Photo', 'photoUrl']];
+
+/** Make an edit so that it can be undone, as the server does. */
+function undoably(c, change) {
+  const was = copy({ card: c.card, fields: c.fields });
+  change();
+  const diff = (a, b) => JSON.stringify(a ?? '') !== JSON.stringify(b ?? '');
+  const own = D.fields.filter((f) => diff(was.fields[f.id], c.fields[f.id])).map((f) => f.label);
+  const what = [...PARTS.filter(([, ...keys]) => keys.some((k) => diff(was.card[k], c.card[k]))).map(([label]) => label), ...own];
+  if (!what.length) return;
+  c.edits ??= [];
+  const last = c.edits.at(-1);
+  // Typing in one field is one edit; so are details and a photo saved together.
+  const typing = last && own.length === what.length && String(last.what) === String(what) && Date.now() - last.at < 60_000;
+  const photo = last && String(what) === 'Photo' && !last.what.includes('Photo') && Date.now() - last.at < 15_000;
+  if (typing || photo) Object.assign(last, { at: Date.now(), what: photo ? [...last.what, 'Photo'] : what });
+  else c.edits.push({ id: uid(), at: Date.now(), what, was });
 }
 
 const live = () => D.contacts.filter((c) => !c.archivedAt);
@@ -396,6 +416,16 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
         D.contacts = D.contacts.filter((c) => !deleted.includes(c.id));
         return { deleted, changed: [], missing: [] };
       }
+      if (id === 'undo') {
+        const c = live().find((x) => x.edits?.some((e) => e.id === b.id));
+        if (!c) throw new DemoError(404, 'That edit is too old to undo.', 'gone');
+        const [e] = c.edits.splice(c.edits.findIndex((x) => x.id === b.id));
+        c.card = { ...e.was.card, groups: c.card.groups };
+        c.fields = e.was.fields;
+        delete c.photoOriginal;
+        touch(c);
+        return { contact: payload(c), kept: [] };
+      }
       if (sub === 'demote' || sub === 'promote') {
         const c = find(id);
         c.draft = sub === 'demote';
@@ -417,7 +447,7 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
     case 'PATCH contacts': {
       const c = find(id);
       if (b.etag !== c.etag) throw new DemoError(409, 'This contact changed since you opened it. It’s been reloaded; make your edit again.', 'conflict');
-      applyEdit(c, b.edit);
+      undoably(c, () => applyEdit(c, b.edit));
       return payload(c);
     }
     case 'PUT contacts': {
@@ -427,16 +457,18 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
         return payload(c);
       }
       if (sub === 'photo') {
-        c.card.photoUrl = b.image?.startsWith('data:') ? b.image : `data:image/jpeg;base64,${b.image}`;
+        undoably(c, () => (c.card.photoUrl = b.image?.startsWith('data:') ? b.image : `data:image/jpeg;base64,${b.image}`));
         c.photoOriginal = b.original ? { image: b.original, crop: b.crop } : undefined;
         touch(c);
         return payload(c);
       }
-      for (const [k, v] of Object.entries(b.values ?? {})) {
-        if (!fieldDef(k)) throw new DemoError(400, 'Unknown field.');
-        if (String(v).trim()) c.fields[k] = String(v);
-        else delete c.fields[k];
-      }
+      if (Object.keys(b.values ?? {}).some((k) => !fieldDef(k))) throw new DemoError(400, 'Unknown field.');
+      undoably(c, () => {
+        for (const [k, v] of Object.entries(b.values ?? {})) {
+          if (String(v).trim()) c.fields[k] = String(v);
+          else delete c.fields[k];
+        }
+      });
       return payload(c);
     }
     case 'DELETE contacts': {
@@ -445,7 +477,7 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
         delete c.pronunciation;
         return payload(c);
       }
-      c.card.photoUrl = '';
+      undoably(c, () => (c.card.photoUrl = ''));
       delete c.photoOriginal;
       touch(c);
       return payload(c);
@@ -699,6 +731,12 @@ function readNote(text, today) {
 }
 
 function applyUpdates(c, changes) {
+  let r;
+  undoably(c, () => (r = makeUpdates(c, changes)));
+  return { ...r, contact: payload(c) };
+}
+
+function makeUpdates(c, changes) {
   const add = (id, v, sep) => (c.fields[id] = c.fields[id] ? `${c.fields[id]}${sep}${v}` : v);
   for (const x of changes) {
     if (x.kind === 'seen') {

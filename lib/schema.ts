@@ -339,6 +339,22 @@ const MIGRATIONS: string[][] = [
     // Which sign-in a phone’s push notifications belong to, so ending it stops them.
     `ALTER TABLE devices ADD COLUMN session_id TEXT`,
   ],
+  [
+    // Edits made in Ligatures, kept for 30 days so they can be undone (lib/edits.ts): only the
+    // parts that changed, before and after, plus the photo that was there if that changed.
+    `CREATE TABLE IF NOT EXISTS edits (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+      changes_json TEXT NOT NULL,
+      before_photo TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      undone_at INTEGER
+    )`,
+    `CREATE INDEX IF NOT EXISTS edits_contact ON edits(contact_id, updated_at)`,
+    `CREATE INDEX IF NOT EXISTS edits_user ON edits(user_id, updated_at)`,
+  ],
 ];
 
 let ready: Promise<void> | null = null;

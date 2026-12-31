@@ -134,9 +134,20 @@ document.addEventListener('visibilitychange', () => checkIfStale(CHECK_AFTER_AWA
 setInterval(() => checkIfStale(CHECK_EVERY - 5_000), 60_000);
 
 let toastTimer;
-function toast(msg, ms = 4000) {
+/** A short message at the bottom. With `action` ({ label, run }), it has a button too. */
+function toast(msg, ms = 4000, action = null) {
   const el = $('#toast');
   el.textContent = msg;
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = action.label;
+    b.addEventListener('click', () => {
+      el.hidden = true;
+      action.run();
+    });
+    el.append(b);
+  }
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (el.hidden = true), ms);
@@ -3320,6 +3331,7 @@ function renderDetail() {
       ${past.length ? pastFieldsSection(past, d) : ''}
 
       ${d.merge ? `<div class="merge-foot">Merged with ${h(listOf(d.merge.names))} on ${h(new Date(d.merge.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}. <button type="button" class="link" data-action="unmerge">Undo Merge</button></div>` : ''}
+      <div id="edit-foot">${editFoot(d)}</div>
       <div class="foot">${h(d.account.providerName)}${d.account.label && d.account.label !== d.account.providerName ? ` · ${h(d.account.label)}` : ''} · Synced ${h(ago(d.syncedAt))}${
         hasOwn && !d.linked ? ' · Linking to Google…' : ''
       }</div>
@@ -4180,13 +4192,15 @@ async function flushFieldSaves() {
   if (status) status.textContent = 'Saving…';
   try {
     const d = await api(`/contacts/${encodeURIComponent(id)}/fields`, { method: 'PUT', body: { values } });
+    edited(d);
     if (Object.keys(values).some((f) => fieldById(f)?.key === 'neighborhood')) {
       mapView?.invalidate();
       S.places = null;
     }
     if (S.detail?.id === id) {
       const wasLinked = S.detail.linked;
-      S.detail = { ...S.detail, fields: d.fields, linked: d.linked, etag: d.etag, card: d.card };
+      S.detail = { ...S.detail, fields: d.fields, linked: d.linked, etag: d.etag, card: d.card, lastEdit: d.lastEdit };
+      if ($('#edit-foot')) $('#edit-foot').innerHTML = editFoot(S.detail);
       if (status) status.textContent = d.linkError ? `Saved. Couldn’t link to Google yet: ${d.linkError}` : 'Saved';
       if (wasLinked !== d.linked) {
         const foot = $('.foot');
@@ -4662,7 +4676,8 @@ async function saveEditor() {
       S.mode = 'view';
       S.detail = d;
       await loadContacts();
-      toast(d.draft ? 'Saved.' : 'Saved to Google.');
+      edited(d);
+      toast(d.draft ? 'Saved.' : 'Saved to Google.', 6000, d.lastEdit && { label: 'Undo', run: () => undoEdit(d.id, d.lastEdit.id) });
     }
     draft = null;
     renderDetail();
@@ -4750,6 +4765,67 @@ function confirmDialog({ title, body, action }) {
 function listOf(names) {
   const n = names.map((x) => x || 'someone');
   return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+}
+
+// ---------------------------------------------------------------- undoing edits
+// The server keeps what each edit changed for 30 days. A contact’s card offers its latest one;
+// ⌘Z goes back through the edits made in this tab, newest first.
+
+const undoable = []; // { id: the contact, edit }
+
+/** Note the edit a save just made, so ⌘Z can undo it. */
+function edited(d) {
+  const e = d?.lastEdit;
+  if (!e) return;
+  const i = undoable.findIndex((x) => x.edit === e.id);
+  if (i >= 0) undoable.splice(i, 1);
+  undoable.push({ id: d.id, edit: e.id });
+}
+
+const wordsFor = (what) => (what.length > 3 ? `${what.slice(0, 2).join(', ')} and ${what.length - 2} more` : listOf(what));
+
+function editFoot(d) {
+  if (!d.lastEdit || d.archived) return '';
+  const { at, what } = d.lastEdit;
+  const day = new Date(at);
+  const today = day.toDateString() === new Date().toDateString();
+  const when = today ? day.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return `<div class="merge-foot">Last edit: ${h(wordsFor(what))}, ${h(when)}. <button type="button" class="link" data-action="undo-edit">Undo Edit</button></div>`;
+}
+
+let undoing = false;
+
+/** Undo one edit: what it changed goes back, in Google too, except anything changed again since. */
+async function undoEdit(id, edit) {
+  if (undoing) return;
+  if (S.mode === 'edit' && S.detail?.id === id) return toast('Finish editing first.');
+  undoing = true;
+  const i = undoable.findIndex((x) => x.edit === edit);
+  if (i >= 0) undoable.splice(i, 1);
+  try {
+    await flushFieldSaves();
+    const { contact, kept } = await api('/contacts/undo', { method: 'POST', body: { id: edit } });
+    showUndone(contact);
+    const name = contact.card.displayName || 'this contact';
+    toast(kept.length ? `Edit to ${name} undone, except ${listOf(kept)}: changed again since.` : `Edit to ${name} undone.`, kept.length ? 7000 : 4000);
+    await loadContacts();
+  } catch (e) {
+    if (e.data?.contact) showUndone(e.data.contact);
+    // Nothing more to undo there: ⌘Z moves on to the one before. Otherwise it can be tried again.
+    if (!['changed', 'gone', 'archived'].includes(e.code)) undoable.push({ id, edit });
+    handleError(e);
+  } finally {
+    undoing = false;
+  }
+}
+
+function showUndone(contact) {
+  for (let i = undoable.length; i--; ) if (undoable[i].id === contact.id && contact.lastEdit === null) undoable.splice(i, 1);
+  mapView?.invalidate();
+  S.places = null;
+  if (S.detail?.id !== contact.id || S.mode !== 'view') return;
+  S.detail = contact;
+  renderDetail();
 }
 
 /** Undo the latest merge into this contact: the others come back as they were. */
@@ -5846,11 +5922,12 @@ function neighbourCell(ce, move) {
 async function saveCellValue(ce, row) {
   try {
     const d = await api(`/contacts/${encodeURIComponent(ce.id)}/fields`, { method: 'PUT', body: { values: { [ce.fieldId]: ce.value } } });
+    edited(d);
     row.fields = d.fields;
     if (d.search) row.search = d.search;
     if (d.etag) row.etag = d.etag;
     if (S.detail?.id === ce.id) {
-      S.detail = { ...S.detail, fields: d.fields, linked: d.linked, etag: d.etag, card: d.card };
+      S.detail = { ...S.detail, fields: d.fields, linked: d.linked, etag: d.etag, card: d.card, lastEdit: d.lastEdit };
       // Refresh the open panel unless you’re typing in it.
       if (S.mode === 'view' && !document.activeElement?.closest?.('#detail')) renderDetail();
     }
@@ -6141,6 +6218,8 @@ document.addEventListener('click', async (e) => {
         },
       });
     }
+    case 'undo-edit':
+      return S.detail?.lastEdit && undoEdit(S.detail.id, S.detail.lastEdit.id);
     case 'unmerge':
       return S.detail?.merge && unmerge(S.detail);
     case 'archive-selected':
@@ -6533,6 +6612,7 @@ const KEY_COMMANDS = [
 /** The ones that stay as they are. */
 const FIXED_SHORTCUTS = [
   ['Anywhere', IS_MAC ? ['⌃', '⌘', 'S'] : ['Ctrl', 'Alt', 'S'], 'Show or hide the sidebar'],
+  ['Anywhere', [MOD, 'Z'], 'Undo your last edit to a contact'],
   ['Table', ['↑'], 'Previous contact'],
   ['Table', ['↓'], 'Next contact'],
   ['Table', ['Return'], 'Open the highlighted contact'],
@@ -6930,6 +7010,13 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (S.mode === 'edit' || S.mode === 'new')) {
     e.preventDefault();
     return saveEditor();
+  }
+  // Cmd/Ctrl-Z undoes the last edit made here (in a text field, it’s the browser’s own undo).
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !inField && S.mode === 'view' && !document.querySelector('dialog[open]')) {
+    const last = undoable.at(-1);
+    if (!last) return;
+    e.preventDefault();
+    return undoEdit(last.id, last.edit);
   }
   if (!inField && !e.repeat && handleShortcut(e)) {
     e.preventDefault();

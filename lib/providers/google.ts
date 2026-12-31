@@ -479,6 +479,28 @@ function editBody(p: GooglePerson, edit: CardEdit): { body: Record<string, unkno
   return { body, fields };
 }
 
+/** The fields `editBody` can change, and what they’re called. */
+const EDITABLE: Record<string, string> = {
+  names: 'Name',
+  organizations: 'Company and title',
+  phoneNumbers: 'Phone',
+  emailAddresses: 'Email',
+  urls: 'Links',
+  addresses: 'Address',
+  biographies: 'Notes',
+};
+
+/** A field as text that’s the same whenever its content is: without what Google fills in, whatever order it’s in. */
+function comparable(field: string, items: unknown[] | undefined): string {
+  return JSON.stringify(
+    (items ?? []).map((x) => {
+      const { canonicalForm, unstructuredName, ...rest } = (writable(x, field) ?? {}) as Record<string, unknown>;
+      void canonicalForm; void unstructuredName;
+      return Object.entries(rest).filter(([, v]) => v !== '' && v != null).sort(([a], [b]) => (a < b ? -1 : 1));
+    }),
+  );
+}
+
 /** A new contact as Google wants it for createContact. */
 function newPerson(edit: CardEdit): Record<string, unknown> {
   const person: Record<string, unknown> = {
@@ -798,6 +820,21 @@ export const google: Provider = {
     } catch (e) {
       toHttpError(e);
     }
+  },
+
+  changes(before, after) {
+    const a = before as Record<string, unknown[] | undefined>;
+    const b = after as Record<string, unknown[] | undefined>;
+    return Object.entries(EDITABLE)
+      .filter(([key]) => comparable(key, a[key]) !== comparable(key, b[key]))
+      .map(([key, label]) => ({ key, label, before: a[key] ?? [], after: b[key] ?? [] }));
+  },
+
+  withParts(raw, parts, own = false) {
+    const mine = (x: unknown) => ((x as GoogleField).metadata?.source?.type ?? 'CONTACT') === 'CONTACT';
+    const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+    for (const [key, v] of Object.entries(parts)) if (key in EDITABLE) out[key] = own ? v.filter(mine) : v;
+    return out;
   },
 
   async update(ctx, contact, edit) {

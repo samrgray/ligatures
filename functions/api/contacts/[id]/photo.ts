@@ -3,6 +3,7 @@ import { HttpError, json, readJson } from '../../../../lib/http';
 import { requireUser } from '../../../../lib/session';
 import { provider } from '../../../../lib/providers';
 import { cached, loadContact, saveDraft, saveFromProvider } from '../../../../lib/contacts';
+import { photoToKeep, recordEdit } from '../../../../lib/edits';
 import { contactPayload } from '../../../../lib/payload';
 import { MAX_ORIGINAL_BASE64, cleanCrop, cleanImage, deleteOriginal, saveOriginal } from '../../../../lib/photos';
 
@@ -42,21 +43,25 @@ export const onRequestPut: PagesFunction<Env, 'id', Data> = async (ctx) => {
   const image = cleanImage(body.image, MAX_BASE64);
   const original = body.original == null ? null : { image: cleanImage(body.original, MAX_ORIGINAL_BASE64), crop: cleanCrop(body.crop) };
   const { user, row, account, p, pctx, draft } = await prepare(ctx, body.etag);
+  const was = await photoToKeep(p, row);
   const saved = draft
     ? await saveDraft(ctx.env.DB, row, p.setDraftPhoto(JSON.parse(row.data_json ?? '{}'), image), account.provider)
     : await saveFromProvider(ctx.env.DB, row, await p.setPhoto(pctx, cached(row), image), account.provider);
   const photoUrl = p.toCard(JSON.parse(saved.data_json ?? '{}')).photoUrl;
   if (original && photoUrl) await saveOriginal(ctx.env.DB, user.id, row.id, original.image, original.crop, photoUrl);
   else await deleteOriginal(ctx.env.DB, row.id);
+  await recordEdit(ctx.env.DB, p, user, { before: row, after: saved, photo: was });
   return json(await contactPayload(ctx.env.DB, user, saved, account));
 };
 
 // DELETE /api/contacts/:id/photo?etag=…  → remove the photo in Google.
 export const onRequestDelete: PagesFunction<Env, 'id', Data> = async (ctx) => {
   const { user, row, account, p, pctx, draft } = await prepare(ctx, new URL(ctx.request.url).searchParams.get('etag'));
+  const was = await photoToKeep(p, row);
   const saved = draft
     ? await saveDraft(ctx.env.DB, row, p.setDraftPhoto(JSON.parse(row.data_json ?? '{}'), null), account.provider)
     : await saveFromProvider(ctx.env.DB, row, await p.deletePhoto(pctx, cached(row)), account.provider);
   await deleteOriginal(ctx.env.DB, row.id);
+  await recordEdit(ctx.env.DB, p, user, { before: row, after: saved, photo: was });
   return json(await contactPayload(ctx.env.DB, user, saved, account));
 };

@@ -14,7 +14,8 @@ export interface Crop {
 
 export const MAX_ORIGINAL_BASE64 = 1_900_000; // D1 keeps up to 2 MB per value; the apps send at most 1600 px
 
-async function photoKey(url: string): Promise<string> {
+/** A short stand-in for a photo’s URL, to tell whether it’s still the same photo. */
+export async function photoKey(url: string): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

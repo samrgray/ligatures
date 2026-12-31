@@ -27,6 +27,8 @@ final class Store {
     @ObservationIgnored private(set) lazy var inbox = InboxModel(store: self)
     @ObservationIgnored var demoThreads: [String: [ChatMessage]] = [:]
     @ObservationIgnored var demoRead: Set<String> = []
+    /// Contacts as they were before each demo edit, by the edit’s ID.
+    @ObservationIgnored var demoUndo: [String: ContactDetail] = [:]
     @ObservationIgnored var demoStarted: [InboxChat] = []
     var contacts: [ContactRow] = []
     var relationships: [Relationship] = []
@@ -1310,6 +1312,29 @@ final class Store {
         await refresh(sync: false, quiet: true)
         syncSoon()
         return r
+    }
+
+    /// Undo a contact’s latest edit, in Google too. Returns the names of anything left alone
+    /// because it changed again since, or nil if nothing was undone.
+    @discardableResult
+    func undoEdit(_ id: String) async -> [String]? {
+        guard let e = details[id]?.lastEdit else { return nil }
+        if demo {
+            guard let was = demoUndo.removeValue(forKey: e.id) else { return nil }
+            apply(was)
+            return []
+        }
+        struct R: Decodable { let contact: ContactDetail; let kept: [String] }
+        do {
+            let r: R = try await api.post("/contacts/undo", ["id": e.id])
+            apply(r.contact)
+            syncSoon()
+            return r.kept
+        } catch {
+            if let fresh = (error as? APIError)?.contact { apply(fresh) }
+            handle(error)
+            return nil
+        }
     }
 
     /// Undo a contact’s latest merge: the others come back to Google as they were. Returns

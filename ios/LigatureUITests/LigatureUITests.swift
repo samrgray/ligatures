@@ -255,6 +255,15 @@ final class LigatureUITests: XCTestCase {
         shot("ui-after-address")
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Hill")).firstMatch.waitForExistence(timeout: 3),
                       "edited address didn’t show on the card")
+
+        app.buttons["More"].firstMatch.tap()
+        app.buttons["Undo Edit"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Undo the last edit?"].waitForExistence(timeout: 3), "undo didn’t ask first")
+        shot("ui-undo-edit")
+        app.buttons["Undo Edit"].firstMatch.tap()
+        sleep(1)
+        shot("ui-after-undo")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Hill")).firstMatch.exists, "undo left the edited address")
     }
 
     func testMapShowsPeople() {

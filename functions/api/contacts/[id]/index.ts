@@ -5,6 +5,7 @@ import { provider } from '../../../../lib/providers';
 import { cached, loadContact, saveDraft, saveFromProvider } from '../../../../lib/contacts';
 import { cleanEdit, contactPayload } from '../../../../lib/payload';
 import { NOTES, fixMentions, rememberMentions } from '../../../../lib/mentions';
+import { recordEdit } from '../../../../lib/edits';
 import type { ContactRow, UserRow } from '../../../../lib/types';
 
 /** After an edit: remember who the notes mention, and if they were renamed, update mentions of them. */
@@ -40,6 +41,7 @@ export const onRequestPatch: PagesFunction<Env, 'id', Data> = async ({ request, 
     }
     const edit = cleanEdit(body.edit);
     const saved = await saveDraft(env.DB, row, p.editDraft(JSON.parse(row.data_json ?? '{}'), edit), account.provider);
+    await recordEdit(env.DB, p, user, { before: row, after: saved });
     await afterEdit(env, user, row, saved, edit.notes, waitUntil);
     return json(await contactPayload(env.DB, user, saved, account));
   }
@@ -58,6 +60,7 @@ export const onRequestPatch: PagesFunction<Env, 'id', Data> = async ({ request, 
     const edit = cleanEdit(body.edit);
     const updated = await p.update(ctx, { ...cached(row), etag: body.etag }, edit);
     const saved = await saveFromProvider(env.DB, row, updated, account.provider);
+    await recordEdit(env.DB, p, user, { before: row, after: saved });
     await afterEdit(env, user, row, saved, edit.notes, waitUntil);
     return json(await contactPayload(env.DB, user, saved, account));
   } catch (e) {

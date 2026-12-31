@@ -323,6 +323,16 @@ struct ContactDetail: Codable, Hashable {
     /// The latest merge into this contact made in Ligatures, while it can still be undone.
     var merge: MergeInfo? = nil
 
+    /// The latest edit made in Ligatures that can still be undone.
+    var lastEdit: EditInfo? = nil
+
+    struct EditInfo: Codable, Hashable {
+        let id: String
+        let at: Double
+        /// What it changed: “Phone”, “Notes”, or the names of your fields.
+        let what: [String]
+    }
+
     struct MergeInfo: Codable, Hashable {
         let id: String
         let at: Double
