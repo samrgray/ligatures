@@ -486,11 +486,14 @@ private struct MailPageView: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {
         guard context.coordinator.shown != html else { return }
         context.coordinator.shown = html
+        context.coordinator.expecting = true
         view.loadHTMLString(html, baseURL: nil)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var shown: String?
+        /// The next page to load is the email itself.
+        var expecting = false
 
         /// Only the email itself loads here. Links you tap open outside.
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
@@ -498,7 +501,8 @@ private struct MailPageView: UIViewRepresentable {
                 open(action.request.url)
                 return decisionHandler(.cancel)
             }
-            decisionHandler(action.request.url?.absoluteString == "about:blank" ? .allow : .cancel)
+            decisionHandler(expecting ? .allow : .cancel)
+            expecting = false
         }
 
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {

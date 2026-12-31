@@ -432,7 +432,7 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(voice.waitForExistence(timeout: 3), "no voice message")
         voice.tap()
         shot("ui-chat-voice")
-        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars["Ava Chen"].buttons.element(boundBy: 0).tap()
         let field = app.searchFields.firstMatch
         if !field.waitForExistence(timeout: 2) { app.swipeDown() }
         XCTAssertTrue(field.waitForExistence(timeout: 3), "no search")
@@ -465,7 +465,7 @@ final class LigatureUITests: XCTestCase {
         shot("ui-newgroup-people")
         for label in ["Cancel", "Close", "close"] where app.buttons[label].firstMatch.isHittable { app.buttons[label].firstMatch.tap(); break }
         sleep(1)
-        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars["2 Chosen"].buttons.element(boundBy: 0).tap()
         let text = element("new-message-text")
         XCTAssertTrue(text.waitForExistence(timeout: 5), "no message box for the group")
         text.tap()
@@ -490,10 +490,9 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(element("email-file").exists, "no attachment")
         shot("ui-email-extras")
         design.tap()
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 5))
-        sleep(1)
+        XCTAssertTrue(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 15), "the design is blank")
         shot("ui-email-design")
-        app.buttons["Close"].firstMatch.tap()
+        app.navigationBars["Re: Saturday"].buttons["Close"].tap()
         sleep(1)
         element("email-more").tap()
         tapMenuItem("Reply All")

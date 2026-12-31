@@ -17,7 +17,7 @@ enum Theme {
     static let cardGround = dynamic(0xFAFAFA, 0x1B1917)
     static let line = dynamic(0xE5E5E5, 0x38332D)
     static let chatMine = dynamic(0xE3EAF8, 0x2C3648)
-    static let chatTheirs = dynamic(0xEFEFEF, 0x35312C)
+    static let chatTheirs = dynamic(0xE3E1DC, 0x35312C)
     /// Table rows you’ve ticked: the card shifted toward the warm accent.
     static let selected = dynamic(0xFBEDE2, 0x2E2620)
     /// The warm accent: the app mark, drafts, small highlights.
