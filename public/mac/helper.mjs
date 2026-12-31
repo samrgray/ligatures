@@ -12,7 +12,8 @@ import { pathToFileURL } from 'node:url';
 
 const VERSION = 1;
 const PING = 25_000;
-const PIECE = 512 * 1024; // photos travel in pieces this big, each after its request’s ID
+const FILE_MAX = 40 * 1024 * 1024;
+const PIECE = 512 * 1024; // files travel in pieces this big, each after its request’s ID
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -26,7 +27,7 @@ export class HelperError extends Error {
 
 /* Beeper --------------------------------------------------------------------------------------
  * Everything that knows about Beeper is in this class. To use something else, replace it with
- * one that has the same inbox(), history(), group(), photo(), upload(),
+ * one that has the same inbox(), history(), group(), photo(), file(), upload(),
  * send(), change() and read(). */
 
 const phoneKey = (s) => {
@@ -57,7 +58,7 @@ export class Beeper {
     this.names = new Map(); // Signal account → { phones: Map(person ID → number), until }
     this.latest = new Map(); // group ID → { last, item }: its row, until something new is said
     this.quotes = new Map(); // message ID → what a reply to it shows
-    this.uploads = new Map(); // photo ID → { id, until }: photos waiting to be sent
+    this.uploads = new Map(); // our ID → { id, type, duration, until }: photos and files waiting to be sent
     this.sends = new Map(); // requestId → promise
   }
 
@@ -330,15 +331,35 @@ export class Beeper {
     return { file: await showable(Buffer.from(await res.arrayBuffer())) };
   }
 
-  // { type } and the photo itself → { photo }: held for 15 minutes, until it’s sent
-  async upload({ type }, bytes) {
-    const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' }[type];
-    if (!ext) throw new HelperError('bad_type', 'That kind of file can’t be sent.');
-    const r = await this.call('/v1/assets/upload/base64', { method: 'POST', body: { content: bytes.toString('base64'), fileName: `photo.${ext}`, mimeType: type }, timeout: 30_000 });
-    if (!r.uploadID) throw new HelperError('upload', 'Beeper couldn’t take that photo. Nothing was sent.');
+  // { phones, emails, message, n } → { file: { type, bytes } }: a voice message, video or other file
+  async file({ phones, emails, message, n }) {
+    const { chats, groups } = await this.match({ phones, emails });
+    const { chat, messageId } = this.find(message, [...chats, ...groups]);
+    const m = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages/${encodeURIComponent(messageId)}`);
+    const a = m.attachments?.[n];
+    const url = a && [a.id, a.srcURL].find((u) => /^(mxc|localmxc|file):/.test(u ?? ''));
+    if (!url) throw new HelperError('no_photo', 'That file isn’t on your Mac.');
+    if (a.fileSize > 500 * 1024 * 1024) throw new HelperError('too_large', 'That file is too big to show here. Open it on your Mac or phone.');
+    const res = await this.call('/v1/assets/serve', { query: { url }, raw: true, timeout: 60_000 });
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const type = (a.mimeType || res.headers.get('content-type') || 'application/octet-stream').split(';')[0].trim();
+    const file = a.type === 'audio' ? await playable(bytes, type) : a.type === 'video' ? await watchable(bytes, type) : { type, bytes };
+    if (!file.bytes.length) throw new HelperError('no_photo', 'That file isn’t on your Mac.');
+    if (file.bytes.length > FILE_MAX) throw new HelperError('too_large', 'That file is too big to show here. Open it on your Mac or phone.');
+    return { file };
+  }
+
+  // { type, name, voice, duration } and the file itself → { photo }: held for 15 minutes, until it’s sent
+  async upload({ type, name, voice, duration }, bytes) {
+    // Browsers record voice messages as WAV; phones expect AAC.
+    if (voice) ({ type, bytes } = await playable(bytes, type));
+    const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'audio/mp4': 'm4a' }[type];
+    const fileName = voice ? `Voice message.${ext ?? 'wav'}` : name || (ext ? `photo.${ext}` : 'file');
+    const r = await this.call('/v1/assets/upload/base64', { method: 'POST', body: { content: bytes.toString('base64'), fileName, mimeType: type }, timeout: 60_000 });
+    if (!r.uploadID) throw new HelperError('upload', 'Beeper couldn’t take that file. Nothing was sent.');
     for (const [k, u] of this.uploads) if (u.until < Date.now()) this.uploads.delete(k);
     const photo = randomUUID();
-    this.uploads.set(photo, { id: r.uploadID, until: Date.now() + 15 * 60_000 });
+    this.uploads.set(photo, { id: r.uploadID, ...(voice ? { type: 'voice-note', duration: duration ?? r.duration } : {}), until: Date.now() + 15 * 60_000 });
     return { photo };
   }
 
@@ -349,7 +370,8 @@ export class Beeper {
       ...(chat.group ? { sender: m.isSender ? '' : (m.senderName ?? '') } : { address: chat.address }),
       text: m.text ?? '', attachments: this.kinds(m),
       // Which of those can be shown.
-      photos: (m.attachments ?? []).flatMap((a, i) => (a.type === 'img' ? [i] : [])), at: Date.parse(m.timestamp) || 0,
+      photos: (m.attachments ?? []).flatMap((a, i) => (a.type === 'img' ? [i] : [])),
+      files: (m.attachments ?? []).flatMap((a, n) => (a.type === 'img' ? [] : [{ n, kind: a.isVoiceNote ? 'voice' : ['audio', 'video'].includes(a.type) ? a.type : 'file', name: a.fileName ?? '', size: a.fileSize ?? 0, duration: a.duration ?? 0 }])), at: Date.parse(m.timestamp) || 0,
       ...this.extras(m, chat),
       status: !m.isSender ? null : s?.startsWith('FAIL') ? 'failed' : s === 'PENDING' ? 'sending' : 'sent',
     };
@@ -492,7 +514,7 @@ export class Beeper {
     if (!target) throw new HelperError('gone', 'That conversation isn’t available any more. Open the contact again. Nothing was sent.');
     // Check everything before anything goes out.
     const upload = photo && this.uploads.get(photo);
-    if (photo && !(upload?.until > Date.now())) throw new HelperError('photo_gone', 'The photo needs adding again. Nothing was sent.');
+    if (photo && !(upload?.until > Date.now())) throw new HelperError('photo_gone', 'What you attached needs adding again. Nothing was sent.');
     const answering = replyTo && this.find(replyTo, target.chat ? [target.chat] : []).messageId;
     let chatId = target.chat?.id;
     if (!chatId) {
@@ -508,7 +530,7 @@ export class Beeper {
     }
     let sent;
     try {
-      sent = await this.call(`/v1/chats/${encodeURIComponent(chatId)}/messages`, { method: 'POST', body: { ...(text ? { text } : {}), ...(upload ? { attachment: { uploadID: upload.id } } : {}), ...(answering ? { replyToMessageID: answering } : {}) }, timeout: 30_000 });
+      sent = await this.call(`/v1/chats/${encodeURIComponent(chatId)}/messages`, { method: 'POST', body: { ...(text ? { text } : {}), ...(upload ? { attachment: { uploadID: upload.id, ...(upload.type ? { type: upload.type, ...(upload.duration ? { duration: upload.duration } : {}) } : {}) } } : {}), ...(answering ? { replyToMessageID: answering } : {}) }, timeout: 30_000 });
     } catch (e) {
       if (e.code === 'slow' || e.code === 'beeper_closed' || e.status >= 500) throw new HelperError('unsure', 'Beeper didn’t confirm this was sent. Check the conversation before sending it again.');
       throw e;
@@ -527,7 +549,7 @@ export class Beeper {
   }
 }
 
-const command = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { timeout: 20_000 }, (e) => (e ? no(e) : ok())));
+const command = (cmd, args, timeout = 20_000) => new Promise((ok, no) => execFile(cmd, args, { timeout }, (e) => (e ? no(e) : ok())));
 
 const imageType = (b) =>
   b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg'
@@ -553,6 +575,35 @@ async function showable(bytes) {
   }
 }
 
+/** Runs one of the Mac’s own converters on some bytes. Null if it can’t. */
+async function convert(bytes, ext, run) {
+  const dir = await mkdtemp(join(tmpdir(), 'ligatures-'));
+  try {
+    await writeFile(join(dir, 'in'), bytes);
+    await run(join(dir, 'in'), join(dir, `out.${ext}`));
+    const out = await readFile(join(dir, `out.${ext}`));
+    return out.length ? out : null;
+  } catch {
+    return null;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Sound every phone and browser plays. Signal on Android sends Ogg, and iMessage sends CAF. */
+async function playable(bytes, type) {
+  if (['audio/mp4', 'audio/x-m4a', 'audio/mpeg'].includes(type)) return { type: type === 'audio/mpeg' ? type : 'audio/mp4', bytes };
+  const m4a = await convert(bytes, 'm4a', (from, to) => command('/usr/bin/afconvert', ['-f', 'm4af', '-d', 'aac', from, to]));
+  return m4a ? { type: 'audio/mp4', bytes: m4a } : { type, bytes };
+}
+
+/** Video browsers play. iPhones send QuickTime, and long ones are too big to pass along. */
+async function watchable(bytes, type) {
+  if (type === 'video/mp4' && bytes.length < FILE_MAX) return { type, bytes };
+  const mp4 = await convert(bytes, 'mp4', (from, to) => command('/usr/bin/avconvert', ['--source', from, '--preset', 'Preset1280x720', '--output', to], 90_000));
+  return mp4 ? { type: 'video/mp4', bytes: mp4 } : { type, bytes };
+}
+
 /* The connection to Ligatures ------------------------------------------------------------- */
 
 export async function run({ site, token, beeper, typing }) {
@@ -566,7 +617,7 @@ export async function run({ site, token, beeper, typing }) {
       log(`Typing indicators couldn’t start: ${e.code ?? e.name}`);
     }
   }
-  const ops = { inbox: (a) => app.inbox(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), change: (a) => app.change(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ typing: app.extra?.status() ?? {} }) };
+  const ops = { inbox: (a) => app.inbox(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), file: (a) => app.file(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), change: (a) => app.change(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ typing: app.extra?.status() ?? {} }) };
   let pause = 1000;
   for (;;) {
     const began = Date.now();

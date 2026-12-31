@@ -6,14 +6,16 @@ import { DurableObject } from 'cloudflare:workers';
 /** The Mac pings every 25 seconds. Past this, it’s asleep, off or offline. */
 const QUIET = 70_000;
 
-/** Photos go as binary frames: the request’s 36-character ID, then a piece of the file. */
+/** Photos and other files go as binary frames: the request’s 36-character ID, then a piece of the file. */
 const PIECE = 512 * 1024;
-const PHOTO_MAX = 8 * 1024 * 1024;
+const FILE_MAX = 40 * 1024 * 1024;
 
-type Reply = { ok: true; result: unknown; file?: { type: string; pieces: Uint8Array[] } } | { ok: false; code: string; error?: string };
+type Reply = { ok: true; result: unknown; file?: { type: string; size: number; body: ReadableStream } } | { ok: false; code: string; error?: string };
 
 export class Relay extends DurableObject {
-  private waiting = new Map<string, { ws: WebSocket; done: (r: Reply) => void; file?: { type: string; left: number; pieces: Uint8Array[] } }>();
+  private waiting = new Map<string, { ws: WebSocket; done: (r: Reply) => void }>();
+  /** Files on their way out to whoever asked, a piece at a time. */
+  private streams = new Map<string, { ws: WebSocket; left: number; out: ReadableStreamDefaultController<Uint8Array> }>();
 
   constructor(ctx: DurableObjectState, env: unknown) {
     super(ctx, env as never);
@@ -46,6 +48,11 @@ export class Relay extends DurableObject {
       this.waiting.delete(id);
       w.done({ ok: false, code: 'mac_lost' });
     }
+    for (const [id, s] of this.streams) {
+      if (s.ws !== ws) continue;
+      this.streams.delete(id);
+      s.out.error(new Error('mac_lost'));
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -65,12 +72,14 @@ export class Relay extends DurableObject {
     if (path === '/call') {
       const { op, args, timeout } = await request.json<{ op: string; args: unknown; timeout: number }>();
       const r = await this.call(op, args, timeout);
-      return r.ok && r.file ? new Response(new Blob(r.file.pieces), { headers: { 'content-type': r.file.type } }) : Response.json(r);
+      return r.ok && r.file ? new Response(r.file.body, { headers: { 'content-type': r.file.type, 'x-size': String(r.file.size) } }) : Response.json(r);
     }
     if (path === '/upload') {
+      if (Number(request.headers.get('content-length')) > FILE_MAX) return Response.json({ ok: false, code: 'too_big' });
       const bytes = new Uint8Array(await request.arrayBuffer());
-      if (!bytes.length || bytes.length > PHOTO_MAX) return Response.json({ ok: false, code: 'too_big' });
-      return Response.json(await this.call('upload', { type: request.headers.get('content-type') }, 40_000, bytes));
+      if (!bytes.length || bytes.length > FILE_MAX) return Response.json({ ok: false, code: 'too_big' });
+      const about = JSON.parse(decodeURIComponent(request.headers.get('x-about') ?? '%7B%7D')) as object;
+      return Response.json(await this.call('upload', { ...about, type: request.headers.get('content-type') }, 110_000, bytes));
     }
     return new Response('Not found', { status: 404 });
   }
@@ -109,17 +118,17 @@ export class Relay extends DurableObject {
     });
   }
 
-  webSocketMessage(_ws: WebSocket, data: string | ArrayBuffer) {
+  webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
     if (typeof data !== 'string') {
       const id = new TextDecoder().decode(data.slice(0, 36));
-      const w = this.waiting.get(id);
-      if (!w?.file) return;
+      const s = this.streams.get(id);
+      if (!s) return;
       const piece = new Uint8Array(data, 36);
-      w.file.left -= piece.length;
-      w.file.pieces.push(piece);
-      if (w.file.left > 0) return;
-      this.waiting.delete(id);
-      return w.done(w.file.left ? { ok: false, code: 'mac_error' } : { ok: true, result: null, file: w.file });
+      s.left -= piece.length;
+      s.out.enqueue(piece);
+      if (s.left > 0) return;
+      this.streams.delete(id);
+      return s.out.close();
     }
     let m: { id?: string; file?: { type: string; size: number } } & Omit<Reply & { ok: boolean }, 'file'> & { result?: unknown; code?: string; error?: string };
     try {
@@ -129,9 +138,16 @@ export class Relay extends DurableObject {
     }
     const w = m.id ? this.waiting.get(m.id) : undefined;
     if (!w) return;
-    if (m.ok && m.file && m.file.size > 0 && m.file.size <= PHOTO_MAX) {
-      w.file = { type: String(m.file.type), left: m.file.size, pieces: [] }; // the pieces follow
-      return;
+    if (m.ok && m.file && m.file.size > 0 && m.file.size <= FILE_MAX) {
+      const { type, size } = m.file;
+      const id = m.id!;
+      this.waiting.delete(id);
+      // The pieces follow, and go straight through.
+      const body = new ReadableStream<Uint8Array>({
+        start: (out) => void this.streams.set(id, { ws, left: size, out }),
+        cancel: () => void this.streams.delete(id),
+      });
+      return w.done({ ok: true, result: null, file: { type: String(type), size, body } });
     }
     this.waiting.delete(m.id!);
     w.done(m.ok ? { ok: true, result: m.result } : { ok: false, code: String(m.code ?? 'mac_error'), error: m.error });

@@ -1,7 +1,7 @@
 import type { Data, Env } from '../../../lib/types';
 import { HttpError, json } from '../../../lib/http';
 import { requireUser } from '../../../lib/session';
-import { PHOTO_TYPES, photoFromMac, photoToMac, reachable } from '../../../lib/mac';
+import { fileFromMac, fileToMac, PHOTO_TYPES, reachable } from '../../../lib/mac';
 
 const MAX = 8 * 1024 * 1024;
 
@@ -13,7 +13,7 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ request, 
   const message = q.get('message') ?? '';
   const n = Number(q.get('n') ?? 0);
   if (!message || message.length > 1000 || !Number.isInteger(n) || n < 0 || n > 50) throw new HttpError(400, 'Which photo?');
-  return photoFromMac(env, user.id, { ...(await reachable(env, user, q.get('contact') ?? '')), message, n });
+  return fileFromMac(env, user.id, 'photo', { ...(await reachable(env, user, q.get('contact') ?? '')), message, n });
 };
 
 // POST /api/chats/photo (the image itself) → { photo }: pass that to /api/chats/send within 15 minutes.
@@ -24,5 +24,5 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
   const size = Number(request.headers.get('content-length'));
   if (!request.body || !size) throw new HttpError(400, 'No photo.');
   if (size > MAX) throw new HttpError(413, 'That photo is too big to send.', 'too_big');
-  return json(await photoToMac(env, user.id, request.body, type));
+  return json(await fileToMac(env, user.id, request.body, type));
 };

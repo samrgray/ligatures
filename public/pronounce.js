@@ -41,7 +41,7 @@ export function stopPlaying() {
  * Start recording from the microphone. Returns { stop, cancel }: stop() resolves to
  * { audio (base64 WAV), type, seconds }. Stops by itself after MAX_SECONDS (onAutoStop).
  */
-export async function startRecording({ onTick = () => {}, onAutoStop = () => {} } = {}) {
+export async function startRecording({ onTick = () => {}, onAutoStop = () => {}, max = MAX_SECONDS } = {}) {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
     throw new Error('This browser can’t record audio.');
   }
@@ -61,7 +61,7 @@ export async function startRecording({ onTick = () => {}, onAutoStop = () => {} 
   const tick = setInterval(() => {
     const s = (performance.now() - started) / 1000;
     onTick(s);
-    if (s >= MAX_SECONDS) onAutoStop();
+    if (s >= max) onAutoStop();
   }, 100);
   const end = async () => {
     clearInterval(tick);

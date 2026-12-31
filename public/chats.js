@@ -2,6 +2,8 @@
 // come live from your Mac each time (see public/mac/helper.mjs); nothing is saved on the server,
 // and here only until the tab closes. Also the Mac part of Settings.
 
+import { startRecording } from './pronounce.js';
+
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -13,6 +15,8 @@ const TYPING_STOPS = 6000; // this long after the last letter, you’ve stopped
 const POLL_OFF = 60_000; // while the Mac can’t be reached
 const PHOTO_MAX = 8 * 1024 * 1024;
 const PHOTO_SIDE = 2048;
+const FILE_MAX = 40 * 1024 * 1024;
+const VOICE_MAX = 300; // seconds
 const QUICK = ['❤️', '👍', '👎', '😂', '😮', '😢', '‼️', '❓'];
 const NAMES = { signal: 'Signal', imessage: 'iMessage or text' };
 
@@ -55,6 +59,19 @@ function photo(m, n) {
   return `<span class="chat-attached"${p ? '' : ` data-chat-photo="${esc(m.id)}" data-n="${n}"`}>${p?.error ? 'Photo (not on your Mac)' : 'Photo'}</span>`;
 }
 
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const sizeText = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/** A voice message, video or other file. It comes from the Mac when you ask for it. */
+function file(m, f) {
+  const key = `${m.id} ${f.n}`;
+  const p = photos.get(key);
+  const what = { voice: 'Voice message', audio: 'Audio', video: 'Video', file: f.name || 'File' }[f.kind];
+  if (p?.url && f.kind !== 'file') return `<${f.kind === 'video' ? 'video playsinline' : 'audio'} class="chat-media" controls src="${p.url}" data-media="${esc(key)}" aria-label="${what}"></${f.kind === 'video' ? 'video' : 'audio'}>`;
+  const more = f.duration ? clock(f.duration) : f.size ? sizeText(f.size) : '';
+  return `<button type="button" class="chat-file" data-chat="file" data-id="${esc(m.id)}" data-n="${f.n}"${p?.loading ? ' disabled' : ''}>${f.kind === 'file' ? '' : '<span aria-hidden="true">▶</span> '}${esc(what)}${p?.loading ? ' · Loading…' : p?.error ? ` · ${esc(p.error)}` : more ? ` · ${more}` : ''}</button>`;
+}
+
 function menu(m) {
   const now = Date.now();
   const button = (act, label) => `<button type="button" class="link" data-chat="${act}" data-id="${esc(m.id)}">${label}</button>`;
@@ -80,9 +97,9 @@ function bubbles(st, list, sender = false) {
       const following = list[i + 1];
       const last = !following || following.direction !== m.direction || following.at - m.at > 10 * 60_000 || following.service !== m.service || following.sender !== m.sender;
       const first = sender && m.sender && (head || list[i - 1].sender !== m.sender || list[i - 1].direction !== 'in');
-      const shows = new Set(m.photos ?? []);
+      const shows = new Set([...(m.photos ?? []), ...(m.files ?? []).map((f) => f.n)]);
       const labels = m.attachments.filter((_, n) => !shows.has(n));
-      const what = [...shows].map((n) => photo(m, n)).join('') + (labels.length ? `<span class="chat-attached">${esc(labels.map(cap).join(', '))}</span>` : '');
+      const what = (m.photos ?? []).map((n) => photo(m, n)).join('') + (m.files ?? []).map((f) => file(m, f)).join('') + (labels.length ? `<span class="chat-attached">${esc(labels.map(cap).join(', '))}</span>` : '');
       const status = m.status === 'failed' ? '<span class="chat-failed">Not sent</span>' : m.status === 'sending' ? 'Sending…' : '';
       const quote = m.reply ? `<span class="chat-quote">${m.reply.text ? `${esc(m.reply.mine ? 'You' : m.reply.sender || 'Them')}: ${esc(m.reply.text)}` : 'A message from earlier'}</span>` : '';
       const reactions = m.reactions?.length
@@ -111,9 +128,9 @@ function composer(st, key, label, via) {
       : '';
   return `<div class="mail-form chat-form" data-chat-key="${esc(key)}">
         ${about}
-        ${f.photo && !f.edit ? `<div class="chat-about"><img src="${f.photo.url}" alt="Photo to send"><button type="button" class="link" data-chat="remove-photo"${off}>Remove</button></div>` : ''}
+        ${f.photo && !f.edit ? `<div class="chat-about">${f.photo.kind === 'photo' ? `<img src="${f.photo.url}" alt="Photo to send">` : f.photo.kind === 'voice' ? `<audio class="chat-media" controls src="${f.photo.url}" aria-label="Voice message to send"></audio>` : `<span>${esc(f.photo.name)} <span class="mail-note">${sizeText(f.photo.blob.size)}</span></span>`}<button type="button" class="link" data-chat="remove-photo"${off}>Remove</button></div>` : ''}
         <textarea ${key === 'one' ? 'id="chat-text" ' : ''}data-chat-input="text" rows="1" aria-label="Message" placeholder="${esc(label)}"${off}>${esc(f.text)}</textarea>
-        <div class="mail-actions">${via}<span class="grow"></span>${f.edit ? '' : `<label class="btn chat-add${f.busy ? ' off' : ''}">Photo<input type="file" accept="image/*" data-chat-file${off}></label>`}<button type="button" class="btn primary" data-chat="send"${off}>${f.busy ? (f.edit ? 'Saving…' : 'Sending…') : f.edit ? 'Save' : key === 'one' ? 'Send' : 'Send to group'}</button></div>
+        <div class="mail-actions">${via}<span class="grow"></span>${f.edit ? '' : f.recording ? `<button type="button" class="btn" data-chat="record-cancel">Cancel</button><button type="button" class="btn chat-rec" data-chat="record-stop">Stop <span data-rec-time>0:00</span></button>` : `<button type="button" class="btn" data-chat="record"${off}>Record</button><label class="btn chat-add${f.busy ? ' off' : ''}">Attach<input type="file" data-chat-file${off}></label>`}<button type="button" class="btn primary" data-chat="send"${f.recording ? ' disabled' : off}>${f.busy ? (f.edit ? 'Saving…' : 'Sending…') : f.edit ? 'Save' : key === 'one' ? 'Send' : 'Send to group'}</button></div>
       </div>`;
 }
 
@@ -179,8 +196,11 @@ function redraw(id) {
   const again = el.contains(a) && (a.dataset.chatInput ? `[data-chat-key="${CSS.escape(a.closest('[data-chat-key]').dataset.chatKey)}"] [data-chat-input="${a.dataset.chatInput}"]` : a.dataset.chatEmoji ? `[data-chat-emoji="${CSS.escape(a.dataset.chatEmoji)}"]` : a.dataset.chat && a.dataset.id ? `[data-chat="${a.dataset.chat}"][data-id="${CSS.escape(a.dataset.id)}"]` : null);
   const place = again && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
   const typed = again && a.dataset.chatEmoji ? a.value : null;
+  // Whatever’s playing carries on.
+  const playing = [...el.querySelectorAll('[data-media]')].filter((x) => !x.paused || x.currentTime);
   el.innerHTML = html;
   el.dataset.drawn = html;
+  for (const x of playing) el.querySelector(`[data-media="${CSS.escape(x.dataset.media)}"]`)?.replaceWith(x);
   size(el);
   fetchPhotos(id);
   if (again) {
@@ -372,13 +392,84 @@ async function shrink(file) {
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('That photo can’t be opened here.'))), 'image/jpeg', 0.85));
 }
 
+/** One attachment at a time, as these services send them. */
+function attach(f, kind, blob, name = '', duration = 0) {
+  if (f.photo) URL.revokeObjectURL(f.photo.url);
+  f.photo = { kind, blob, name, duration, url: URL.createObjectURL(blob), id: crypto.randomUUID(), token: null };
+}
+
+let recorder = null; // { id, f, handle }: the one recording now
+
+async function record(d, st, key) {
+  const f = draftFor(st, key);
+  if (f.busy || f.edit) return;
+  await stopRecording(false);
+  try {
+    const handle = await startRecording({
+      max: VOICE_MAX,
+      onTick: (s) => {
+        const t = document.querySelector('#chats [data-rec-time]');
+        if (t) t.textContent = clock(s);
+        if (app.contact()?.id !== d.id) stopRecording(false);
+      },
+      onAutoStop: () => stopRecording(true),
+    });
+    recorder = { d, f, handle };
+    f.recording = true;
+  } catch (e) {
+    app.toast(e.message);
+  }
+  redraw(d.id);
+}
+
+async function stopRecording(keep) {
+  if (!recorder) return;
+  const { d, f, handle } = recorder;
+  recorder = null;
+  try {
+    if (keep) {
+      const r = await handle.stop();
+      attach(f, 'voice', new Blob([Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0))], { type: r.type }), 'Voice message.wav', r.seconds);
+    } else await handle.cancel();
+  } catch (e) {
+    app.toast(e.message);
+  }
+  f.recording = false;
+  redraw(d.id);
+}
+
+/** Gets a voice message, video or file from the Mac, and plays or saves it. */
+async function openFile(d, st, id, n) {
+  const { m } = findMessage(st, id);
+  const f = m?.files?.find((x) => x.n === n);
+  if (!f) return;
+  const key = `${id} ${n}`;
+  photos.set(key, { loading: true });
+  redraw(d.id);
+  try {
+    const blob = await app.raw(`/chats/file?contact=${encodeURIComponent(d.id)}&message=${encodeURIComponent(id)}&n=${n}`);
+    const url = URL.createObjectURL(blob);
+    if (f.kind === 'file') {
+      Object.assign(document.createElement('a'), { href: url, download: f.name || 'file' }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      photos.delete(key);
+    } else photos.set(key, { url });
+  } catch (e) {
+    photos.set(key, { error: 'Couldn’t load. Try again' });
+    app.handleError(e);
+  }
+  redraw(d.id);
+  document.querySelector(`#chats [data-media="${CSS.escape(key)}"]`)?.play().catch(() => {});
+}
+
 async function addPhoto(d, st, key, file) {
   const f = draftFor(st, key);
   if (f.busy || f.edit) return;
   try {
-    const blob = await shrink(file);
-    if (f.photo) URL.revokeObjectURL(f.photo.url);
-    f.photo = { blob, url: URL.createObjectURL(blob), id: crypto.randomUUID(), token: null };
+    if (file.type.startsWith('image/') && file.type !== 'image/svg+xml') attach(f, 'photo', await shrink(file));
+    else if (file.size > FILE_MAX) throw new Error('That’s too big to send from here. The most is 40 MB.');
+    else if (!file.size) throw new Error('That file is empty.');
+    else attach(f, 'file', file.type ? file : new Blob([file], { type: 'application/octet-stream' }), file.name);
   } catch (e) {
     app.toast(e.message);
   }
@@ -457,7 +548,11 @@ async function send(d, st, key) {
   redraw(d.id);
   try {
     for (let i = 0; ; i++) {
-      if (f.photo && !f.photo.token) f.photo.token = (await app.raw('/chats/photo', f.photo.blob)).photo;
+      if (f.photo && !f.photo.token) {
+        const p = f.photo;
+        const about = p.kind === 'voice' ? `&voice=1&duration=${p.duration}` : '';
+        p.token = (await app.raw(p.kind === 'photo' ? '/chats/photo' : `/chats/file?name=${encodeURIComponent(p.name)}${about}`, p.blob)).photo;
+      }
       try {
         await app.api('/chats/send', { method: 'POST', body: { contactId: d.id, requestId: f.request.id, target, text, photo: f.photo?.token, replyTo } });
         break;
@@ -607,6 +702,9 @@ async function act(d, st, t) {
   const what = t.dataset.chat;
   if (what === 'send') return send(d, st, t.closest('[data-chat-key]').dataset.chatKey);
   if (what === 'react') return react(d, st, t.dataset.id, t.dataset.emoji);
+  if (what === 'file') return openFile(d, st, t.dataset.id, Number(t.dataset.n));
+  if (what === 'record') return record(d, st, t.closest('[data-chat-key]').dataset.chatKey);
+  if (what === 'record-stop' || what === 'record-cancel') return stopRecording(what === 'record-stop');
   if (what === 'menu') {
     st.menu = st.menu === t.dataset.id ? null : t.dataset.id;
     return redraw(d.id);

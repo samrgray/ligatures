@@ -55,41 +55,60 @@ function refusal(r: { code: string; error?: string }, sending: boolean): HttpErr
     if (sending) return new HttpError(504, 'Your Mac didn’t confirm this was sent. Check the conversation before sending it again.', 'unsure');
     return new HttpError(504, 'Your Mac took too long to answer.', 'mac_timeout');
   }
-  if (r.code === 'too_big') return new HttpError(413, 'That photo is too big to send.', 'too_big');
+  if (r.code === 'too_big') return new HttpError(413, 'That’s too big to send from here. The most is 40 MB.', 'too_big');
   return new HttpError(r.code === 'unsure' ? 504 : 502, r.error || 'Your Mac couldn’t do that.', r.code);
 }
 
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+export const FILE_MAX = 40 * 1024 * 1024;
 
-/** Hands a photo to the Mac, ready to send. It passes straight through. */
-export async function photoToMac(env: Env, userId: string, body: ReadableStream, type: string): Promise<{ photo: string }> {
+/** What to tell the Mac about a file: its name, and for a voice message, how long it is. */
+export interface About {
+  name?: string;
+  voice?: boolean;
+  duration?: number;
+}
+
+/** Hands a photo or other file to the Mac, ready to send. It passes straight through. */
+export async function fileToMac(env: Env, userId: string, body: ReadableStream, type: string, about: About = {}): Promise<{ photo: string }> {
   if (!(await macFor(env, userId))) throw new HttpError(409, 'Connect your Mac first.', 'no_mac');
   let r: Answer;
   try {
-    r = await (await relay(env, userId).fetch('https://relay/upload', { method: 'POST', body, headers: { 'content-type': type } })).json();
+    r = await (await relay(env, userId).fetch('https://relay/upload', { method: 'POST', body, headers: { 'content-type': type, 'x-about': encodeURIComponent(JSON.stringify(about)) } })).json();
   } catch {
     r = { ok: false, code: 'mac_lost' };
   }
   if (r.ok) return r.result as { photo: string };
   // Nothing has been sent to anyone yet, so there’s nothing to be unsure about.
-  throw refusal(r.code === 'mac_offline' ? { code: 'x', error: 'Your Mac isn’t connected, so the photo wasn’t sent.' } : r, false);
+  throw refusal(r.code === 'mac_offline' ? { code: 'x', error: 'Your Mac isn’t connected, so nothing was sent.' } : r, false);
 }
 
-/** A photo from a message, live from the Mac. */
-export async function photoFromMac(env: Env, userId: string, args: unknown): Promise<Response> {
+/** A photo or other file from a message, live from the Mac. */
+export async function fileFromMac(env: Env, userId: string, op: 'photo' | 'file', args: unknown): Promise<Response> {
   if (!(await macFor(env, userId))) throw new HttpError(409, 'Connect your Mac first.', 'no_mac');
   let res: Response;
   try {
-    res = await relay(env, userId).fetch('https://relay/call', { method: 'POST', body: JSON.stringify({ op: 'photo', args, timeout: 40_000 }) });
+    res = await relay(env, userId).fetch('https://relay/call', { method: 'POST', body: JSON.stringify({ op, args, timeout: op === 'photo' ? 40_000 : 110_000 }) });
   } catch {
     throw refusal({ code: 'mac_lost' }, false);
   }
   const type = res.headers.get('content-type') ?? '';
-  if (!PHOTO_TYPES.includes(type)) {
+  // Without a size, it’s the relay’s own answer: something went wrong.
+  if (!res.headers.has('x-size') || (op === 'photo' && !PHOTO_TYPES.includes(type))) {
     const r = type.startsWith('application/json') ? await res.json<Answer>() : null;
     throw refusal(r && !r.ok ? r : { code: 'mac_error' }, false);
   }
-  return new Response(res.body, { headers: { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  const show = /^(audio|video)\/[\w.+-]+$/.test(type) || PHOTO_TYPES.includes(type);
+  return new Response(res.body, {
+    headers: {
+      'content-type': show ? type : 'application/octet-stream',
+      // Anything else is a download: it never opens as part of Ligatures.
+      ...(show ? {} : { 'content-disposition': 'attachment' }),
+      'content-security-policy': "sandbox; default-src 'none'",
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    },
+  });
 }
 
 /** +15035550117, or '' if it can’t be told. Numbers without a country code are taken as US/Canada. */

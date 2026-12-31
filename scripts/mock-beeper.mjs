@@ -17,6 +17,11 @@ let n = 1000;
 
 const person = (id, extra) => ({ id, ...extra });
 const chats = [];
+const sentAs = ({ uploadID, type, duration }) => {
+  const u = uploads.get(uploadID);
+  const kind = u.type.split('/')[0];
+  return { type: { image: 'img', video: 'video', audio: 'audio' }[kind] ?? 'unknown', id: `mxc://mock/sent/${uploadID}`, isVoiceNote: type === 'voice-note', duration, fileName: u.name, fileSize: u.size, mimeType: u.type };
+};
 const messages = {};
 const add = (id, accountID, type, people, list, extra = {}) => {
   messages[id] = list.map(([hoursAgo, me, text, more]) => ({
@@ -28,7 +33,7 @@ const add = (id, accountID, type, people, list, extra = {}) => {
 
 const ava = '+15035550142';
 add('im-ava', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: ava, fullName: 'Ava' })], [
-  [1, 0, 'Running ten late, sorry!'], [2, 1, 'See you at six', { seen: true, reactions: [{ id: 'a', participantID: `imessage:${ava}`, reactionKey: 'heart' }] }], [3, 0, '', { type: 'IMAGE', attachments: [{ type: 'img', id: 'mxc://mock/photo' }] }], [4, 0, 'Loved an image', { type: 'REACTION' }], [5, 0, 'gone', { isDeleted: true }],
+  [1, 0, 'Running ten late, sorry!'], [2, 1, 'See you at six', { seen: true, reactions: [{ id: 'a', participantID: `imessage:${ava}`, reactionKey: 'heart' }] }], [3, 0, '', { type: 'IMAGE', attachments: [{ type: 'img', id: 'mxc://mock/photo' }] }], [3.5, 0, '', { type: 'FILE', attachments: [{ type: 'unknown', id: 'mxc://mock/plan', fileName: 'Garden plan.pdf', fileSize: 13, mimeType: 'application/pdf' }] }], [4, 0, 'Loved an image', { type: 'REACTION' }], [5, 0, 'gone', { isDeleted: true }],
   ...Array.from({ length: 45 }, (_, i) => [30 + i * 10, i % 2, `Older text ${i + 1} <b>&</b>`]),
 ]);
 // Signal: no number on the person, as for people who hide theirs. Only a lookup ties them together.
@@ -80,10 +85,13 @@ http
     }
     if (p[1] === 'accounts' && p[4] === 'list') return out(page(p[2] === 'signal' ? Object.values(signalPeople) : [], 200));
     if (route === 'POST assets/upload/base64') {
-      uploads.set(`up${++n}`, Buffer.from(b.content, 'base64').length);
+      uploads.set(`up${++n}`, { size: Buffer.from(b.content, 'base64').length, name: b.fileName, type: b.mimeType, bytes: Buffer.from(b.content, 'base64') });
       return out({ uploadID: `up${n}`, mimeType: b.mimeType });
     }
-    if (route === 'GET assets/serve') return res.writeHead(200, { 'content-type': 'application/octet-stream' }), res.end(PNG);
+    if (route === 'GET assets/serve') {
+      const up = uploads.get(q.get('url').split('/sent/')[1]);
+      return res.writeHead(200, { 'content-type': 'application/octet-stream' }), res.end(up?.bytes ?? (q.get('url').endsWith('plan') ? '%PDF-1.4 plan' : PNG));
+    }
     if (route === 'POST chats/start') {
       started.push(b);
       const phone = flags.wrong ? '+15035550199' : b.user.phoneNumber;
@@ -100,9 +108,9 @@ http
     if (list && p[3] === 'messages') {
       if (req.method === 'POST' && !p[4]) {
         if (flags.hang) return; // never answers
-        const m = { id: String(n++), accountID: 'x', chatID: p[2], senderID: 'self', isSender: true, sortKey: String(n), type: 'TEXT', text: b.text ?? '', linkedMessageID: b.replyToMessageID, attachments: b.attachment ? [{ type: 'img', id: 'mxc://mock/sent' }] : undefined, timestamp: new Date().toISOString(), sendStatus: { status: flags.fail ? 'FAIL_PERMANENT' : 'SUCCESS', timestamp: '', ...(flags.fail ? { message: 'Not registered with iMessage' } : {}) }, pending: `p${n}` };
+        const m = { id: String(n++), accountID: 'x', chatID: p[2], senderID: 'self', isSender: true, sortKey: String(n), type: 'TEXT', text: b.text ?? '', linkedMessageID: b.replyToMessageID, attachments: b.attachment ? [sentAs(b.attachment)] : undefined, timestamp: new Date().toISOString(), sendStatus: { status: flags.fail ? 'FAIL_PERMANENT' : 'SUCCESS', timestamp: '', ...(flags.fail ? { message: 'Not registered with iMessage' } : {}) }, pending: `p${n}` };
         list.unshift(m);
-        sent.push({ chat: p[2], text: b.text, replyTo: b.replyToMessageID, photoBytes: b.attachment && uploads.get(b.attachment.uploadID) });
+        sent.push({ chat: p[2], text: b.text, replyTo: b.replyToMessageID, photoBytes: b.attachment && uploads.get(b.attachment.uploadID).size, attachment: b.attachment });
         return out({ chatID: p[2], pendingMessageID: m.pending });
       }
       const it = p[4] && list.find((m) => m.id === p[4]);
