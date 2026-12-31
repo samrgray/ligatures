@@ -27,7 +27,7 @@ export class HelperError extends Error {
 
 /* Beeper --------------------------------------------------------------------------------------
  * Everything that knows about Beeper is in this class. To use something else, replace it with
- * one that has the same inbox(), history(), group(), photo(), file(), upload(),
+ * one that has the same inbox(), search(), history(), group(), photo(), file(), upload(),
  * send(), change() and read(). */
 
 const phoneKey = (s) => {
@@ -109,7 +109,7 @@ export class Beeper {
       id: chat.id, service: account.service, accountId: account.id, group: chat.type === 'group', name: chat.title ?? '', count: chat.participants?.total ?? people.length, people: new Set(people.map((p) => p.id)), keys,
       last: Date.parse(chat.lastActivity ?? '') || 0, readOnly: !!chat.isReadOnly,
       me: (chat.participants?.items ?? []).find((p) => p.isSelf)?.id ?? account.me, can: chat.capabilities ?? {},
-      unread: chat.unreadCount ?? 0, preview: chat.preview ?? null,
+      unread: chat.unreadCount || (chat.isMarkedUnread ? 1 : 0), preview: chat.preview ?? null,
     });
   }
 
@@ -220,18 +220,49 @@ export class Beeper {
     return phones;
   }
 
+  /** Tells whose conversation each one is: a function from a conversation to contact IDs. */
+  async whose(people, accounts) {
+    const who = new Map(); // number or address → contact IDs
+    for (const [id, keys] of people) for (const k of keys) who.set(k, [...(who.get(k) ?? []), id]);
+    const signal = new Map(await Promise.all(accounts.filter((a) => a.service === 'signal' && a.ok).map(async (a) => [a.id, await this.numbers(a)])));
+    return (c) => {
+      const keys = [...c.keys, ...[...c.people].map((id) => signal.get(c.accountId)?.get(id)).filter(Boolean)];
+      return [...new Set(keys.flatMap((k) => who.get(k) ?? []))];
+    };
+  }
+
+  inboxRow(c, contacts, m) {
+    const message = this.message(m, c);
+    return { id: c.id, service: c.service, group: c.group, name: c.group ? c.name : '', count: c.count, contacts, unread: c.unread, target: c.readOnly ? null : `chat ${c.id}`, message: { ...message, text: message.text.slice(0, 300) } };
+  }
+
+  // { people, q } → { chats }: messages with these words, in conversations with anyone in Ligatures,
+  // the latest first. The same shape as the inbox, one row for each message.
+  async search({ people, q }) {
+    const accounts = await this.accounts();
+    await this.refresh(accounts);
+    const whose = await this.whose(people, accounts);
+    const rows = [];
+    let cursor;
+    for (let i = 0; i < 6 && rows.length < 30; i++) {
+      const r = await this.call('/v1/messages/search', { query: { query: q, limit: 20, excludeLowPriority: false, cursor, direction: cursor && 'before' }, timeout: 20_000 });
+      for (const m of this.real(r.items)) {
+        const c = this.chats.get(m.chatID);
+        const contacts = c ? whose(c) : [];
+        if (contacts.length) rows.push(this.inboxRow(c, contacts, m));
+      }
+      if (!r.hasMore || !r.oldestCursor || r.oldestCursor === cursor) break;
+      cursor = r.oldestCursor;
+    }
+    return { chats: rows.sort((a, b) => b.message.at - a.message.at) };
+  }
+
   // { people: [[contact ID, [numbers and addresses]]], before } → { chats, next, services }
   // Conversations with anyone in Ligatures, the latest first. Others’ never leave this Mac.
   async inbox({ people, before }) {
     const accounts = await this.accounts();
     await this.refresh(accounts);
-    const who = new Map(); // number or address → contact IDs
-    for (const [id, keys] of people) for (const k of keys) who.set(k, [...(who.get(k) ?? []), id]);
-    const signal = new Map(await Promise.all(accounts.filter((a) => a.service === 'signal' && a.ok).map(async (a) => [a.id, await this.numbers(a)])));
-    const contacts = (c) => {
-      const keys = [...c.keys, ...[...c.people].map((id) => signal.get(c.accountId)?.get(id)).filter(Boolean)];
-      return [...new Set(keys.flatMap((k) => who.get(k) ?? []))];
-    };
+    const contacts = await this.whose(people, accounts);
     const order = (a, b) => b.last - a.last || (a.id < b.id ? 1 : -1);
     const from = before && { last: Number(before.slice(0, before.indexOf(' '))), id: before.slice(before.indexOf(' ') + 1) };
     const all = [...this.chats.values()].sort(order).filter((c) => !from || order(from, c) < 0).map((c) => ({ ...c, contacts: contacts(c) })).filter((c) => c.contacts.length);
@@ -249,8 +280,7 @@ export class Beeper {
         }
       }
       if (!m) return null;
-      const message = this.message(m, c);
-      return { id: c.id, service: c.service, group: c.group, name: c.group ? c.name : '', count: c.count, contacts: c.contacts, unread: c.unread, target: c.readOnly ? null : `chat ${c.id}`, message: { ...message, text: message.text.slice(0, 300) } };
+      return this.inboxRow(c, c.contacts, m);
     }));
     const last = page.at(-1);
     return {
@@ -279,13 +309,13 @@ export class Beeper {
     return row;
   }
 
-  // { phones, emails, group } → { messages }: the latest in a group they’re in
-  async group({ phones, emails, group: id }) {
+  // { phones, emails, group, page } → { messages, next }: the latest in a group they’re in, or what came before
+  async group({ phones, emails, group: id, page }) {
     const { groups } = await this.match({ phones, emails });
     const chat = groups.find((g) => g.id === id);
     if (!chat) throw new HelperError('gone', 'They’re not in that group any more.');
-    const r = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages`);
-    return { messages: await this.messages(r.items, chat) };
+    const r = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages`, { query: page ? { cursor: page, direction: 'before' } : {} });
+    return { messages: await this.messages(r.items, chat), next: r.hasMore && r.items?.length && r.oldestCursor !== page ? (r.oldestCursor ?? null) : null };
   }
 
   /** A page of messages, newest first, with what each reply is answering. */
@@ -443,14 +473,14 @@ export class Beeper {
     return { typing: this.extra.who({ phones, emails, ids: chats.flatMap((c) => [...c.people]) }) };
   }
 
-  // { phones, emails, chat } → { done: true }: marks a conversation read, as opening it in Messages would
-  async read({ phones, emails, chat: id }) {
+  // { phones, emails, chat, unread } → { done: true }: marks a conversation read, as opening it in Messages
+  // would, or unread, to come back to
+  async read({ phones, emails, chat: id, unread }) {
     const { chats, groups } = await this.match({ phones, emails });
     const chat = [...chats, ...groups].find((c) => c.id === id);
     if (!chat) throw new HelperError('gone', 'That conversation isn’t available any more.');
-    if (chat.unread) await this.call(`/v1/chats/${encodeURIComponent(id)}/read`, { method: 'POST', body: {} });
-    chat.unread = 0;
-    if (this.chats.has(id)) this.chats.get(id).unread = 0;
+    if (unread || chat.unread) await this.call(`/v1/chats/${encodeURIComponent(id)}/${unread ? 'unread' : 'read'}`, { method: 'POST', body: {} });
+    if (this.chats.has(id)) this.chats.get(id).unread = unread ? Math.max(1, chat.unread) : 0;
     return { done: true };
   }
 
@@ -617,7 +647,7 @@ export async function run({ site, token, beeper, typing }) {
       log(`Typing indicators couldn’t start: ${e.code ?? e.name}`);
     }
   }
-  const ops = { inbox: (a) => app.inbox(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), file: (a) => app.file(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), change: (a) => app.change(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ typing: app.extra?.status() ?? {} }) };
+  const ops = { inbox: (a) => app.inbox(a), search: (a) => app.search(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), file: (a) => app.file(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), change: (a) => app.change(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ typing: app.extra?.status() ?? {} }) };
   let pause = 1000;
   for (;;) {
     const began = Date.now();

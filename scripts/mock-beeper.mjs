@@ -92,6 +92,10 @@ http
       const up = uploads.get(q.get('url').split('/sent/')[1]);
       return res.writeHead(200, { 'content-type': 'application/octet-stream' }), res.end(up?.bytes ?? (q.get('url').endsWith('plan') ? '%PDF-1.4 plan' : PNG));
     }
+    if (route === 'GET messages/search') {
+      const words = q.get('query').toLowerCase().split(/\s+/);
+      return out(page(Object.values(messages).flat().filter((m) => words.every((w) => m.text?.toLowerCase().includes(w))).sort((x, y) => Date.parse(y.timestamp) - Date.parse(x.timestamp)), 20));
+    }
     if (route === 'POST chats/start') {
       started.push(b);
       const phone = flags.wrong ? '+15035550199' : b.user.phoneNumber;
@@ -103,7 +107,8 @@ http
       return out(c);
     }
     if (req.method === 'GET' && p[1] === 'chats' && p.length === 3) return out(chats.find((c) => c.id === p[2]) ?? {});
-    if (req.method === 'POST' && p[3] === 'read') return changes.push({ do: `read ${p[2]}` }), (chats.find((c) => c.id === p[2]).unreadCount = 0), out({});
+    if (req.method === 'POST' && p[3] === 'read') return changes.push({ do: `read ${p[2]}` }), (chats.find((c) => c.id === p[2]).unreadCount = 0), (chats.find((c) => c.id === p[2]).isMarkedUnread = false), out({});
+    if (req.method === 'POST' && p[3] === 'unread') return changes.push({ do: `unread ${p[2]}` }), (chats.find((c) => c.id === p[2]).isMarkedUnread = true), out({});
     const list = p[1] === 'chats' && messages[p[2]];
     if (list && p[3] === 'messages') {
       if (req.method === 'POST' && !p[4]) {

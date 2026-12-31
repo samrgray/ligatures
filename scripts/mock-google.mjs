@@ -336,7 +336,11 @@ http
       }
       // Like Gmail, matches part of an address too.
       const terms = [...(url.searchParams.get('q') ?? '').matchAll(/\b(from|to|cc|bcc):(\S+?)(?=[\s}])/g)].map((x) => [x[1], x[2].toLowerCase()]);
+      // Plain words outside any {…} or operator must all be in the subject or preview.
+      const words = (url.searchParams.get('q') ?? '').replace(/\{[^}]*\}/g, '').toLowerCase().split(/\s+/).filter((w) => w && !w.includes(':'));
+      const all = (m) => `${m.snippet} ${m.payload.headers.map((x) => x.value).join(' ')}`.toLowerCase();
       const hits = mail
+        .filter((m) => words.every((w) => all(m).includes(w)))
         .filter((m) => !terms.length || terms.some(([f, a]) => m.payload.headers.some((x) => x.name.toLowerCase() === f && x.value.toLowerCase().includes(a))))
         .sort((a, b) => b.internalDate - a.internalDate);
       const from = Number(url.searchParams.get('pageToken') ?? 0);

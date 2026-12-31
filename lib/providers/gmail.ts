@@ -139,9 +139,11 @@ export async function listMail(ctx: ProviderCtx, emails: string[], limit: number
 // Newsletters, receipts and the like, which would crowd out people.
 const NOT_PEOPLE = ['promotions', 'social', 'updates', 'forums'].map((c) => `-category:${c}`).join(' ');
 
-/** Recent email to or from any contact (`who`: address, as `same` gives it → contact IDs), a page at a time. */
-export async function recentMail(ctx: ProviderCtx, who: Map<string, string[]>, limit: number, pageToken?: string) {
-  const q = new URLSearchParams({ q: `-in:drafts -in:chats ${NOT_PEOPLE}`, maxResults: String(limit) });
+/** Recent email to or from any contact (`who`: address, as `same` gives it → contact IDs), a page at a time, or with `words` in it. */
+export async function recentMail(ctx: ProviderCtx, who: Map<string, string[]>, limit: number, pageToken?: string, words = '') {
+  // Brackets and quotes only group words in a search; without them it can’t come out unbalanced.
+  const only = words.replace(/[{}()"]/g, ' ').trim();
+  const q = new URLSearchParams({ q: `${only || NOT_PEOPLE} -in:drafts -in:chats`, maxResults: String(limit) });
   if (pageToken) q.set('pageToken', pageToken);
   const list = await gmail<{ messages?: { id: string }[]; nextPageToken?: string }>(ctx, `messages?${q}`);
   const headers = ['From', 'To', 'Cc', 'Bcc', 'Subject'].map((n) => `metadataHeaders=${n}`).join('&');

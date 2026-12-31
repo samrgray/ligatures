@@ -107,7 +107,7 @@ function bubbles(st, list, sender = false) {
         : '';
       const more = m.can && (m.can.reply || m.can.react || m.text) ? `<button type="button" class="chat-more" data-chat="menu" data-id="${esc(m.id)}" aria-expanded="${st.menu === m.id}" aria-label="Reply, react and more" title="Reply, react and more">${app.icons.more}</button>` : '';
       const under = [status || (last || m.id === read || m.edited ? esc(time) : ''), m.edited ? 'Edited' : '', m.id === read ? 'Read' : ''].filter(Boolean).join(' · ');
-      return `${head ? `<li class="chat-day">${esc(d)} · ${esc(NAMES[m.service])}</li>` : ''}<li class="chat ${m.direction}">
+      return `${head ? `<li class="chat-day">${esc(d)} · ${esc(NAMES[m.service])}</li>` : ''}<li class="chat ${m.direction}${st.found === m.id ? ' found' : ''}" data-mid="${esc(m.id)}">
           ${first ? `<div class="chat-sender">${esc(m.sender)}</div>` : ''}
           <div class="chat-line"><div class="chat-bubble"><span class="sr-only">${m.direction === 'out' ? 'You' : 'Them'}: </span>${quote}${app.linked(m.text)}${what}</div>${more}</div>
           ${reactions}${st.menu === m.id ? menu(m) : ''}
@@ -130,7 +130,7 @@ function composer(st, key, label, via) {
         ${about}
         ${f.photo && !f.edit ? `<div class="chat-about">${f.photo.kind === 'photo' ? `<img src="${f.photo.url}" alt="Photo to send">` : f.photo.kind === 'voice' ? `<audio class="chat-media" controls src="${f.photo.url}" aria-label="Voice message to send"></audio>` : `<span>${esc(f.photo.name)} <span class="mail-note">${sizeText(f.photo.blob.size)}</span></span>`}<button type="button" class="link" data-chat="remove-photo"${off}>Remove</button></div>` : ''}
         <textarea ${key === 'one' ? 'id="chat-text" ' : ''}data-chat-input="text" rows="1" aria-label="Message" placeholder="${esc(label)}"${off}>${esc(f.text)}</textarea>
-        <div class="mail-actions">${via}<span class="grow"></span>${f.edit ? '' : f.recording ? `<button type="button" class="btn" data-chat="record-cancel">Cancel</button><button type="button" class="btn chat-rec" data-chat="record-stop">Stop <span data-rec-time>0:00</span></button>` : `<button type="button" class="btn" data-chat="record"${off}>Record</button><label class="btn chat-add${f.busy ? ' off' : ''}">Attach<input type="file" data-chat-file${off}></label>`}<button type="button" class="btn primary" data-chat="send"${f.recording ? ' disabled' : off}>${f.busy ? (f.edit ? 'Saving…' : 'Sending…') : f.edit ? 'Save' : key === 'one' ? 'Send' : 'Send to group'}</button></div>
+        <div class="mail-actions">${via}<span class="grow"></span>${f.edit ? '' : f.recording ? `<button type="button" class="btn" data-chat="record-cancel">Cancel</button><button type="button" class="btn chat-rec" data-chat="record-stop">Stop <span data-rec-time>0:00</span></button>` : `<button type="button" class="btn" data-chat="record"${off}>Record</button><label class="btn chat-add${f.busy ? ' off' : ''}">Attach<input type="file" data-chat-file${off}></label>`}<button type="button" class="btn primary" data-chat="send"${f.recording ? ' disabled' : off}>${f.busy ? (f.edit ? 'Saving…' : 'Sending…') : f.edit ? 'Save' : 'Send'}</button></div>
       </div>`;
 }
 
@@ -148,7 +148,7 @@ function groups(st) {
           <span class="mail-note">${esc(NAMES[g.service])} · ${g.count} people</span>
           ${open ? '' : `<span class="mail-snippet">${esc(m.direction === 'out' ? 'You' : m.sender || 'Someone')}: ${esc(said(m))}</span>`}
         </button>
-        ${open ? (thread?.messages ? `<ul class="chat-list">${bubbles(st, [...thread.messages].reverse(), true)}</ul>${g.target ? composer(st, g.id, `Message ${g.name || 'the group'}`, `<span class="mail-note chat-via">Goes to everyone in the group</span>`) : ''}` : `<p class="mail-note${thread?.error ? ' error' : ''}">${esc(thread?.error ?? 'Loading…')}</p>`) : ''}
+        ${open ? (thread?.messages ? `${thread.next ? `<div><button type="button" class="link" data-chat="group-more"${thread.more ? ' disabled' : ''}>${thread.more ? 'Loading…' : 'Show earlier'}</button></div>` : ''}<ul class="chat-list">${bubbles(st, [...thread.messages].reverse(), true)}</ul>${g.target ? composer(st, g.id, `Message ${g.name || 'the group'}`, `<span class="mail-note chat-via">Goes to everyone in the group</span>`) : ''}` : `<p class="mail-note${thread?.error ? ' error' : ''}">${esc(thread?.error ?? 'Loading…')}</p>`) : ''}
       </li>`;
     })
     .join('')}</ul>`;
@@ -326,30 +326,72 @@ async function fetchChats(id, st) {
 async function loadGroup(id, st) {
   const group = st.group;
   try {
-    st.threads[group] = await app.api(`/chats/group?contact=${encodeURIComponent(id)}&group=${encodeURIComponent(group)}`);
+    const r = await app.api(`/chats/group?contact=${encodeURIComponent(id)}&group=${encodeURIComponent(group)}`);
+    const had = st.threads[group];
+    // Older ones you loaded stay, unless so long has passed that there could be a gap.
+    if (had?.older && Date.now() - had.at < 10 * 60_000 && r.messages.length) {
+      const fresh = new Set(r.messages.map((m) => m.id));
+      const oldest = r.messages.at(-1).at;
+      had.messages = [...r.messages, ...had.messages.filter((m) => m.at <= oldest && !fresh.has(m.id))];
+      had.at = Date.now();
+    } else st.threads[group] = { ...r, at: Date.now() };
   } catch (e) {
     if (!st.threads[group]?.messages) st.threads[group] = { error: e.message };
   }
   redraw(id);
 }
 
+async function olderInGroup(id, st) {
+  const t = st.threads[st.group];
+  if (!t?.next || t.more) return;
+  t.more = true;
+  redraw(id);
+  try {
+    const r = await app.api(`/chats/group?contact=${encodeURIComponent(id)}&group=${encodeURIComponent(st.group)}&page=${encodeURIComponent(t.next)}`);
+    const have = new Set(t.messages.map((m) => m.id));
+    Object.assign(t, { messages: [...t.messages, ...r.messages.filter((m) => !have.has(m.id))], next: r.next, older: true });
+  } catch (e) {
+    app.handleError(e);
+  }
+  t.more = false;
+  redraw(id);
+}
+
+/** Goes back through a conversation to a message a search found. */
+async function goTo(d, st, id) {
+  st.found = id;
+  const loaded = () => (st.group ? st.threads[st.group]?.messages : st.messages)?.some((m) => m.id === id);
+  for (let i = 0; i < 25 && !loaded() && app.contact()?.id === d.id; i++) {
+    if (st.group ? !st.threads[st.group]?.next : !st.next) break;
+    await (st.group ? olderInGroup(d.id, st) : more(d.id, st));
+  }
+  if (!st.group) st.shown = Math.max(st.shown, visible(st).findIndex((m) => m.id === id) + 3);
+  redraw(d.id);
+  const el = app.contact()?.id === d.id && document.querySelector(`#chats [data-mid="${CSS.escape(id)}"]`);
+  if (el) el.scrollIntoView({ block: 'center' });
+  else if (app.contact()?.id === d.id) app.toast('That message is further back than Ligatures can go.');
+}
+
 /** Shows a conversation on the card, from the Messages page: a group opened, or their own ready to answer. */
 export async function openChat(d, g) {
   const st = stateFor(d);
   const show = (what) => app.contact()?.id === d.id && document.querySelector(`#chats ${what}`)?.scrollIntoView({ block: what === '.chat-form' ? 'end' : 'start' });
-  if (g.unread) app.api('/chats/read', { method: 'POST', body: { contactId: d.id, chat: g.id } }).catch(() => {});
+  st.found = null;
+  if (g.unread && !g.find) app.api('/chats/read', { method: 'POST', body: { contactId: d.id, chat: g.id } }).catch(() => {});
   if (!g.group) {
     st.target = g.target;
+    if (g.find) st.group = null;
     redraw(d.id);
     show('.chat-form');
     await st.loading;
-    return show('.chat-form');
+    return g.find ? goTo(d, st, g.find) : show('.chat-form');
   }
   st.extra = g; // cards only list the latest few
   if (!st.groups.some((x) => x.id === g.id)) st.groups = [...st.groups, g];
   st.group = g.id;
   redraw(d.id);
   await Promise.all([st.loading, loadGroup(d.id, st)]);
+  if (g.find) return goTo(d, st, g.find);
   show('[aria-expanded="true"]');
 }
 
@@ -755,6 +797,7 @@ export function initChats(deps) {
     if (!t || t.disabled || !d) return;
     const st = stateFor(d);
     if (t.dataset.chat === 'more') more(d.id, st);
+    else if (t.dataset.chat === 'group-more') olderInGroup(d.id, st);
     else if (t.dataset.chat === 'group') {
       st.group = st.group === t.dataset.id ? null : t.dataset.id;
       redraw(d.id);

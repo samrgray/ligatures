@@ -81,6 +81,36 @@ async function older(pages = PAGES) {
   }
 }
 
+/* Searching further back than what’s loaded, in the messages themselves. */
+
+let hunt = { q: '', rows: [], busy: false, error: '', timer: null };
+
+function look() {
+  const q = app.query().trim();
+  if (q === hunt.q) return;
+  clearTimeout(hunt.timer);
+  hunt = { q, rows: [], busy: q.length > 1 && live().length > 0, error: '', timer: null };
+  if (hunt.busy) hunt.timer = setTimeout(() => search(hunt), 500);
+}
+
+async function search(h) {
+  const where = {
+    chats: async () => (await app.api(`/chats/search?q=${encodeURIComponent(h.q)}`)).chats.map((c) => ({ ...c, key: `hit ${c.message.id}`, at: c.message.at, unread: false, find: c.message.id })),
+    mail: async () => (await app.api(`/messages/inbox?q=${encodeURIComponent(h.q)}`)).messages.map((m) => ({ ...m, key: `hit ${m.accountId} ${m.id}`, service: 'email' })),
+  };
+  const got = await Promise.allSettled(live().map((k) => where[k]()));
+  h.rows = got.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])).sort((a, b) => b.at - a.at);
+  h.error = got.find((r) => r.status === 'rejected')?.reason.message ?? '';
+  h.busy = false;
+  if (h === hunt) draw();
+}
+
+/** What the search found that isn’t already in the list above. */
+function hits(list) {
+  const above = new Set(list.map((r) => r.message?.id ?? r.id));
+  return hunt.rows.filter((r) => !above.has(r.message?.id ?? r.id)).map((r) => ({ ...r, people: r.contacts.map(app.contact).filter(Boolean) })).filter((r) => r.people.length);
+}
+
 const names = (people) => {
   const all = people.map((c) => c.displayName || 'No name');
   return all.length > 3 ? `${all.slice(0, 2).join(', ')} and ${all.length - 2} more` : all.join(', ');
@@ -102,7 +132,7 @@ function row(r) {
         <span class="mail-snippet">${esc(by)}${esc(said)}</span>
         <span class="mail-note">${esc(about)}</span>
       </span>
-    </button></li>`;
+    </button>${r.message && !r.find && !r.unread ? `<button type="button" class="link inbox-unread" data-inbox="unread" data-key="${esc(r.key)}">Mark unread</button>` : ''}</li>`;
 }
 
 export function drawInbox() {
@@ -113,6 +143,7 @@ export function drawInbox() {
 function draw() {
   const el = app.el();
   if (!el || !app.showing()) return;
+  look();
   const on = live();
   const list = rows();
   const busy = on.some((k) => src[k].busy);
@@ -120,10 +151,13 @@ function draw() {
   const setup = !on.length
     ? '<p>No messages here yet.</p><p class="muted">Connect a Mac in Settings for Signal, iMessage and texts. Connect Gmail from any contact with an email address.</p>'
     : '';
+  const found = hits(list);
+  const more = !hunt.q || !on.length ? '' : `${found.length ? `<h3 class="inbox-h">${list.length ? 'Also in messages' : 'In messages'}</h3><ul class="inbox-list">${found.map(row).join('')}</ul>` : ''}${hunt.busy ? '<p class="mail-note">Searching all messages…</p>' : hunt.error ? `<p class="mail-note error">${esc(hunt.error)}</p>` : ''}`;
   const loading = busy && on.some((k) => !src[k].at || src[k].next);
   const html = `<div class="inbox-page">
       ${notes}
-      ${list.length ? `<ul class="inbox-list">${list.map(row).join('')}</ul>` : setup ? `<div class="rem-empty">${setup}</div>` : loading ? '<p class="mail-note">Loading…</p>' : notes ? '' : `<div class="rem-empty">${app.query().trim() ? 'No matches.' : 'No recent conversations with your contacts.'}</div>`}
+      ${list.length ? `<ul class="inbox-list">${list.map(row).join('')}</ul>` : setup ? `<div class="rem-empty">${setup}</div>` : loading ? '<p class="mail-note">Loading…</p>' : notes ? '' : more ? '' : `<div class="rem-empty">${app.query().trim() ? 'No matches.' : 'No recent conversations with your contacts.'}</div>`}
+      ${more}
       ${on.some((k) => src[k].next && !src[k].error) && (list.length || !loading) ? `<div><button type="button" class="link" data-inbox="older"${loading ? ' disabled' : ''}>${loading ? 'Loading…' : 'Show older'}</button></div>` : ''}
     </div>`;
   if (el.dataset.drawn === html) return;
@@ -136,6 +170,7 @@ function draw() {
 /** Forget everything, for when the Mac or an account is disconnected. */
 export function clearInbox() {
   Object.assign(src, { chats: fresh(), mail: fresh() });
+  hunt = { q: '', rows: [], busy: false, error: '', timer: null };
 }
 
 export function initInbox(deps) {
@@ -145,11 +180,17 @@ export function initInbox(deps) {
     if (!t || t.disabled) return;
     if (t.dataset.inbox === 'older') return older();
     if (t.dataset.inbox === 'retry') return live().forEach((k) => load(k));
-    const r = rows().find((x) => x.key === t.dataset.key);
+    const list = rows();
+    const r = [...list, ...hits(list)].find((x) => x.key === t.dataset.key);
     if (!r) return;
+    if (t.dataset.inbox === 'unread') {
+      src.chats.rows.get(r.key).unread = true;
+      draw();
+      return app.api('/chats/read', { method: 'POST', body: { contactId: r.people[0].id, chat: r.id, unread: true } }).catch(app.handleError);
+    }
     open = r.key;
     // Opening one reads it, on your phone and Mac too. Email stays as it is in Gmail.
-    if (r.message) src.chats.rows.get(r.key).unread = false;
+    if (r.message && !r.find) src.chats.rows.get(r.key).unread = false;
     draw();
     app.open(r.people[0].id, r);
   });
