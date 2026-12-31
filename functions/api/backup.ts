@@ -14,6 +14,7 @@ const SKIP_TABLES = new Set([
   'devices', // phones’ push tokens; they register again on their own
   'macs', // the connected Mac’s key; connect it again instead
   'edits', // recent edits, kept 30 days only so they can be undone
+  'move_changes', // the same, for what moving between accounts added
   'mac_codes', // one-time codes for connecting a Mac
 ]);
 const SKIP_COLUMNS = new Set(['user_id', 'credentials_enc', 'sync_token']);

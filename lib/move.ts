@@ -1,19 +1,24 @@
 // Moving to another Google account: everything Ligatures keeps about people in one connected
 // account goes to the same people in another, and then the first account is disconnected.
-// Contacts in the old Google account are never touched. In the new one, only lists change, and
-// only if asked for.
+// Contacts in the old Google account are never touched. Before that, what the old contacts have in
+// Google and the new ones don’t is added to them. Each addition is noted first in move_changes,
+// so all of them can be taken back.
 
 import type { AccountRow, Card, ContactRow, Env, Group, UserRow } from './types';
+import type { Picks } from './providers/types';
 import { provider } from './providers';
-import { mergeLocalData } from './contacts';
+import { cached, mergeLocalData, saveFromProvider, sortKeyFor } from './contacts';
+import { toDraft } from './demote';
+import { KEEP, photoOf } from './edits';
 import { HttpError, now } from './http';
+import { photoKey } from './photos';
 
 export interface Pair {
   id: string;
   into: string;
 }
 
-type Person = { id: string; card: Card; own: number };
+type Person = { id: string; card: Card; own: number; row: ContactRow };
 
 const words = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 const digits = (s: string) => s.replace(/\D/g, '').slice(-10);
@@ -36,7 +41,7 @@ async function people(db: D1Database, account: AccountRow): Promise<Person[]> {
   const rows = (
     await db
       .prepare(
-        `SELECT c.id, c.data_json,
+        `SELECT c.*,
            (SELECT COUNT(*) FROM field_values x WHERE x.contact_id = c.id)
            + (SELECT COUNT(*) FROM interactions x WHERE x.contact_id = c.id)
            + (SELECT COUNT(*) FROM reminders x WHERE x.contact_id = c.id)
@@ -45,29 +50,10 @@ async function people(db: D1Database, account: AccountRow): Promise<Person[]> {
          FROM contacts c WHERE c.account_id = ?1 AND ${LIVE} ORDER BY c.sort_key`,
       )
       .bind(account.id)
-      .all<{ id: string; data_json: string; own: number }>()
+      .all<ContactRow & { own: number }>()
   ).results;
   const p = provider(account.provider);
-  return rows.map((r) => ({ id: r.id, own: r.own, card: p.toCard(JSON.parse(r.data_json ?? '{}')) }));
-}
-
-/** What the old copy of someone has in Google that the new one doesn’t. */
-function onlyIn(a: Card, b: Card): string[] {
-  const out: string[] = [];
-  const missing = (label: string, mine: string[], theirs: string[]) => {
-    const n = mine.filter((x) => x && !theirs.includes(x)).length;
-    if (n) out.push(label);
-  };
-  missing('phone', phonesOf(a), phonesOf(b));
-  missing('email', emailsOf(a), emailsOf(b));
-  missing('address', a.addresses.map((x) => words(x.value)), b.addresses.map((x) => words(x.value)));
-  missing('link', a.urls.map((x) => words(x.value)), b.urls.map((x) => words(x.value)));
-  if (a.notes.trim() && a.notes.trim() !== b.notes.trim()) out.push('notes');
-  if (a.organization.trim() && words(a.organization) !== words(b.organization)) out.push('company');
-  if (a.title.trim() && words(a.title) !== words(b.title)) out.push('job title');
-  if (a.birthday && a.birthday !== b.birthday) out.push('birthday');
-  if (a.photoUrl && !b.photoUrl) out.push('photo');
-  return out;
+  return rows.map((r) => ({ id: r.id, own: r.own, row: r, card: p.toCard(JSON.parse(r.data_json ?? '{}')) }));
 }
 
 /**
@@ -116,6 +102,138 @@ export function match(old: Person[], next: Person[]) {
   return found;
 }
 
+/** Note a change before it’s made in Google, so a failure partway can’t leave one that isn’t known. */
+async function noteChange(db: D1Database, user: UserRow, contactId: string, kind: string, change: unknown, beforePhoto: string | null = null): Promise<string> {
+  const id = crypto.randomUUID();
+  await db
+    .prepare('INSERT INTO move_changes (id, user_id, contact_id, kind, change_json, before_photo, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+    .bind(id, user.id, contactId, kind, JSON.stringify(change), beforePhoto, now())
+    .run();
+  return id;
+}
+
+const busy = (e: unknown) => e instanceof HttpError && e.code === 'google_busy';
+
+export interface DetailItem extends Pair {
+  /** Both as they were in the preview, so what’s added is what was shown. */
+  etag: string;
+  intoEtag: string;
+  picks: Picks;
+}
+
+/**
+ * Add what a few old contacts have to their matches in the new account. Says who’s done; `wait`
+ * if Google wants a pause, and `etags` for anyone changed partway, to carry on from there.
+ */
+export async function moveDetails(env: Env, user: UserRow, from: AccountRow, to: AccountRow, items: DetailItem[]) {
+  const db = env.DB;
+  const { old, next } = await checkPairs(db, from, to, items);
+  if (items.some((x) => old.get(x.id)!.etag !== x.etag || next.get(x.into)!.etag !== x.intoEtag)) throw changed();
+  const p = provider(to.provider);
+  const ctx = { env, db, account: to };
+  const olds = await p.withUnsynced({ env, db, account: from }, items.map((x) => cached(old.get(x.id)!)));
+  const news = await p.withUnsynced(ctx, items.map((x) => cached(next.get(x.into)!)));
+  const done: string[] = [];
+  const etags: Record<string, string> = {};
+  for (const [i, item] of items.entries()) {
+    let row = next.get(item.into)!;
+    const { before, after, usePhoto } = p.addMissing(news[i], olds[i], item.picks);
+    let note = '';
+    try {
+      const fields = p.differences(before, after);
+      if (Object.keys(fields).length) {
+        note = await noteChange(db, user, row.id, 'details', { fields });
+        const saved = await p.writeMerged(ctx, { ...cached(row), raw: before }, after);
+        const id = note;
+        note = '';
+        row = await saveFromProvider(db, row, saved, to.provider);
+        etags[row.id] = row.etag ?? '';
+        // Google may tidy what it’s given: remember it as it came back.
+        const back = p.ownParts(saved.raw) as Record<string, unknown[] | undefined>;
+        for (const [f, x] of Object.entries(fields)) if (back[f]) x.after = back[f]!;
+        await db.prepare('UPDATE move_changes SET change_json = ?2 WHERE id = ?1').bind(id, JSON.stringify({ fields })).run();
+      }
+      if (usePhoto) {
+        const image = (await p.photo(p.ownParts(olds[i]), 720))?.base64;
+        if (!image) throw new HttpError(502, 'A photo couldn’t be read from the old account. Try again.');
+        const raw = JSON.parse(row.data_json ?? '{}');
+        const was = p.toCard(raw).photoUrl ? ((await p.photo(raw, 720))?.base64 ?? null) : null;
+        if (p.toCard(raw).photoUrl && !was) throw new HttpError(502, 'The photo being replaced couldn’t be kept. Try again.');
+        note = await noteChange(db, user, row.id, 'photo', { after: '' }, was);
+        const saved = await p.setPhoto(ctx, cached(row), image);
+        const id = note;
+        note = '';
+        row = await saveFromProvider(db, row, saved, to.provider);
+        etags[row.id] = row.etag ?? '';
+        await db.prepare('UPDATE move_changes SET change_json = ?2 WHERE id = ?1').bind(id, JSON.stringify({ after: await photoOf(p, saved.raw) })).run();
+      }
+    } catch (e) {
+      // Google said no, so there’s nothing to undo. (If it’s not certain, the note stays: undoing checks.)
+      if (note && e instanceof HttpError && ['google_busy', 'conflict'].includes(e.code ?? '')) await db.prepare('DELETE FROM move_changes WHERE id = ?1').bind(note).run();
+      if (busy(e)) return { done, etags, wait: true };
+      if (e instanceof HttpError && e.code === 'conflict') throw changed();
+      throw e;
+    }
+    done.push(item.id);
+  }
+  return { done, etags, wait: false };
+}
+
+/** Create a few people who have no match in the new account, with everything the old contact has. Safe to repeat. */
+export async function createPeople(env: Env, user: UserRow, from: AccountRow, to: AccountRow, ids: string[]) {
+  const db = env.DB;
+  const rows = (
+    await db.prepare(`SELECT * FROM contacts WHERE account_id = ?1 AND ${LIVE} AND id IN (SELECT value FROM json_each(?2))`).bind(from.id, JSON.stringify(ids)).all<ContactRow>()
+  ).results;
+  if (rows.length !== new Set(ids).size) throw changed();
+  const p = provider(to.provider);
+  const raws = await p.withUnsynced({ env, db, account: from }, rows.map(cached));
+  const pairs: Pair[] = [];
+  const ctx = { env, db, account: to };
+  for (const [i, r] of rows.entries()) {
+    const raw = p.ownParts(raws[i]);
+    let row = await db
+      .prepare(
+        `SELECT c.* FROM move_changes m JOIN contacts c ON c.id = m.contact_id
+         WHERE m.user_id = ?1 AND m.kind = 'created' AND m.undone_at IS NULL AND json_extract(m.change_json, '$.from') = ?2 AND c.account_id = ?3 AND c.deleted_at IS NULL AND c.merged_into IS NULL`,
+      )
+      .bind(user.id, r.id, to.id)
+      .first<ContactRow>();
+    try {
+      if (!row) {
+        const id = crypto.randomUUID();
+        const pc = await p.restore(ctx, raw, null, id, []);
+        const card = p.toCard(pc.raw);
+        const t = now();
+        // A sync at the same moment may have saved it first, under the same ID (it’s stamped on the contact).
+        await db.batch([
+          db
+            .prepare(
+              `INSERT OR IGNORE INTO contacts (id, user_id, account_id, provider_contact_id, etag, display_name, sort_key, data_json, link_stamped, updated_at, created_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?9)`,
+            )
+            .bind(id, user.id, to.id, pc.providerContactId, pc.etag, card.displayName, sortKeyFor(card), JSON.stringify(pc.raw), t),
+          db
+            .prepare(`INSERT INTO move_changes (id, user_id, contact_id, kind, change_json, created_at) VALUES (?1, ?2, ?3, 'created', ?4, ?5)`)
+            .bind(crypto.randomUUID(), user.id, id, JSON.stringify({ from: r.id }), t),
+        ]);
+        row = (await db.prepare('SELECT * FROM contacts WHERE id = ?1').bind(id).first<ContactRow>())!;
+      }
+      // By itself, so a pause here doesn’t leave them without it.
+      if (p.toCard(raw).photoUrl && !p.toCard(JSON.parse(row.data_json ?? '{}')).photoUrl) {
+        const photo = (await p.photo(raw, 720))?.base64;
+        if (!photo) throw new HttpError(502, 'A photo couldn’t be read from the old account. Try again.');
+        row = await saveFromProvider(db, row, await p.setPhoto(ctx, cached(row), photo), to.provider);
+      }
+    } catch (e) {
+      if (busy(e)) return { pairs, wait: true };
+      throw e;
+    }
+    pairs.push({ id: r.id, into: row.id });
+  }
+  return { pairs, wait: false };
+}
+
 const usable = (json: string | null) => (JSON.parse(json ?? '[]') as Group[]).filter((g) => g.id !== 'contactGroups/myContacts');
 
 /** Old list ID → the list with the same name in the new account. */
@@ -141,6 +259,15 @@ export async function previewMove(env: Env, from: AccountRow, to: AccountRow) {
     .bind(from.id)
     .first<{ drafts: number | null; archived: number | null }>();
   const map = listMap(from, to);
+  // Everyone who could be matched, with the fields sync leaves out, to show exactly what’s added.
+  const p = provider(from.provider);
+  const found = match(old, next);
+  const whole = async (account: AccountRow, list: Person[]) => {
+    const raws = await p.withUnsynced({ env, db, account }, list.map((x) => cached(x.row)));
+    return new Map(list.map((x, i) => [x, raws[i]]));
+  };
+  const olds = await whole(from, found.filter((f) => f.options.length).map((f) => f.p));
+  const news = await whole(to, [...new Set(found.flatMap((f) => f.options.map(([x]) => x)))]);
   const describe = (p: Person) => ({
     id: p.id,
     name: p.card.displayName || 'No name',
@@ -149,11 +276,15 @@ export async function previewMove(env: Env, from: AccountRow, to: AccountRow) {
   return {
     from: { id: from.id, people: old.length, connectedAt: from.created_at },
     to: { id: to.id, people: next.length, connectedAt: to.created_at },
-    people: match(old, next).map(({ p, options, pick }) => ({
-      ...describe(p),
-      own: p.own,
+    people: found.map(({ p: person, options, pick }) => ({
+      ...describe(person),
+      etag: person.row.etag,
+      own: person.own,
       pick: pick?.id ?? null,
-      options: options.map(([x]) => ({ ...describe(x), own: x.own, only: onlyIn(p.card, x.card) })),
+      options: options.map(([x]) => {
+        const { adds, choices } = p.addMissing(news.get(x), olds.get(person), {});
+        return { ...describe(x), etag: x.row.etag, own: x.own, adds, choices };
+      }),
     })),
     drafts: only?.drafts ?? 0,
     archived: only?.archived ?? 0,
@@ -174,7 +305,7 @@ async function checkPairs(db: D1Database, from: AccountRow, to: AccountRow, pair
 const changed = () => new HttpError(409, 'Your contacts changed since you opened this. Look it over again.', 'conflict');
 
 /** Make the old account’s lists in the new one, and put the same people on them. Changes Google; safe to repeat. */
-export async function moveLists(env: Env, from: AccountRow, to: AccountRow, pairs: Pair[]): Promise<{ skipped: string[] }> {
+export async function moveLists(env: Env, user: UserRow, from: AccountRow, to: AccountRow, pairs: Pair[]): Promise<{ skipped: string[] }> {
   const { old, next } = await checkPairs(env.DB, from, to, pairs);
   const p = provider(to.provider);
   const ctx = { env, db: env.DB, account: to };
@@ -197,6 +328,13 @@ export async function moveLists(env: Env, from: AccountRow, to: AccountRow, pair
     if (!add.length) continue;
     try {
       await p.modifyGroup(ctx, there.id, add.map((r) => r.provider_contact_id), []);
+      await env.DB
+        .prepare(
+          `INSERT INTO move_changes (id, user_id, contact_id, kind, change_json, created_at)
+           SELECT lower(hex(randomblob(16))), ?1, value, 'list', ?3, ?4 FROM json_each(?2)`,
+        )
+        .bind(user.id, JSON.stringify(add.map((r) => r.id)), JSON.stringify({ list: there.id }), now())
+        .run();
     } catch (e) {
       // Google’s own lists, other than Favorites, may not take new people.
       if (!g.system) throw e;
@@ -313,4 +451,89 @@ export async function finishMove(env: Env, user: UserRow, from: AccountRow, to: 
   const p = provider(from.provider);
   const disconnected = await p.disconnect(env, from).catch(() => false);
   return { moved: pairs.length, drafts: keep.length, left: leave.length, stillConnected: disconnected ? [] : [p.name] };
+}
+
+// ---------------------------------------------------------------- undoing what it added in Google
+
+const OPEN = 'user_id = ?1 AND undone_at IS NULL AND created_at > ?2';
+
+/** What a move added in Google that can still be undone, for Settings. */
+export async function undoableMove(db: D1Database, userId: string): Promise<{ people: number; at: number } | null> {
+  const r = await db.prepare(`SELECT COUNT(DISTINCT contact_id) AS people, MAX(created_at) AS at FROM move_changes WHERE ${OPEN}`).bind(userId, now() - KEEP).first<{ people: number; at: number }>();
+  return r?.people ? r : null;
+}
+
+type ChangeRow = { id: string; contact_id: string; kind: string; change_json: string; before_photo: string | null };
+
+/**
+ * Take back a few of the additions, latest first: call again while `left`. Contacts it created
+ * become drafts, so nothing entered since is lost. Anything changed since is left alone (`kept`).
+ */
+export async function undoMove(env: Env, user: UserRow) {
+  const db = env.DB;
+  const since = now() - KEEP;
+  const rows = (
+    await db.prepare(`SELECT id, contact_id, kind, change_json, before_photo FROM move_changes WHERE ${OPEN} ORDER BY created_at DESC, rowid DESC LIMIT 200`).bind(user.id, since).all<ChangeRow>()
+  ).results;
+  const kept: string[] = [];
+  const finished = (ids: string[]) => db.prepare('UPDATE move_changes SET undone_at = ?2, before_photo = NULL WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(ids), now()).run();
+  const load = async (id: string) => {
+    const row = await db.prepare(`SELECT * FROM contacts WHERE id = ?1 AND user_id = ?2 AND ${LIVE}`).bind(id, user.id).first<ContactRow>();
+    const account = row && (await db.prepare('SELECT * FROM accounts WHERE id = ?1').bind(row.account_id).first<AccountRow>());
+    return row && account ? { row, account } : null;
+  };
+  let wait = false;
+  try {
+    const list = rows[0]?.kind === 'list' ? (JSON.parse(rows[0].change_json) as { list: string }).list : '';
+    if (list) {
+      // Everyone on the same list, at once.
+      const same = rows.filter((x) => x.kind === 'list' && (JSON.parse(x.change_json) as { list: string }).list === list);
+      const found = (await Promise.all(same.map((x) => load(x.contact_id)))).filter((x) => x !== null);
+      if (found.length) {
+        const { account } = found[0];
+        try {
+          await provider(account.provider).modifyGroup({ env, db, account }, list, [], found.map((x) => x.row.provider_contact_id));
+        } catch (e) {
+          if (!(e instanceof HttpError) || e.status !== 404) throw e; // the list is gone, and so are its members
+        }
+      }
+      await finished(same.map((x) => x.id));
+    } else {
+      for (const x of rows.filter((y) => y.kind !== 'list').slice(0, 5)) {
+        const it = await load(x.contact_id);
+        if (it) await undoOne(env, x, it.row, it.account, kept);
+        await finished([x.id]);
+      }
+    }
+  } catch (e) {
+    if (!busy(e)) throw e;
+    wait = true;
+  }
+  return { left: (await undoableMove(db, user.id))?.people ?? 0, kept, wait };
+}
+
+async function undoOne(env: Env, x: ChangeRow, stored: ContactRow, account: AccountRow, kept: string[]) {
+  const db = env.DB;
+  const p = provider(account.provider);
+  const ctx = { env, db, account };
+  // From the contact as it is in Google now, so nothing newer is missed.
+  const [fresh] = await p.getMany(ctx, [stored.provider_contact_id]);
+  if (!fresh) return; // deleted there since
+  const row = await saveFromProvider(db, stored, fresh, account.provider);
+  const name = row.display_name || 'Someone';
+  if (x.kind === 'created') {
+    await toDraft(env, account, row);
+  } else if (x.kind === 'photo') {
+    const { after } = JSON.parse(x.change_json) as { after: string };
+    const url = p.toCard(fresh.raw).photoUrl;
+    if (!after || !url || (await photoKey(url)) !== after) kept.push(name);
+    else await saveFromProvider(db, row, x.before_photo ? await p.setPhoto(ctx, cached(row), x.before_photo) : await p.deletePhoto(ctx, cached(row)), account.provider);
+  } else {
+    const [whole] = await p.withUnsynced(ctx, [cached(row)]);
+    const back = p.takeBack(whole, (JSON.parse(x.change_json) as { fields: Record<string, { before: unknown[]; after: unknown[] }> }).fields);
+    if (back.kept) kept.push(name);
+    if (Object.keys(p.differences(back.before, back.after)).length) {
+      await saveFromProvider(db, row, await p.writeMerged(ctx, { ...cached(row), raw: back.before }, back.after), account.provider);
+    }
+  }
 }

@@ -9,7 +9,7 @@ import { photoKey } from './photos';
 // is never overwritten (functions/api/contacts/undo.ts).
 
 /** How long an edit can be undone. */
-const KEEP = 30 * 86_400_000;
+export const KEEP = 30 * 86_400_000;
 /** Typing in a field saves every pause; saves this close together are one edit. */
 const TYPING = 60_000;
 /** The apps save details, then the photo, as two requests. Together they’re one edit. */
@@ -68,6 +68,10 @@ export async function photoToKeep(p: Provider, row: ContactRow): Promise<string 
 /** Edits past the time they can be undone go for good (after an edit, and on every sync). */
 export const forgetOldEdits = (db: D1Database, userId: string) =>
   db.prepare('DELETE FROM edits WHERE user_id = ?1 AND updated_at < ?2').bind(userId, now() - KEEP);
+
+/** And what moving to another account changed (lib/move.ts), kept as long. */
+export const forgetOldMoves = (db: D1Database, userId: string) =>
+  db.prepare('DELETE FROM move_changes WHERE user_id = ?1 AND created_at < ?2').bind(userId, now() - KEEP);
 
 /** Remember an edit that was just saved. Never fails the save: at worst, that edit can’t be undone. */
 export async function recordEdit(

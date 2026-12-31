@@ -355,6 +355,22 @@ const MIGRATIONS: string[][] = [
     `CREATE INDEX IF NOT EXISTS edits_contact ON edits(contact_id, updated_at)`,
     `CREATE INDEX IF NOT EXISTS edits_user ON edits(user_id, updated_at)`,
   ],
+  [
+    // What moving to another account changed in Google (lib/move.ts), kept for 30 days so it can
+    // be undone: 'details' and 'photo' added to a contact, contacts 'created', and 'list's joined.
+    `CREATE TABLE IF NOT EXISTS move_changes (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      change_json TEXT NOT NULL,
+      before_photo TEXT,
+      created_at INTEGER NOT NULL,
+      undone_at INTEGER
+    )`,
+    `CREATE INDEX IF NOT EXISTS move_changes_user ON move_changes(user_id, created_at)`,
+    `CREATE INDEX IF NOT EXISTS move_changes_contact ON move_changes(contact_id)`,
+  ],
 ];
 
 let ready: Promise<void> | null = null;

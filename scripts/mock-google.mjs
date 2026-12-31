@@ -14,6 +14,7 @@ const sent = [];
 let version = 1;
 let nextId = 100;
 let geoCalls = 0;
+let busy = { after: 0, times: 0 };
 let people = new Map();
 
 function put(p) {
@@ -327,6 +328,11 @@ http
       const { id, patch } = JSON.parse(body);
       return send(res, 200, pub(put(Object.assign(people.get(id), patch))));
     }
+    // { after, times }: answer “too many requests” to that many changes, once `after` have gone through.
+    if (path === '/_mock/busy') {
+      busy = JSON.parse(body);
+      return send(res, 200, busy);
+    }
     if (path === '/_mock/state') return send(res, 200, [...people.values()].map(pub));
     if (path === '/_mock/sent') return send(res, 200, sent);
     if (path === '/_mock/revoke-gmail') {
@@ -340,6 +346,13 @@ http
     }
 
     // ---- People API
+    if (busy.times && path.startsWith('/v1/') && req.method !== 'GET') {
+      if (busy.after) busy.after--;
+      else {
+        busy.times--;
+        return send(res, 429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded.' } });
+      }
+    }
     if (!authed(req)) return send(res, 401, { error: { code: 401, status: 'UNAUTHENTICATED', message: 'bad token' } });
     if (path === '/gmail/v1/users/me/profile') return send(res, 200, { emailAddress: 'ligature.test@gmail.com' });
     if (path === '/gmail/v1/users/me/messages/send' || path === '/upload/gmail/v1/users/me/messages/send') {

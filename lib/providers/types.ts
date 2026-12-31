@@ -53,6 +53,32 @@ export interface CachedContact {
   raw: unknown;
 }
 
+/** Something a contact gains. */
+export interface Added {
+  label: string;
+  value: string;
+  photo?: string;
+}
+/** Both have one: this contact’s (`real`), the other’s, or, where that’s possible, both. */
+export interface Choice {
+  key: string;
+  label: string;
+  real: string;
+  other: string;
+  both: boolean;
+  pick: 'real' | 'other' | 'both';
+  photos?: [string, string];
+}
+export type Picks = Record<string, unknown>;
+export interface AddResult {
+  before: unknown;
+  after: unknown;
+  adds: Added[];
+  choices: Choice[];
+  /** Whether the other’s photo goes on this contact. */
+  usePhoto: boolean;
+}
+
 export interface Provider {
   id: string;
   name: string;
@@ -111,6 +137,16 @@ export interface Provider {
    * for merging without losing them. Throws if any is gone.
    */
   withUnsynced(ctx: ProviderCtx, contacts: CachedContact[]): Promise<Record<string, unknown>[]>;
+
+  // Moving to another account. All take contacts from withUnsynced.
+  /** One contact with what it’s missing added from another, and what to choose where both have something. */
+  addMissing(raw: unknown, other: unknown, picks: Picks): AddResult;
+  /** Undo that, from how the contact is now, leaving alone whatever changed since. */
+  takeBack(raw: unknown, fields: Record<string, { before: unknown[]; after: unknown[] }>): { before: unknown; after: unknown; kept: boolean };
+  /** The parts of a contact that differ between two copies (every one that can be written). */
+  differences(before: unknown, after: unknown): Record<string, { before: unknown[]; after: unknown[] }>;
+  /** A contact without what the person shows on their own public profile. */
+  ownParts(raw: unknown): Record<string, unknown>;
 
   // Lists (Google calls them labels or contact groups).
   listGroups(ctx: ProviderCtx): Promise<Group[]>;

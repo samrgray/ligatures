@@ -3,7 +3,7 @@ import type { ProviderContact, ProviderCtx } from './providers/types';
 import { provider } from './providers';
 import { HttpError, now } from './http';
 import { rememberNotes } from './mentions';
-import { forgetOldEdits } from './edits';
+import { forgetOldEdits, forgetOldMoves } from './edits';
 
 const MAX_CHUNK_BYTES = 800_000;
 const STAMPS_PER_SYNC = 10;
@@ -273,7 +273,7 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
       .prepare('UPDATE accounts SET sync_token = ?2, groups_json = ?3, last_synced_at = ?4 WHERE id = ?1')
       .bind(account.id, result.syncToken, JSON.stringify(result.groups), t),
   );
-  stmts.push(forgetOldEdits(db, user.id));
+  stmts.push(forgetOldEdits(db, user.id), forgetOldMoves(db, user.id));
   await db.batch(stmts);
   account.sync_token = result.syncToken;
   // Who the @-mentions in changed notes point to (notes edited in Google or on iPhone too).

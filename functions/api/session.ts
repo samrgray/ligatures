@@ -4,6 +4,7 @@ import { featuresOff } from '../../lib/features';
 import { accountsFor } from '../../lib/contacts';
 import { canReadEmail, canSendEmail, googleConfigured } from '../../lib/providers/google';
 import { macFor } from '../../lib/mac';
+import { undoableMove } from '../../lib/move';
 import { provider } from '../../lib/providers';
 
 const safeJson = (s: string | null) => {
@@ -42,6 +43,8 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
       groups: JSON.parse(a.groups_json ?? '[]') as Group[],
     })),
     fields,
+    // What moving between accounts added in Google, while it can be undone.
+    moved: await undoableMove(env.DB, user.id),
     // Parts switched off on this server.
     off,
     // Signal, iMessage and texts from a Mac: “off” if this server has no relay for them.

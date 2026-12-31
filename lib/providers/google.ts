@@ -2,6 +2,7 @@ import type { Address, Card, CardEdit, Env, Group, Labeled } from '../types';
 import type { CachedContact, MergePick, Provider, ProviderContact, ProviderCtx, SyncResult } from './types';
 import { decryptJson, encryptJson } from '../crypto';
 import { HttpError, now } from '../http';
+import { addMissing, entryKey, ownParts, takeBack } from './google-add';
 
 // Contacts access, plus `openid`. With the Contacts scope alone Google gives no way to tell which
 // account a token belongs to; `openid` adds only an opaque account number (the ID token's `sub`),
@@ -236,7 +237,7 @@ function toHttpError(e: unknown): never {
     if (e.isEtagConflict) {
       throw new HttpError(409, 'This contact changed in Google since you opened it. It’s been reloaded; make your edit again.', 'conflict');
     }
-    if (e.status === 429) throw new HttpError(429, 'Google is rate-limiting requests. Wait a minute and try again.');
+    if (e.status === 429) throw new HttpError(429, 'Google is rate-limiting requests. Wait a minute and try again.', 'google_busy');
     if (e.status === 403) throw new HttpError(403, `Google refused: ${e.message}`);
     throw new HttpError(502, `Google error: ${e.message}`);
   }
@@ -812,6 +813,18 @@ export const google: Provider = {
       }
       return raw;
     });
+  },
+
+  addMissing,
+  takeBack,
+  ownParts,
+
+  differences(before, after) {
+    const [a, b] = [before as Record<string, unknown[] | undefined>, after as Record<string, unknown[] | undefined>];
+    const all = (list: unknown[] | undefined) => JSON.stringify((list ?? []).map(entryKey));
+    return Object.fromEntries(
+      WRITABLE.filter((f) => f !== 'clientData' && all(a[f]) !== all(b[f])).map((f) => [f, { before: a[f] ?? [], after: b[f] ?? [] }]),
+    );
   },
 
   async get(ctx, providerContactId) {
