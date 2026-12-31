@@ -3,3 +3,11 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Content-Security-Policy: default-src 'self'; media-src 'self' blob:; img-src 'self' https://*.googleusercontent.com data: blob:; style-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self' https://tiles.openfreemap.org; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+
+# Public pages for Google’s sign-in settings, kept out of search.
+/about
+  X-Robots-Tag: noindex, nofollow
+/privacy
+  X-Robots-Tag: noindex, nofollow
+/terms
+  X-Robots-Tag: noindex, nofollow

@@ -22,6 +22,8 @@ lib/providers/      contacts backends behind one interface (google.ts today)
 lib/ai/             AI services behind one interface (claude.ts, openai.ts), used by Log Updates
 public/             web front end, no build step: app.js, app.css, map.js, messaging.js,
                     relations.js, theme.js, vendor/
+                    about.html, privacy.html, terms.html: public pages Google’s sign-in settings
+                    link to, about Sam’s copy only; keep the privacy page true when data use changes
 ios/                SwiftUI app; project.yml (XcodeGen), Ligature/, LigatureUITests/
 scripts/            mock-google.mjs (fake OAuth + People API), make-test-contacts.py,
                     mock-beeper.mjs (fake Beeper API), mock-signal-cli.mjs

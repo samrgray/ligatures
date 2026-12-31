@@ -8,6 +8,7 @@ Do these once.
 2. **Google.** In [Google Cloud](https://console.cloud.google.com), make a new project. Don’t reuse the existing one: its limit of 100 people is for life.
    - Turn on the People API and the Gmail API.
    - On the consent screen, choose External and add these scopes: `contacts`, `gmail.send`, and `gmail.readonly`.
+   - Google won’t publish an app without a homepage, a privacy policy, and terms of service. The main copy’s pages (`public/about.html`, `privacy.html`, `terms.html`) describe only that copy, so write the friends’ versions into `friends/public/` under the same names, and use `/about`, `/privacy`, and `/terms` on the friends’ address.
    - Publish the app, so its status is “In production”. In “Testing”, everyone is signed out of Google every seven days. Don’t submit it for verification.
    - Create an OAuth client (Web application) with this redirect address: `https://ligatures-friends.pages.dev/api/auth/google/callback`. If Cloudflare gave the project a different address, use that one.
 3. **Secrets.** In the Pages project’s settings, add these for production, as secrets:
