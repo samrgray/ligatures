@@ -8,8 +8,9 @@ import { demoApi, demoOn, setDemo } from './demo.js';
 import { initMail, linked, mailSection, mailShown, openMail } from './email.js';
 import { devicesSettings, initDevices, loadDevices } from './devices.js';
 import { deletedNotice, openDeleteAccount } from './account.js';
-import { chatsSection, chatsShown, initChats, macSettings, macShown, openChat } from './chats.js';
-import { clearInbox, drawInbox, initInbox } from './inbox.js';
+import { chatsSection, chatsShown, initChats, macSettings, macShown, openChat, startWriting } from './chats.js';
+import { clearInbox, drawInbox, initInbox, refreshInbox } from './inbox.js';
+import { initNewChat } from './new-chat.js';
 import { initMentions, mentionHtml, mentionLinks } from './mentions.js';
 import { MAX_SECONDS, playSay, startRecording, stopPlaying } from './pronounce.js';
 
@@ -331,6 +332,7 @@ function renderShell() {
           </div>
           <span class="grow"></span>
           <button type="button" class="btn primary new-rem-btn" data-action="new-rem">New Reminder</button>
+          <button type="button" class="btn primary new-chat-btn" data-inbox="new">New Message</button>
           <span class="sel-tools" id="sel-tools"></span>
           <div class="bar-actions">
             <button type="button" class="btn" data-action="columns">${ICON.columns} Columns</button>
@@ -358,6 +360,7 @@ function renderShell() {
     <dialog id="photo-dlg" class="photo-dlg" aria-label="Photo"></dialog>
     <dialog id="rel-dlg" class="rel-dlg" aria-labelledby="rel-title"></dialog>
     <dialog id="rem-dlg" class="rem-dlg" aria-labelledby="rem-title"></dialog>
+    <dialog id="newchat-dlg" class="rem-dlg" aria-labelledby="nc-title"></dialog>
     <dialog id="compose-dlg" class="compose-dlg" aria-labelledby="compose-title"></dialog>
     <dialog id="add-dlg" class="add-dlg" aria-labelledby="add-title"></dialog>`;
   $('#detail').inert = true;
@@ -3364,6 +3367,20 @@ initInbox({
     else return openChat(S.detail, row);
     document.getElementById('mail')?.scrollIntoView({ block: 'start' });
   },
+});
+
+initNewChat({
+  api,
+  toast,
+  contacts: () => S.contacts,
+  contact: (id) => contactById(id),
+  face: (c) => (c.photoUrl ? `<img src="${h(thumb(c.photoUrl))}" alt="" referrerpolicy="no-referrer">` : h(initials(c))),
+  chats: () => S.session?.messages === 'on',
+  async openOne(id) {
+    if (!(await select(id)) || S.detail?.id !== id) return;
+    await startWriting(S.detail);
+  },
+  started: refreshInbox,
 });
 
 initMail({

@@ -560,6 +560,7 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
           return { id: `chat-${c.id}`, service: m.service, group: false, name: '', count: 2, contacts: [c.id], unread: i === 1 ? 1 : 0, message: { ...m, at: m.at - i * 7 * 3600_000 } };
         });
         if (people.length > 2) rows.push({ id: 'dinner', service: 'signal', group: true, name: 'Dinner Crew', count: 6, contacts: people.slice(0, 3).map((c) => c.id), unread: 0, message: demoGroup(people[0])[0] });
+        rows.push(...(D.started ?? []));
         return copy({ connected: true, chats: rows, next: null, from: 0, services: [] });
       }
       if (id === 'search') {
@@ -567,10 +568,16 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
         return { connected: true, chats: copy(live().filter((c) => c.card.phones.length).slice(0, 10).flatMap((c) => demoChats(c).filter((m) => words.every((w) => m.text.toLowerCase().includes(w))).map((m) => ({ id: `chat-${c.id}`, service: m.service, group: false, name: '', count: 2, contacts: [c.id], unread: 0, target: m.service, message: m })))) };
       }
       const c = find(q.get('contact'));
-      if (id === 'group') return copy({ messages: demoGroup(c) });
+      const own = D.started?.find((g) => g.id === q.get('group'));
+      if (id === 'group') return copy({ messages: own ? [own.message] : demoGroup(c) });
       return copy({ connected: true, messages: demoChats(c), groups: c.card.phones.length ? [{ id: 'dinner', service: 'signal', name: 'Dinner Crew', count: 6, target: 'chat dinner', message: demoGroup(c)[0] }] : [], targets: demoTargets(c), services: [], next: null, from: 0 });
     }
     case 'POST chats': {
+      if (id === 'start') {
+        const m = { id: uid(), service: b.service, sender: '', direction: 'out', text: b.text, attachments: [], at: Date.now(), status: 'sent', ...DEMO_CAN() };
+        (D.started ??= []).push({ id: uid(), service: b.service, group: true, name: b.title || '', count: b.people.length + 1, contacts: b.people.map((p) => p.contactId), unread: 0, target: null, message: m });
+        return { status: 'sent' };
+      }
       const c = find(b.contactId);
       if (id === 'read') return { done: true };
       const all = [demoChats(c), demoGroup(c)];

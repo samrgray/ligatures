@@ -167,6 +167,9 @@ function draw() {
   if (key) el.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
 
+/** Looks for new conversations now, after starting one. */
+export const refreshInbox = () => uses.chats() && load('chats');
+
 /** Forget everything, for when the Mac or an account is disconnected. */
 export function clearInbox() {
   Object.assign(src, { chats: fresh(), mail: fresh() });
@@ -178,6 +181,7 @@ export function initInbox(deps) {
   document.addEventListener('click', (e) => {
     const t = e.target.closest?.('[data-inbox]');
     if (!t || t.disabled) return;
+    if (t.dataset.inbox === 'new') return;
     if (t.dataset.inbox === 'older') return older();
     if (t.dataset.inbox === 'retry') return live().forEach((k) => load(k));
     const list = rows();

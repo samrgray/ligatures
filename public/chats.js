@@ -372,6 +372,15 @@ async function goTo(d, st, id) {
   else if (app.contact()?.id === d.id) app.toast('That message is further back than Ligatures can go.');
 }
 
+/** Ready to write to someone, with the box to do it in on screen; their email when that’s all there is. */
+export async function startWriting(d) {
+  await stateFor(d).loading;
+  if (app.contact()?.id !== d.id) return;
+  const el = document.querySelector('#chats .chat-form');
+  (el ?? document.getElementById('mail'))?.scrollIntoView({ block: el ? 'end' : 'start' });
+  el?.querySelector('textarea')?.focus({ preventScroll: true });
+}
+
 /** Shows a conversation on the card, from the Messages page: a group opened, or their own ready to answer. */
 export async function openChat(d, g) {
   const st = stateFor(d);

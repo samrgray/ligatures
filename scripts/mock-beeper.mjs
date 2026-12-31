@@ -96,6 +96,13 @@ http
       const words = q.get('query').toLowerCase().split(/\s+/);
       return out(page(Object.values(messages).flat().filter((m) => words.every((w) => m.text?.toLowerCase().includes(w))).sort((x, y) => Date.parse(y.timestamp) - Date.parse(x.timestamp)), 20));
     }
+    if (route === 'POST chats') {
+      if (flags.fail) return out({ code: 'NOT_SUPPORTED' }, 400);
+      started.push(b);
+      const id = `group-${++n}`;
+      add(id, b.accountID, 'group', b.participantIDs.slice(flags.wrong).map((x) => person(x, /^\+/.test(x) ? { phoneNumber: x } : {})), [], { title: b.title });
+      return out(chats.at(-1));
+    }
     if (route === 'POST chats/start') {
       started.push(b);
       const phone = flags.wrong ? '+15035550199' : b.user.phoneNumber;

@@ -31,9 +31,9 @@ export async function macOnline(env: Env, userId: string): Promise<boolean> {
 }
 
 /** Asks the Mac to do something and waits for the answer. */
-export async function askMac<T>(env: Env, userId: string, op: 'inbox' | 'search' | 'history' | 'group' | 'send' | 'change' | 'read' | 'typing' | 'status', args: unknown): Promise<T> {
+export async function askMac<T>(env: Env, userId: string, op: 'inbox' | 'search' | 'history' | 'group' | 'send' | 'start' | 'change' | 'read' | 'typing' | 'status', args: unknown): Promise<T> {
   if (!(await macFor(env, userId))) throw new HttpError(409, 'Connect your Mac first.', 'no_mac');
-  const sending = op === 'send';
+  const sending = op === 'send' || op === 'start';
   let r: Answer;
   try {
     const res = await relay(env, userId).fetch('https://relay/call', { method: 'POST', body: JSON.stringify({ op, args, timeout: sending ? 50_000 : 25_000 }) });

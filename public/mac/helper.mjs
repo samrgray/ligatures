@@ -27,7 +27,7 @@ export class HelperError extends Error {
 
 /* Beeper --------------------------------------------------------------------------------------
  * Everything that knows about Beeper is in this class. To use something else, replace it with
- * one that has the same inbox(), search(), history(), group(), photo(), file(), upload(),
+ * one that has the same inbox(), search(), start(), history(), group(), photo(), file(), upload(),
  * send(), change() and read(). */
 
 const phoneKey = (s) => {
@@ -526,12 +526,16 @@ export class Beeper {
 
   // { phones, emails, requestId, target, text, photo, replyTo } → { status: 'sent' | 'sending' }
   send(args) {
-    // The same request twice (a retry after a lost connection, say) sends once.
-    let p = this.sends.get(args.requestId);
+    return this.once(args.requestId, () => this.sendOnce(args));
+  }
+
+  /** The same request twice (a retry after a lost connection, say) is only done once. */
+  once(id, work) {
+    let p = this.sends.get(id);
     if (!p) {
-      p = this.sendOnce(args);
-      this.sends.set(args.requestId, p);
-      p.catch((e) => e.code !== 'unsure' && this.sends.delete(args.requestId));
+      p = work();
+      this.sends.set(id, p);
+      p.catch((e) => e.code !== 'unsure' && this.sends.delete(id));
       if (this.sends.size > 500) this.sends.delete(this.sends.keys().next().value);
     }
     return p;
@@ -558,24 +562,71 @@ export class Beeper {
       chatId = chat.id;
       this.keep(chat, accounts);
     }
+    const done = await this.deliver(chatId, target.service, { ...(text ? { text } : {}), ...(upload ? { attachment: { uploadID: upload.id, ...(upload.type ? { type: upload.type, ...(upload.duration ? { duration: upload.duration } : {}) } : {}) } } : {}), ...(answering ? { replyToMessageID: answering } : {}) });
+    if (photo) this.uploads.delete(photo);
+    return done;
+  }
+
+  async deliver(chatId, service, message) {
     let sent;
     try {
-      sent = await this.call(`/v1/chats/${encodeURIComponent(chatId)}/messages`, { method: 'POST', body: { ...(text ? { text } : {}), ...(upload ? { attachment: { uploadID: upload.id, ...(upload.type ? { type: upload.type, ...(upload.duration ? { duration: upload.duration } : {}) } : {}) } } : {}), ...(answering ? { replyToMessageID: answering } : {}) }, timeout: 30_000 });
+      sent = await this.call(`/v1/chats/${encodeURIComponent(chatId)}/messages`, { method: 'POST', body: message, timeout: 30_000 });
     } catch (e) {
       if (e.code === 'slow' || e.code === 'beeper_closed' || e.status >= 500) throw new HelperError('unsure', 'Beeper didn’t confirm this was sent. Check the conversation before sending it again.');
       throw e;
     }
     this.checked = 0;
-    if (photo) this.uploads.delete(photo);
     // Give it a few seconds to go out, so a failure shows up here and not later.
     for (let i = 0; i < 8; i++) {
       await wait(1000);
       const m = await this.call(`/v1/chats/${encodeURIComponent(sent.chatID ?? chatId)}/messages/${encodeURIComponent(sent.pendingMessageID)}`).catch(() => null);
       const status = m?.sendStatus?.status;
-      if (status?.startsWith('FAIL')) throw new HelperError('failed', m.sendStatus.message ? `Not sent: ${m.sendStatus.message}` : `${NAMES[target.service]} couldn’t send this.`);
+      if (status?.startsWith('FAIL')) throw new HelperError('failed', m.sendStatus.message ? `Not sent: ${m.sendStatus.message}` : `${NAMES[service]} couldn’t send this.`);
       if (status === 'SUCCESS' || (m && !m.sendStatus && m.id !== sent.pendingMessageID)) return { status: 'sent' };
     }
     return { status: 'sending' };
+  }
+
+  // { requestId, service, people: [{ name, phone }], title, text } → { status, chat }: a new group, and
+  // the first message to it
+  start(args) {
+    return this.once(args.requestId, () => this.startGroup(args));
+  }
+
+  async startGroup({ service, people, title, text }) {
+    const accounts = await this.accounts();
+    await this.refresh(accounts);
+    const account = accounts.find((a) => a.service === service && a.ok);
+    if (!account) throw new HelperError('gone', `${NAMES[service] ?? 'That'} isn’t connected in Beeper. Nothing was sent.`);
+    const ids = await Promise.all(people.map(async ({ phone }) => {
+      const known = [...this.chats.values()].find((c) => !c.group && c.accountId === account.id && c.people.size === 1 && c.keys.has(phone));
+      const user = known ? { id: [...known.people][0] } : await this.lookup(account, phone);
+      if (user && !user.cannotMessage) return user.id;
+      return service === 'imessage' ? phone : null; // texts reach any number
+    }));
+    const missing = people.filter((_, i) => !ids[i]).map((p) => p.name);
+    if (missing.length) throw new HelperError('not_there', `${missing.join(', ')} can’t be found on ${NAMES[service]}. Nothing was sent.`);
+    if (new Set(ids).size !== ids.length) throw new HelperError('twice', 'Two of those people have the same number. Nothing was sent.');
+    let chat;
+    try {
+      // The message goes separately, once it’s clear this is a group with exactly these people.
+      chat = await this.call('/v1/chats', { method: 'POST', timeout: 30_000, body: { accountID: account.id, participantIDs: ids, type: 'group', ...(title ? { title } : {}) } });
+    } catch (e) {
+      if (e.code === 'beeper_error' && !(e.status >= 500)) throw new HelperError('no_group', `Beeper couldn’t start a ${NAMES[service]} group. Start it on your phone, and it will show here. Nothing was sent.`);
+      if (e.code === 'slow' || e.status >= 500) throw new HelperError('no_group', 'Beeper didn’t confirm the group was started. Check your phone before trying again. No message was sent.');
+      throw e;
+    }
+    const inIt = (chat.participants?.items ?? []).filter((p) => !p.isSelf);
+    const right = chat.id && chat.type === 'group' && inIt.length === people.length && people.every(({ phone }, i) => inIt.some((p) => p.id === ids[i] || [p.phoneNumber, p.username, p.id].some((s) => phoneKey(s) === phone)));
+    if (!right) throw new HelperError('wrong_chat', `${NAMES[service]} didn’t start a group with exactly those people. No message was sent.`);
+    this.keep(chat, accounts);
+    try {
+      return { ...(await this.deliver(chat.id, service, { text })), chat: chat.id };
+    } catch (e) {
+      if (e.code === 'unsure') throw e;
+      // Not to be tried again as it is: that would start another group.
+      throw new HelperError('started', 'The group was started, but your message wasn’t sent. Write to it from your phone.');
+    }
   }
 }
 
@@ -647,7 +698,7 @@ export async function run({ site, token, beeper, typing }) {
       log(`Typing indicators couldn’t start: ${e.code ?? e.name}`);
     }
   }
-  const ops = { inbox: (a) => app.inbox(a), search: (a) => app.search(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), file: (a) => app.file(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), change: (a) => app.change(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ typing: app.extra?.status() ?? {} }) };
+  const ops = { inbox: (a) => app.inbox(a), search: (a) => app.search(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), file: (a) => app.file(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), start: (a) => app.start(a), change: (a) => app.change(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ typing: app.extra?.status() ?? {} }) };
   let pause = 1000;
   for (;;) {
     const began = Date.now();
