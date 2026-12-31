@@ -61,7 +61,8 @@ jobs:
                       print(dev['udid']); sys.exit()
           for k,v in reversed(ios):
               for dev in v:
-                  if dev['name'].startswith('iPhone'):
+                  # Not the Duo: it has two screens, which stops the screenshots.
+                  if dev['name'].startswith('iPhone') and 'Duo' not in dev['name']:
                       print(dev['udid']); sys.exit()
           ")
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
@@ -110,6 +111,8 @@ jobs:
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO test > uitest.log 2>&1 || true
           grep -E "Test Case .*(passed|failed)|error: -\[|XCTAssert" uitest.log | head -30 | while IFS= read -r l; do echo "::warning::$l"; done
           cp uitest.log shots/ 2>/dev/null || true
+          # Where the tests save their pictures when SHOTS_DIR doesn’t reach them.
+          cp /tmp/ligature-uitests/*.png shots/ 2>/dev/null || true
           xcrun simctl spawn booted log show --last 15m --style compact --predicate 'process == "Ligature"' 2>/dev/null | grep -iE -A12 "terminat|fatal error|exception|crash" | head -120 > shots/testlog.txt || true
           find ~/Library/Logs/DiagnosticReports -iname '*igature*' -mmin -30 -exec cp {} shots/ \; 2>/dev/null || true
       - name: Screenshots
