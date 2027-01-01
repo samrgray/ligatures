@@ -83,6 +83,9 @@ final class LigatureUITests: XCTestCase {
     func testTheListAppliesEverywhere() {
         let work = app.buttons["Work"].firstMatch
         XCTAssertTrue(work.waitForExistence(timeout: 10), "no Work tab")
+        // It starts past the right edge, so scroll the tabs to it.
+        let book = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "Book Club")).firstMatch
+        if work.frame.maxX > app.frame.maxX { book.swipeLeft(); sleep(1) }
         work.tap()
         element("tab-reminders").tap()
         let switcher = element("list-switcher")
