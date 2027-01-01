@@ -204,6 +204,7 @@ const ICON = {
   moon: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 12.3A7 7 0 0 1 7.7 3.5a7 7 0 1 0 8.8 8.8Z"/></svg>',
   auto: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 0 14Z" fill="currentColor" stroke="none"/></svg>',
   x: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg>',
+  compare: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="5.8" cy="8" r="4.3"/><circle cx="10.2" cy="8" r="4.3"/></svg>',
   sidebar: '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13"/><path d="M4.5 7h1M4.5 9.5h1M4.5 12h1" stroke-linecap="round"/></svg>',
   menu: '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14"/></svg>',
   columns: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6.5 2.5v11M10 2.5v11"/></svg>',
@@ -778,7 +779,7 @@ function renderSidebar() {
         space ? `<button type="button" class="nav-h nav-back" data-action="all-lists">${ICON.back}All Lists</button>` : '<div class="nav-h">Lists</div>'
       }${
         accounts.length
-          ? `<button type="button" class="nav-h-btn" data-action="new-list" aria-label="${h(newListIn)}" title="${h(newListIn)}">${ICON.plus}</button>`
+          ? `<span class="nav-h-btns">${groups.length > 1 ? `<button type="button" class="nav-h-btn" data-action="compare-lists" aria-label="Compare lists" title="Compare lists">${ICON.compare}</button>` : ''}<button type="button" class="nav-h-btn" data-action="new-list" aria-label="${h(newListIn)}" title="${h(newListIn)}">${ICON.plus}</button></span>`
           : ''
       }</div>
       ${(space ? spaceTree(groups, space) : listTree(groups))
@@ -2467,6 +2468,8 @@ function openListMenu(btn) {
   const syncs = !g?.local;
   m.innerHTML = `<button type="button" role="menuitem" data-action="list-pin"><span class="menu-check"></span>${isPinned(LM.accountId, LM.id) ? 'Unpin' : 'Pin to Top'}</button>
     <button type="button" role="menuitem" data-action="list-style"><span class="menu-check"></span>Color &amp; Icon…</button>${
+    LM.id === 'contactGroups/myContacts' ? '' : '<button type="button" role="menuitem" data-action="list-compare"><span class="menu-check"></span>Compare With…</button>'
+  }${
     g?.system
       ? ''
       : `<button type="button" role="menuitemcheckbox" aria-checked="${syncs}" data-action="list-sync"><span class="menu-check">${syncs ? ICON.check : ''}</span>Sync to Google</button>
@@ -2628,6 +2631,23 @@ async function setListSync(target) {
     S.listSyncing = false;
     holdSync(false);
   }
+}
+
+/** See who’s on which of a few lists, and add or remove people across them. */
+async function compareLists(start) {
+  const { openCompare } = await import('./compare.js');
+  openCompare(start, {
+    api,
+    accounts: () => S.session.accounts,
+    lists: (accountId) => nestedLists(accountId).filter(({ g }) => g.id !== 'contactGroups/myContacts'),
+    contacts: () => S.contacts,
+    sort: (people) => people.map((c) => [nameKey(c), c]).sort((a, b) => a[0].localeCompare(b[0])).map(([, c]) => c),
+    badge: listBadge,
+    apply: applyListResult,
+    confirm: confirmDialog,
+    error: handleError,
+    icons: ICON,
+  });
 }
 
 async function deleteList(target) {
@@ -6328,6 +6348,11 @@ document.addEventListener('click', async (e) => {
       return editListStyle(LM);
     case 'list-sync':
       return setListSync(LM);
+    case 'compare-lists':
+      return compareLists(currentList() && { accountId: S.filter.accountId, id: S.filter.id });
+    case 'list-compare':
+      $('#list-menu')?.hidePopover();
+      return compareLists(LM);
     case 'list-delete':
       return deleteList(LM);
     case 'list-nest':

@@ -54,6 +54,7 @@ workers/reminders/  cron Worker (every minute) that sends due reminders as APNs 
 - **Drafts** are contacts kept only in Ligatures until promoted to Google. They mirror all fields.
 - **Each top-level list is its own space:** while viewing a list, the web sidebar (`spaceOf` in `app.js`) and the iOS tabs and Lists menu (`spaceTree` in `Store.swift`) show only its top-level list and the lists inside that one; All Lists (web) or All (iOS) brings back the rest. A list made there goes inside it. Pickers and Manage Lists still show every list.
 - **Lists that don’t sync** (`lib/lists.ts`): each list has “Sync to Google”, on by default. Turned off, the list lives in `local_lists` and its people in `list_members`, its ID starts with `local/` (so turning syncing on or off gives it a new ID, and the server moves its fields, colors, nesting and views over), and its old Google label is kept or deleted, as you choose. Its people keep syncing. Never pass a `local/` ID to a provider, and use `localListsOf` wherever a contact’s lists are read. Google’s built-in lists always sync.
+- **Compare Lists** (`public/compare.js`, `CompareListsView.swift`): who’s on which of two or more lists in one account, with add and remove for everyone shown, the people ticked, or one person. It uses the ordinary `/lists` `members` call; its Undo lasts while it’s open.
 - **List-specific fields** only apply to people in that list, and show as columns only while viewing that list.
 
 ## Data safety

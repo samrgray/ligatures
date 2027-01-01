@@ -106,6 +106,7 @@ struct ContactsListView: View {
     @State private var snoozing: ReminderEditTarget?
     @State private var showSettings = false
     @State private var showLists = false
+    @State private var comparing = false
     @State private var editMode: EditMode = .inactive
     @State private var selection = Set<String>()
     @State private var compose: ComposeTarget?
@@ -486,6 +487,7 @@ struct ContactsListView: View {
             }
         }
         .sheet(isPresented: $showLists) { ManageListsView() }
+        .sheet(isPresented: $comparing) { CompareListsView(start: currentRef.flatMap { $0.id == "contactGroups/myContacts" ? nil : $0 }) }
         .confirmationDialog(tabMenu?.list.name ?? "", isPresented: Binding(get: { tabMenu != nil }, set: { if !$0 { tabMenu = nil } }),
                             titleVisibility: .visible, presenting: tabMenu) { e in
             if !e.list.system {
@@ -981,6 +983,8 @@ struct ContactsListView: View {
                 Label(filter == .all ? "Message Everyone…" : "Message Everyone in \(tabName(filter))…", systemImage: "paperplane")
             }
             .disabled(visible.isEmpty)
+            Button { comparing = true } label: { Label("Compare Lists…", systemImage: "square.on.square.dashed") }
+                .disabled(store.accounts.allSatisfy { $0.groups.count < 2 })
             Button { showLists = true } label: { Label("Manage Lists…", systemImage: "list.bullet") }
             Button { showArchive = true } label: {
                 Label(store.archived.isEmpty ? "Archived" : "Archived (\(store.archived.count))", systemImage: "archivebox")

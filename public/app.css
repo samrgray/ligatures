@@ -1482,6 +1482,54 @@ dialog.export-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100d
 .rem-chip button:hover { background: var(--hover); color: var(--text); }
 .rem-chip button svg { width: 12px; height: 12px; }
 
+/* ---------------------------------------------------------------- compare lists */
+.nav-h-btns { display: inline-flex; gap: 2px; }
+dialog.compare-dlg { width: min(900px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; }
+dialog.compare-dlg:focus { outline: none; }
+dialog.compare-dlg[open]:has(.cmp-scroll) { display: flex; flex-direction: column; overflow: hidden; height: calc(100dvh - 48px); }
+.cmp { min-height: 0; flex: 1; }
+.cmp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.cmp-h { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary); }
+.cmp-pick { display: flex; flex-direction: column; gap: 2px; }
+.cmp-pick .check-row { align-items: center; min-height: 30px; padding-left: calc(var(--depth, 0) * 18px); cursor: pointer; }
+.cmp-pick .check-row input { margin-top: 0; }
+.cmp-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cmp-tools .count { margin-left: 4px; color: var(--secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
+.cmp-tools .seg button { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-tools .input { width: 180px; height: 32px; }
+.cmp-scroll { flex: 1; min-height: 160px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.cmp-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.cmp-table th, .cmp-table td { padding: 0; font-weight: 400; text-align: center; border-bottom: 1px solid var(--row-line); background: var(--bg); }
+.cmp-table thead th { position: sticky; top: 0; z-index: 2; border-bottom-color: var(--border); }
+.cmp-table th:first-child { position: sticky; left: 0; z-index: 1; text-align: left; }
+.cmp-table thead th:first-child { z-index: 3; vertical-align: bottom; color: var(--secondary); }
+.cmp-table tbody tr:hover > * { background: var(--hover); }
+.cmp-who { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 4px 12px; cursor: pointer; }
+.cmp-who input { flex: none; margin: 0; }
+.cmp-name { min-width: 120px; overflow-wrap: anywhere; }
+.cmp-name small { display: block; font-size: 12px; color: var(--secondary); }
+.cmp-col { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 12px; }
+.cmp-col .list-badge { max-width: 180px; }
+.cmp-acts { display: flex; gap: 4px; }
+.cmp-acts .btn { height: 26px; padding: 0 9px; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cmp-cell { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; vertical-align: middle; border: 0; border-radius: 7px; background: var(--check-off); color: var(--accent-text); cursor: pointer; }
+.cmp-cell:hover { background: var(--check-hover); }
+.cmp-cell[aria-checked='true'] { background: var(--accent); }
+.cmp-cell[disabled] { cursor: default; }
+.cmp-empty { padding: 32px; text-align: center; }
+.cmp-status { flex: 1; min-width: 0; font-size: 13px; color: var(--secondary); }
+@media (max-width: 620px) {
+  .cmp { padding: 16px 12px; }
+  .cmp-tools .seg { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+  .cmp-tools .seg button { flex: none; }
+  .cmp-tools .input { width: 100%; }
+  .cmp-name { min-width: 90px; max-width: 130px; }
+  .cmp-acts { flex-direction: column; align-self: stretch; }
+  .cmp-acts .btn { justify-content: center; }
+  .cmp-col { padding: 10px 6px; }
+  .cmp-col .list-badge { max-width: 110px; }
+}
+
 /* ---------------------------------------------------------------- bulk add */
 .split-btn { display: inline-flex; }
 .split-btn > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }

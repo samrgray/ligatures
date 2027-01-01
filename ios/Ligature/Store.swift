@@ -1184,8 +1184,9 @@ final class Store {
         lists(for: accountId).first { $0.id == id }?.name
     }
 
-    /// Add these contacts to a list, or take them out.
-    func setMembership(_ ids: [String], list: ContactList, accountId: String, add: Bool) async {
+    /// Add these contacts to a list, or take them out. False if it didn’t work.
+    @discardableResult
+    func setMembership(_ ids: [String], list: ContactList, accountId: String, add: Bool) async -> Bool {
         if demo {
             for id in ids {
                 guard let i = contacts.firstIndex(where: { $0.id == id }) else { continue }
@@ -1193,15 +1194,17 @@ final class Store {
                 if !add { contacts[i].groups.removeAll { $0 == list.id } }
                 details[id]?.card.groups = contacts[i].groups
             }
-            return
+            return true
         }
         do {
             let r: ListResult = try await api.post("/lists", [
                 "action": "members", "accountId": accountId, "groupId": list.id, (add ? "add" : "remove"): ids,
             ])
             applyLists(r, accountId: accountId)
+            return true
         } catch {
             handle(error)
+            return false
         }
     }
 

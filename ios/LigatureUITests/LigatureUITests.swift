@@ -78,6 +78,40 @@ final class LigatureUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Hosts"].exists, "a sublist shows among the top-level tabs")
     }
 
+    /// Two lists side by side: add everyone only on one to the other, undo it, and change one person.
+    func testCompareLists() {
+        XCTAssertTrue(app.buttons["Lists"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Lists"].firstMatch.tap()
+        tapMenuItem("Compare Lists…")
+        XCTAssertTrue(element("compare-pick-Book Club").waitForExistence(timeout: 5), "no lists to choose")
+        element("compare-pick-Book Club").tap()
+        element("compare-pick-Neighbors").tap()
+        shot("ui-compare-choose")
+        app.buttons["Compare"].firstMatch.tap()
+        XCTAssertTrue(element("compare-show").waitForExistence(timeout: 5), "the comparison didn’t open")
+        sleep(1)
+        shot("ui-compare")
+        element("compare-show").tap()
+        tapMenuItem("Only Book Club (3)")
+        sleep(1)
+        app.buttons["Add to"].firstMatch.tap()
+        tapMenuItem("Neighbors (3)")
+        XCTAssertTrue(app.staticTexts["Added 3 people to Neighbors."].waitForExistence(timeout: 3), "nobody was added")
+        element("compare-show").tap()
+        tapMenuItem("On both (3)")
+        sleep(1)
+        shot("ui-compare-added")
+        app.buttons["Undo"].firstMatch.tap()
+        element("compare-show").tap()
+        tapMenuItem("Everyone (7)")
+        let jonah = app.buttons["Jonah Albrecht on Neighbors"].firstMatch
+        XCTAssertTrue(jonah.waitForExistence(timeout: 3), "no button for one person")
+        XCTAssertEqual(jonah.value as? String, "No", "undo didn’t take them off again")
+        jonah.tap()
+        XCTAssertTrue(app.staticTexts["Added Jonah Albrecht to Neighbors."].waitForExistence(timeout: 3))
+        shot("ui-compare-one")
+    }
+
     func testTapOpensContactWithoutTabs() {
         app.terminate()
         app.launchArguments = ["-demo", "-nopins"]
