@@ -758,8 +758,8 @@ final class Store {
     }
 
     /// Recent email with anyone in Ligatures, for the Messages list.
-    /// Whose conversations the Messages list shows: those with any of these people in them.
-    var inboxPeople: Set<String> { Set(contacts.map(\.id)) }
+    /// Whose conversations the Messages list shows: those with any of these people in them. Nil is everyone.
+    var inboxPeople: Set<String>? { nil }
 
     func mailInbox(page: String?) async throws -> InboxMailPage {
         if demo { return demoMailInbox() }

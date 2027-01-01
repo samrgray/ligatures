@@ -713,7 +713,7 @@ final class InboxModel {
 
     /// What belongs in a tab: in the filter you chose, with someone it’s meant to show.
     func shown(_ all: [InboxRow], _ k: Kind) -> [InboxRow] {
-        let people = store.inboxPeople
+        let people = store.inboxPeople ?? Set(store.contacts.map(\.id))
         return all.filter { r in
             (r.chat != nil) == (k == .chats) && (k == .mail || filter.isEmpty || r.service == filter) && r.contacts.contains(where: people.contains)
         }
@@ -731,7 +731,7 @@ final class InboxModel {
     func peek() async { await refresh(.chats, every: 50) }
 
     var hasUnread: Bool {
-        let people = store.inboxPeople
+        let people = store.inboxPeople ?? Set(store.contacts.map(\.id))
         return uses(.chats) && sources[.chats]!.rows.values.contains { r in r.unread && r.contacts.contains(where: people.contains) }
     }
 

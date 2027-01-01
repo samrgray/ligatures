@@ -189,7 +189,7 @@ struct MessagesListView: View {
     private struct Showing: Equatable {
         let tab: InboxModel.Kind
         let filter: String
-        let people: Set<String>
+        let people: Set<String>?
     }
 
     private var other: InboxModel.Kind { store.inbox.tab == .mail ? .chats : .mail }
