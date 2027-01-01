@@ -1,11 +1,15 @@
 // A stand-in for Beeper’s local API, for testing the Mac helper without a Mac or real messages.
 //   node scripts/mock-beeper.mjs   (port 8791; token “mock-beeper”)
 // /_mock/state shows what was sent; /_mock/set?key=value changes how it behaves:
+//   noTool=1, toolFails=1, inline=1, sse=0 (how its download_attachment tool behaves)
 //   auth=0 (refuse the token), fail=1 (sends fail), hang=1 (sends never answer), wrong=1 (start opens someone else)
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const PORT = 8791;
-const flags = { auth: 1, fail: 0, hang: 0, wrong: 0 };
+const flags = { auth: 1, fail: 0, hang: 0, wrong: 0, noTool: 0, toolFails: 0, inline: 0, sse: 1 };
 const sent = [];
 const changes = [];
 const started = [];
@@ -32,8 +36,9 @@ const add = (id, accountID, type, people, list, extra = {}) => {
 };
 
 const ava = '+15035550142';
+const hidden = `asset://$accountID/${Buffer.from('/Users/mock/Library/Messages/Attachments/Screenshot 1.png').toString('hex')}`;
 add('im-ava', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: ava, fullName: 'Ava' })], [
-  [1, 0, 'Running ten late, sorry!'], [2, 1, 'See you at six', { seen: true, reactions: [{ id: 'a', participantID: `imessage:${ava}`, reactionKey: 'heart' }] }], [3, 0, '', { type: 'IMAGE', attachments: [{ type: 'img', id: 'mxc://mock/photo' }] }], [3.5, 0, '', { type: 'FILE', attachments: [{ type: 'unknown', id: 'mxc://mock/plan', fileName: 'Garden plan.pdf', fileSize: 13, mimeType: 'application/pdf' }] }], [4, 0, 'Loved an image', { type: 'REACTION' }], [5, 0, 'gone', { isDeleted: true }],
+  [1, 0, 'Running ten late, sorry!'], [2, 1, 'See you at six', { seen: true, reactions: [{ id: 'a', participantID: `imessage:${ava}`, reactionKey: 'heart' }] }], [3, 0, '', { type: 'IMAGE', attachments: [{ type: 'img', id: 'mxc://mock/photo' }] }], [3.5, 0, '', { type: 'FILE', attachments: [{ type: 'unknown', id: 'mxc://mock/plan', fileName: 'Garden plan.pdf', fileSize: 13, mimeType: 'application/pdf' }] }], [4, 0, 'Loved an image', { type: 'REACTION' }], [5, 0, 'gone', { isDeleted: true }], [6, 0, '', { type: 'IMAGE', attachments: [{ type: 'img', id: 'ABC-1', fileName: 'Screenshot 1.png', srcURL: hidden }] }], [7, 0, '', { type: 'IMAGE', attachments: [1, 2].map((i) => ({ type: 'img', id: `ABC-${i + 1}`, fileName: `Two ${i}.png`, srcURL: hidden })) }],
   ...Array.from({ length: 45 }, (_, i) => [30 + i * 10, i % 2, `Older text ${i + 1} <b>&</b>`]),
 ]);
 // Signal: no number on the person, as for people who hide theirs. Only a lookup ties them together.
@@ -90,8 +95,28 @@ http
       uploads.set(`up${++n}`, { size: Buffer.from(b.content, 'base64').length, name: b.fileName, type: b.mimeType, bytes: Buffer.from(b.content, 'base64') });
       return out({ uploadID: `up${n}`, mimeType: b.mimeType });
     }
+    if (p[0] === 'v0' && p[1] === 'mcp') {
+      const answer = (result) => {
+        const v = JSON.stringify({ jsonrpc: '2.0', id: b.id, result });
+        res.writeHead(200, { 'content-type': flags.sse ? 'text/event-stream' : 'application/json', 'mcp-session-id': 's1' });
+        return flags.sse ? res.write(`event: message\ndata: ${v}\n\n`) : res.end(v); // the stream stays open
+      };
+      if (b.method === 'initialize') return answer({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'mock', version: '1' } });
+      if (req.headers['mcp-session-id'] !== 's1') return out({ error: 'no session' }, 400);
+      if (b.method.startsWith('notifications/')) return res.writeHead(202), res.end();
+      if (b.method === 'tools/list') return answer({ tools: [{ name: 'search' }, ...(flags.noTool ? [] : [{ name: 'download_attachment', inputSchema: { type: 'object', properties: { chatID: { type: 'string' }, messageID: { type: 'string' }, attachmentIndex: { type: 'integer', minimum: 0 } }, required: ['chatID', 'messageID'] } }])] });
+      const { chatID, messageID, attachmentIndex = 0 } = b.params.arguments;
+      const a = messages[chatID]?.find((m) => m.id === messageID)?.attachments?.[attachmentIndex];
+      if (flags.toolFails || !a) return answer({ isError: true, content: [{ type: 'text', text: `Could not read "/Users/x/${a?.fileName}" for message ${messageID}` }] });
+      if (flags.inline) return answer({ content: [{ type: 'text', text: 'Saved.' }, { type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }] });
+      const path = join(mkdtempSync(join(tmpdir(), 'beeper-')), a.fileName ?? 'photo.png');
+      writeFileSync(path, PNG);
+      return answer({ content: [{ type: 'text', text: `Saved to ${path}` }] });
+    }
     if (route === 'GET assets/serve') {
       if (flags.noServe || !/^(mxc|localmxc|file):/.test(q.get('url'))) return out({ code: 'BAD_URL' }, 400);
+      // The real one serves files only from its own folder.
+      if (/^file:/.test(q.get('url')) && !/BeeperTexts/.test(q.get('url'))) return out({ code: 'FORBIDDEN' }, 403);
       const up = uploads.get(q.get('url').split('/sent/')[1]);
       return res.writeHead(200, { 'content-type': 'application/octet-stream' }), res.end(up?.bytes ?? (q.get('url').endsWith('plan') ? '%PDF-1.4 plan' : PNG));
     }
