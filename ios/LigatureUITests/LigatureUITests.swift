@@ -591,7 +591,8 @@ final class LigatureUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         element("inbox-filter-signal").tap()
         sleep(1)
-        let signal = rows.matching(NSPredicate(format: "label CONTAINS %@", "Sent you the address here")).firstMatch
+        // The latest on Signal is theirs too, and its last message is a file.
+        let signal = rows.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Ava Chen", "File")).firstMatch
         XCTAssertTrue(signal.waitForExistence(timeout: 3), "no Signal conversation")
         signal.tap()
         XCTAssertTrue(bubble("Sent you the address here").waitForExistence(timeout: 5), "Signal didn’t open")
@@ -614,15 +615,18 @@ final class LigatureUITests: XCTestCase {
         // Signal only, texts only, and email in its own tab.
         sleep(1)
         shot("ui-messages-tabs")
-        let all = rows.count
+        // Only the rows on screen count, so go by what they say: each text here ends the same way.
+        let texts = rows.matching(NSPredicate(format: "label CONTAINS %@", "Running ten minutes late"))
+        XCTAssertTrue(texts.count > 0 && texts.count < rows.count, "\(texts.count) of \(rows.count) are texts")
         element("inbox-filter-signal").tap()
         sleep(1)
         shot("ui-messages-signal")
-        let signal = rows.count
-        XCTAssertTrue(signal > 0 && signal < all, "Signal shows \(signal) of \(all)")
+        XCTAssertTrue(rows.count > 0, "no Signal conversations")
+        XCTAssertEqual(texts.count, 0, "Signal shows texts")
         element("inbox-filter-imessage").tap()
         sleep(1)
-        XCTAssertEqual(rows.count, all - signal, "texts aren’t the rest")
+        XCTAssertTrue(texts.count > 0, "no texts")
+        XCTAssertEqual(rows.count, texts.count, "Texts shows Signal")
         element("inbox-filter-all").tap()
         app.buttons["Emails"].firstMatch.tap()
         sleep(1)
