@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Every recent conversation with anyone in Ligatures, whichever way it came, the latest first.
+/// Every recent conversation with anyone in Ligatures, the latest first, with a tab for messages and one for email.
 /// Signal, iMessage and texts come live from your Mac, and email from Gmail.
 struct MessagesListView: View {
     @Environment(Store.self) private var store
@@ -21,9 +21,13 @@ struct MessagesListView: View {
         let inbox = store.inbox
         let rows = matching(inbox.rows)
         let above = Set(rows.map { $0.chat?.message.id ?? $0.mail?.id ?? "" })
-        let more = hits.filter { !above.contains($0.chat?.message.id ?? $0.mail?.id ?? "") }
+        let found = inbox.shown(hits, inbox.tab)
+        let more = found.filter { !above.contains($0.chat?.message.id ?? $0.mail?.id ?? "") }
         NavigationStack {
             List {
+                kinds
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                 ForEach(inbox.errors, id: \.self) { e in
                     Text(e).font(.app(.subheadline)).foregroundStyle(.red)
                 }
@@ -63,7 +67,7 @@ struct MessagesListView: View {
                 if let hitError {
                     Text(hitError).font(.app(.subheadline)).foregroundStyle(.red).listRowBackground(Color.clear)
                 }
-                if inbox.hasOlder, !rows.isEmpty || !inbox.loading {
+                if inbox.hasOlder, !rows.isEmpty || !inbox.loading, !(searching && rows.isEmpty) {
                     Button { Task { await inbox.older() } } label: {
                         if inbox.loading { ProgressView() } else { Text("Show Older").font(.app(.body, .medium)) }
                     }
@@ -76,20 +80,25 @@ struct MessagesListView: View {
             .overlay {
                 if rows.isEmpty, more.isEmpty, hitError == nil, inbox.errors.isEmpty {
                     if !inbox.available {
-                        ContentUnavailableView("No Messages", systemImage: "bubble.left.and.bubble.right",
-                                               description: Text("Connect a Mac in Ligatures on the web for Signal, iMessage and texts. Connect Gmail from any contact with an email address."))
+                        ContentUnavailableView(inbox.tab == .mail ? "No Email" : "No Messages", systemImage: inbox.tab == .mail ? "envelope" : "bubble.left.and.bubble.right",
+                                               description: Text(inbox.tab == .mail ? "Connect Gmail from any contact with an email address." : "Connect a Mac in Ligatures on the web for Signal, iMessage and texts."))
                     } else if inbox.loading || searching {
                         ProgressView()
                     } else if !search.isEmpty {
-                        ContentUnavailableView("No Matches", systemImage: "magnifyingglass")
+                        ContentUnavailableView {
+                            Label("No Matches", systemImage: "magnifyingglass")
+                        } actions: {
+                            if elsewhere { Button(inbox.tab == .mail ? "Look in Messages" : "Look in Emails") { inbox.tab = other } }
+                        }
                     } else {
-                        ContentUnavailableView("No Messages", systemImage: "bubble.left.and.bubble.right", description: Text("No recent conversations with your contacts."))
+                        ContentUnavailableView(nothing, systemImage: inbox.tab == .mail ? "envelope" : "bubble.left.and.bubble.right", description: Text("Nothing recent with your contacts."))
                     }
                 }
             }
             .refreshable { await inbox.refresh() }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search messages")
             .task(id: search) { await look() }
+            .task(id: Showing(tab: inbox.tab, filter: inbox.filter, people: store.inboxPeople)) { await inbox.fill() }
             .navigationTitle("Messages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -149,7 +158,7 @@ struct MessagesListView: View {
         hits = []
         hitError = nil
         let words = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        searching = words.count > 1 && store.inbox.available
+        searching = words.count > 1 && store.inbox.searchable
         guard searching else { return }
         try? await Task.sleep(for: .milliseconds(500))
         guard !Task.isCancelled else { return }
@@ -174,6 +183,57 @@ struct MessagesListView: View {
 
     private func openCard(_ id: String) { card = id }
 
+    // MARK: - Tabs and filters
+
+    /// A change to any of these can leave the list short.
+    private struct Showing: Equatable {
+        let tab: InboxModel.Kind
+        let filter: String
+        let people: Set<String>
+    }
+
+    private var other: InboxModel.Kind { store.inbox.tab == .mail ? .chats : .mail }
+    private var elsewhere: Bool { !matching(store.inbox.rows(other)).isEmpty || !store.inbox.shown(hits, other).isEmpty }
+    private var nothing: String {
+        if store.inbox.tab == .mail { return "No Email" }
+        return ["signal": "No Signal Conversations", "imessage": "No Texts"][store.inbox.filter] ?? "No Messages"
+    }
+
+    private var kinds: some View {
+        @Bindable var inbox = store.inbox
+        return VStack(alignment: .leading, spacing: 10) {
+            Picker("Show", selection: $inbox.tab) {
+                Text("Messages").tag(InboxModel.Kind.chats)
+                Text("Emails").tag(InboxModel.Kind.mail)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("inbox-tabs")
+            if inbox.tab == .chats, inbox.available {
+                HStack(spacing: 8) {
+                    filter("", "All")
+                    filter("signal", "Signal")
+                    filter("imessage", "Texts")
+                }
+            }
+        }
+    }
+
+    private func filter(_ id: String, _ name: String) -> some View {
+        let on = store.inbox.filter == id
+        return Button { store.inbox.filter = id } label: {
+            HStack(spacing: 6) {
+                if !id.isEmpty { ServiceIcon(service: id, size: 15) }
+                Text(name).font(.app(.subheadline, on ? .semibold : .regular)).foregroundStyle(on ? Color.primary : Color.secondary)
+            }
+            .padding(.horizontal, 13).padding(.vertical, 7)
+            .overlay { Capsule().strokeBorder(on ? Theme.ink : Theme.line, lineWidth: 1) }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("inbox-filter-\(id.isEmpty ? "all" : id)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
     // MARK: - Rows
 
     private func people(_ r: InboxRow) -> [ContactRow] { r.contacts.compactMap { store.row($0) } }
@@ -195,11 +255,6 @@ struct MessagesListView: View {
         return by + m.summary
     }
 
-    private func about(_ r: InboxRow) -> String {
-        guard let c = r.chat else { return "Email" }
-        return c.group ? "\(chatServiceName(c.service)) group with \(names(r))" : chatServiceName(c.service)
-    }
-
     private func matching(_ rows: [InboxRow]) -> [InboxRow] {
         let words = search.lowercased().split(separator: " ")
         guard !words.isEmpty else { return rows }
@@ -211,8 +266,29 @@ struct MessagesListView: View {
 
     private func row(_ r: InboxRow) -> some View {
         let person = people(r).first
+        let several = r.chat?.group == true || people(r).count > 1
         return HStack(alignment: .top, spacing: 12) {
-            Avatar(url: person?.photoUrl ?? "", initials: person?.initials ?? "?", size: 44)
+            Group {
+                if several {
+                    Image(systemName: "person.2")
+                        .font(.system(size: 18))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.line, in: Circle())
+                        .accessibilityHidden(true)
+                } else {
+                    Avatar(url: person?.photoUrl ?? "", initials: person?.initials ?? "?", size: 44)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if let c = r.chat {
+                    ServiceIcon(service: c.service, size: 17)
+                        .padding(2)
+                        .background(Theme.paper, in: Circle())
+                        .offset(x: 6, y: 5)
+                        .accessibilityLabel(chatServiceName(c.service))
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(title(r)).font(.app(.body, r.unread ? .bold : .medium)).lineLimit(1)
@@ -222,13 +298,32 @@ struct MessagesListView: View {
                 }
                 if let m = r.mail { Text(m.title).font(.app(.subheadline)).lineLimit(1) }
                 Text(said(r)).font(.app(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
-                Text(about(r)).font(.app(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                if r.chat?.group == true { Text("Group with \(names(r))").font(.app(.caption)).foregroundStyle(.secondary).lineLimit(1) }
             }
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Signal’s mark, or a green bubble for iMessage and texts.
+private struct ServiceIcon: View {
+    let service: String
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if service == "signal" {
+                // From Simple Icons (CC0).
+                Image("Signal").resizable().renderingMode(.template).foregroundStyle(Color(red: 0.227, green: 0.463, blue: 0.941))
+            } else {
+                Image(systemName: "bubble.left.fill").resizable().foregroundStyle(Color(red: 0.184, green: 0.659, blue: 0.31))
+            }
+        }
+        .scaledToFit()
+        .frame(width: size, height: size)
     }
 }
 

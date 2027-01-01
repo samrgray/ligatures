@@ -651,13 +651,15 @@ struct InboxRow: Identifiable, Hashable {
 
     var unread: Bool { (chat?.unread ?? 0) > 0 || mail?.unread == true }
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
+    /// “signal”, “imessage” or “email”.
+    var service: String { chat?.service ?? "email" }
 }
 
-/// Every recent conversation with anyone in Ligatures, whichever way it came, the latest first.
+/// Every recent conversation with anyone in Ligatures, the latest first: messages in one tab, email in the other.
 @MainActor
 @Observable
 final class InboxModel {
-    enum Kind: CaseIterable { case chats, mail }
+    enum Kind: String, CaseIterable { case chats, mail }
 
     private struct Source {
         var rows: [String: InboxRow] = [:]
@@ -672,27 +674,49 @@ final class InboxModel {
     @ObservationIgnored private let store: Store
     private var sources: [Kind: Source] = [.chats: Source(), .mail: Source()]
 
-    init(store: Store) { self.store = store }
+    /// The tab you chose, kept on this iPhone. Until you choose, it’s the one that’s connected.
+    private var picked: Kind?
+    var tab: Kind {
+        get { picked ?? (uses(.mail) && !uses(.chats) ? .mail : .chats) }
+        set { picked = newValue; UserDefaults.standard.set(newValue.rawValue, forKey: "inboxTab") }
+    }
+    /// “signal” or “imessage”, or empty for both.
+    var filter: String {
+        didSet { UserDefaults.standard.set(filter, forKey: "inboxFilter") }
+    }
 
-    private func uses(_ k: Kind) -> Bool {
+    init(store: Store) {
+        self.store = store
+        picked = UserDefaults.standard.string(forKey: "inboxTab").flatMap(Kind.init)
+        filter = UserDefaults.standard.string(forKey: "inboxFilter") ?? ""
+    }
+
+    func uses(_ k: Kind) -> Bool {
         k == .chats ? store.macMessages == "on" : store.accounts.contains { $0.canReadEmail == true }
     }
 
-    private var live: [(kind: Kind, source: Source)] { Kind.allCases.filter { uses($0) }.map { (kind: $0, source: sources[$0]!) } }
+    /// Whether the tab on show is connected.
+    var available: Bool { uses(tab) }
+    /// Whether either is.
+    var searchable: Bool { Kind.allCases.contains(where: uses) }
+    var loading: Bool { let s = sources[tab]!; return available && (s.at == nil || s.busy && s.next != nil) }
+    var hasOlder: Bool { let s = sources[tab]!; return available && s.next != nil && s.error == nil }
+    var errors: [String] { let s = sources[tab]!; return available ? s.error.map { [$0] } ?? s.errors : [] }
 
-    var available: Bool { !live.isEmpty }
-    var loading: Bool { live.contains { $0.source.busy && ($0.source.at == nil || $0.source.next != nil) } || live.contains { $0.source.at == nil } }
-    var hasOlder: Bool { live.contains { $0.source.next != nil && $0.source.error == nil } }
-    var errors: [String] { live.flatMap { s in s.source.error.map { [$0] } ?? s.source.errors } }
+    /// The tab on show, newest first.
+    var rows: [InboxRow] { rows(tab) }
 
-    /// Newest first, as far back as every source has been read, so nothing is missing in between.
-    var rows: [InboxRow] {
-        let on = live.map(\.source)
-        let floor = on.filter { $0.next != nil && $0.error == nil }.map(\.from).max() ?? 0
-        let known = Set(store.contacts.map(\.id))
-        return on.flatMap { Array($0.rows.values) }
-            .filter { $0.at >= floor && $0.contacts.contains(where: known.contains) }
-            .sorted { $0.at == $1.at ? $0.id < $1.id : $0.at > $1.at }
+    func rows(_ k: Kind) -> [InboxRow] {
+        guard uses(k) else { return [] }
+        return shown(Array(sources[k]!.rows.values), k).sorted { $0.at == $1.at ? $0.id < $1.id : $0.at > $1.at }
+    }
+
+    /// What belongs in a tab: in the filter you chose, with someone it’s meant to show.
+    func shown(_ all: [InboxRow], _ k: Kind) -> [InboxRow] {
+        let people = store.inboxPeople
+        return all.filter { r in
+            (r.chat != nil) == (k == .chats) && (k == .mail || filter.isEmpty || r.service == filter) && r.contacts.contains(where: people.contains)
+        }
     }
 
     /// Called every few seconds while the list shows.
@@ -707,7 +731,8 @@ final class InboxModel {
     func peek() async { await refresh(.chats, every: 50) }
 
     var hasUnread: Bool {
-        uses(.chats) && sources[.chats]!.rows.values.contains { r in r.unread && r.contacts.contains { store.row($0) != nil } }
+        let people = store.inboxPeople
+        return uses(.chats) && sources[.chats]!.rows.values.contains { r in r.unread && r.contacts.contains(where: people.contains) }
     }
 
     func refresh() async {
@@ -721,17 +746,21 @@ final class InboxModel {
         let first = sources[k]!.at == nil
         if let at = sources[k]!.at, Date().timeIntervalSince(at) < seconds { return }
         await load(k)
-        // A page of email can hold few people you know, so look a little further the first time.
-        if first, k == .mail { await older() }
+        if first { await fill(k) }
     }
 
-    /// Reads further back in whichever source is holding the list up.
-    func older() async {
-        let want = rows.count + 25
-        for _ in 0..<6 where rows.count < want {
-            guard !Task.isCancelled,
-                  let k = live.filter({ $0.source.next != nil && $0.source.error == nil }).max(by: { $0.source.from < $1.source.from })?.kind,
-                  !sources[k]!.busy else { return }
+    /// A page can hold few of what you’re looking for, so look a little further if the list is short.
+    func fill(_ k: Kind? = nil) async {
+        let k = k ?? tab
+        if sources[k]!.at != nil, rows(k).count < 10 { await older(k) }
+    }
+
+    /// Reads further back in one tab.
+    func older(_ k: Kind? = nil) async {
+        let k = k ?? tab
+        let want = rows(k).count + 25
+        for _ in 0..<6 where rows(k).count < want {
+            guard !Task.isCancelled, uses(k), sources[k]!.next != nil, sources[k]!.error == nil, !sources[k]!.busy else { return }
             await load(k, older: true)
         }
     }
@@ -781,13 +810,12 @@ final class InboxModel {
         }
     }
 
-    /// Every message with these words, however far back, in conversations with contacts.
+    /// Every message with these words, however far back, in both tabs. `shown` picks out one tab’s.
     func search(_ words: String) async -> (rows: [InboxRow], error: String?) {
         async let chats = chatHits(words)
         async let mail = mailHits(words)
         let (a, b) = await (chats, mail)
-        let known = Set(store.contacts.map(\.id))
-        return ((a.rows + b.rows).filter { $0.contacts.contains(where: known.contains) }.sorted { $0.at > $1.at }, a.error ?? b.error)
+        return ((a.rows + b.rows).sorted { $0.at > $1.at }, a.error ?? b.error)
     }
 
     private func chatHits(_ words: String) async -> (rows: [InboxRow], error: String?) {

@@ -537,6 +537,26 @@ final class LigatureUITests: XCTestCase {
         button.tap()
         let rows = app.descendants(matching: .any).matching(identifier: "inbox-row")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+        // Signal only, texts only, and email in its own tab.
+        sleep(1)
+        shot("ui-messages-tabs")
+        let all = rows.count
+        element("inbox-filter-signal").tap()
+        sleep(1)
+        shot("ui-messages-signal")
+        let signal = rows.count
+        XCTAssertTrue(signal > 0 && signal < all, "Signal shows \(signal) of \(all)")
+        element("inbox-filter-imessage").tap()
+        sleep(1)
+        XCTAssertEqual(rows.count, all - signal, "texts aren’t the rest")
+        element("inbox-filter-all").tap()
+        app.buttons["Emails"].firstMatch.tap()
+        sleep(1)
+        shot("ui-messages-emails")
+        XCTAssertFalse(element("inbox-filter-all").exists, "email has the message filters")
+        XCTAssertTrue(rows.firstMatch.exists, "no email")
+        app.segmentedControls.buttons["Messages"].firstMatch.tap()
+        XCTAssertTrue(element("inbox-filter-all").waitForExistence(timeout: 3))
         let field = app.searchFields.firstMatch
         if !field.exists { app.swipeDown() }
         XCTAssertTrue(field.waitForExistence(timeout: 3), "no search")
