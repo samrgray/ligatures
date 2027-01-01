@@ -78,7 +78,7 @@ struct EmailSection: View {
     @Environment(\.webAuthenticationSession) private var webAuth
     @State private var messages: [MailSummary] = []
     @State private var next: String?
-    @State private var shown = 3
+    @State private var shown = 8
     @State private var loading = false
     @State private var loaded = false
     @State private var errors: [String] = []
@@ -90,7 +90,7 @@ struct EmailSection: View {
     private var connected: Bool { store.accounts.contains { $0.canReadEmail == true } }
 
     var body: some View {
-        CardSection(title: "Email", note: connected ? "Live from Gmail. Ligatures doesn’t keep a copy." : nil) {
+        CardSection(note: connected ? "Live from Gmail. Ligatures doesn’t keep a copy." : nil, line: false) {
             if !connected {
                 Text("See recent email with them here, and reply. Google will ask you to let Ligatures read and send your Gmail.")
                     .font(.app(.subheadline))

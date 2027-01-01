@@ -41,6 +41,68 @@ struct ContactDetailView: View {
     /// The middle of their photo: the place on the map is level with it.
     @State private var photoMidY: CGFloat = 0
     @State private var showPlaceMap = false
+    private enum Tab { case details, messages }
+    @State private var tab = Tab.details
+    @State private var kind = InboxModel.Kind.chats
+
+    /// What the Messages tab can show: messages, emails, both, or neither (so no tabs).
+    private var kinds: [InboxModel.Kind] {
+        guard let d = detail, d.archived == nil else { return [] }
+        var kinds: [InboxModel.Kind] = []
+        if store.macMessages == "on", !d.card.phones.isEmpty || !d.card.emails.isEmpty { kinds.append(.chats) }
+        if !d.card.emails.isEmpty, store.accounts.contains(where: { $0.provider == "google" }) { kinds.append(.mail) }
+        return kinds
+    }
+
+    /// Details, and messages and emails. The line under them is the next section’s own.
+    private var tabs: some View {
+        HStack(spacing: 22) {
+            tabButton(.details, "Details")
+            tabButton(.messages, "Messages")
+            Spacer(minLength: 0)
+        }
+        .padding(.bottom, -22)
+    }
+
+    private func tabButton(_ t: Tab, _ name: String) -> some View {
+        let on = tab == t
+        return Button { tab = t } label: {
+            Text(name)
+                .font(.app(.body, on ? .semibold : .medium))
+                .foregroundStyle(on ? Theme.ink : Color.secondary)
+                .frame(minHeight: 44)
+                .overlay(alignment: .bottom) { Rectangle().fill(on ? Theme.ink : Color.clear).frame(height: 2) }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(t == .details ? "card-details" : "card-messages")
+    }
+
+    /// Messages and emails with them, split the way the Messages tab is.
+    @ViewBuilder
+    private func messagesTab(_ d: ContactDetail) -> some View {
+        let shown = kinds.contains(kind) ? kind : kinds.first ?? .chats
+        VStack(alignment: .leading, spacing: 18) {
+            if kinds.count > 1 {
+                Picker("Show", selection: $kind) {
+                    Text("Messages").tag(InboxModel.Kind.chats)
+                    Text("Emails").tag(InboxModel.Kind.mail)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("card-kinds")
+            }
+            if active {
+                if shown == .chats {
+                    ChatSection(id: id, name: d.card.displayName)
+                } else {
+                    EmailSection(id: id, name: d.card.displayName, emails: unique(d.card.emails).map(\.value))
+                }
+            }
+        }
+        .padding(.top, 20)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 0.5) }
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -48,31 +110,30 @@ struct ContactDetailView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     topBar
                     header
-                    if let d = detail {
-                        googleSections(d)
-                    } else if row != nil {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20)
-                    }
-                    if let archived {
-                        CardSection {
-                            Text("Archived \(Date(timeIntervalSince1970: archived.at / 1000).formatted(date: .abbreviated, time: .omitted)). \(detail?.draft == true ? "Restore brings it back as a draft." : "Not in Google Contacts; everything is kept here. Restore puts them back in Google\(archived.groups.contains { $0 != "contactGroups/myContacts" } ? ", on the same lists" : "").")")
-                                .font(.app(.subheadline))
-                                .foregroundStyle(.secondary)
-                                .cardRow(first: true)
-                        }
+                    if !kinds.isEmpty { tabs }
+                    if tab == .messages, !kinds.isEmpty, let d = detail {
+                        messagesTab(d)
                     } else {
-                        if let row { listsSection(row) }
-                        if row != nil { RelationshipsSection(id: id, editing: $editingRelationship) }
-                        if row != nil { RemindersSection(id: id, editing: $editingReminder) }
-                        if let d = detail, active, store.macMessages == "on", !d.card.phones.isEmpty || !d.card.emails.isEmpty {
-                            ChatSection(id: id, name: d.card.displayName)
+                        if let d = detail {
+                            googleSections(d)
+                        } else if row != nil {
+                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20)
                         }
-                        if let d = detail, active, !d.card.emails.isEmpty, store.accounts.contains(where: { $0.provider == "google" }) {
-                            EmailSection(id: id, name: d.card.displayName, emails: unique(d.card.emails).map(\.value))
+                        if let archived {
+                            CardSection {
+                                Text("Archived \(Date(timeIntervalSince1970: archived.at / 1000).formatted(date: .abbreviated, time: .omitted)). \(detail?.draft == true ? "Restore brings it back as a draft." : "Not in Google Contacts; everything is kept here. Restore puts them back in Google\(archived.groups.contains { $0 != "contactGroups/myContacts" } ? ", on the same lists" : "").")")
+                                    .font(.app(.subheadline))
+                                    .foregroundStyle(.secondary)
+                                    .cardRow(first: true)
+                            }
+                        } else {
+                            if let row { listsSection(row) }
+                            if row != nil { RelationshipsSection(id: id, editing: $editingRelationship) }
+                            if row != nil { RemindersSection(id: id, editing: $editingReminder) }
                         }
+                        yourFields
+                        if !pastFields.isEmpty { pastSection }
                     }
-                    yourFields
-                    if !pastFields.isEmpty { pastSection }
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, inCard ? topInset + 6 : 24)

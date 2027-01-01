@@ -5,7 +5,7 @@ import SwiftUI
 // Recent Signal, iMessage and text messages with a contact, and sending from here. The models are
 // in Chats.swift.
 
-/// The latest few messages on a contact’s card. Tap for the whole conversation.
+/// The latest messages, in a card’s Messages tab. Tap for the whole conversation.
 struct ChatSection: View {
     let id: String
     let name: String
@@ -17,9 +17,9 @@ struct ChatSection: View {
     @State private var group: ChatGroup?
 
     var body: some View {
-        CardSection(title: "Messages", note: "Signal, iMessage and texts, live from your Mac. Ligatures doesn’t keep a copy.") {
+        CardSection(note: "Signal, iMessage and texts, live from your Mac. Ligatures doesn’t keep a copy.", line: false) {
             if let model {
-                let recent = Array(model.shown.suffix(3))
+                let recent = Array(model.shown.suffix(8))
                 if !recent.isEmpty {
                     Button { open = true } label: {
                         ChatBubbles(messages: recent, contactId: id)

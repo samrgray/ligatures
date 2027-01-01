@@ -20,6 +20,8 @@ struct CardLabel: View {
 struct CardSection<Content: View>: View {
     var title: String? = nil
     var note: String? = nil
+    /// The line above it. Off when something else is directly above.
+    var line = true
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -31,8 +33,8 @@ struct CardSection<Content: View>: View {
                 Text(note).font(.app(.footnote)).foregroundStyle(.secondary)
             }
         }
-        .padding(.top, 24)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 0.5) }
+        .padding(.top, line ? 24 : 0)
+        .overlay(alignment: .top) { if line { Rectangle().fill(Theme.line).frame(height: 0.5) } }
     }
 }
 

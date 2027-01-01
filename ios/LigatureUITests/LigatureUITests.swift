@@ -486,12 +486,17 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No Archived Contacts"].waitForExistence(timeout: 3), "restore didn’t empty the archive")
     }
 
-    /// The card’s Messages section opens the conversation, and a message can be sent from it.
+    /// The card’s Messages tab opens the conversation, and a message can be sent from it.
     func testChatHistoryAndSend() {
         app.terminate()
         app.launchArguments = ["-demo", "-screen", "detail"]
         app.launch()
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
+        XCTAssertFalse(element("chat-recent").exists, "messages are still with the details")
+        shot("ui-card-details")
+        element("card-messages").tap()
+        XCTAssertTrue(element("chat-recent").waitForExistence(timeout: 5), "no messages in the Messages tab")
+        shot("ui-card-messages")
         let open = element("chat-open")
         for _ in 0..<6 where !onScreen(open) { app.swipeUp(); sleep(1) }
         shot("ui-chat-card")
@@ -680,6 +685,8 @@ final class LigatureUITests: XCTestCase {
         app.launchArguments = ["-demo", "-screen", "detail"]
         app.launch()
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
+        element("card-messages").tap()
+        app.segmentedControls.buttons["Emails"].firstMatch.tap()
         let row = element("email-row")
         for _ in 0..<6 where !onScreen(row) { app.swipeUp(); sleep(1) }
         row.tap()
@@ -709,12 +716,14 @@ final class LigatureUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: "chat-bubble").matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    /// The card’s Email section opens a message, and a reply can be sent from it.
+    /// The card’s Messages tab has email too: it opens a message, and a reply can be sent from it.
     func testEmailHistoryAndReply() {
         app.terminate()
         app.launchArguments = ["-demo", "-screen", "detail"]
         app.launch()
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
+        element("card-messages").tap()
+        app.segmentedControls.buttons["Emails"].firstMatch.tap()
         let row = element("email-row")
         for _ in 0..<6 where !onScreen(row) { app.swipeUp(); sleep(1) }
         shot("ui-email-list")
