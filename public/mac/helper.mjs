@@ -10,7 +10,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const VERSION = 3; // raise HELPER_VERSION in lib/mac.ts with this
+const VERSION = 4; // raise HELPER_VERSION in lib/mac.ts with this
 const PING = 25_000;
 const FILE_MAX = 40 * 1024 * 1024;
 const PIECE = 512 * 1024; // files travel in pieces this big, each after its request’s ID
@@ -418,7 +418,8 @@ export class Beeper {
 
   /**
    * An attachment’s bytes. Beeper says where a file is in several ways: its own mxc:// or localmxc://
-   * address, a file:// address, or (iMessage) a plain path on this Mac. Tries each until one works.
+   * address, a file:// address, a plain path on this Mac, or (PNGs in iMessage) asset://, which hides a
+   * path and which its API then refuses. Tries each until one works.
    */
   async asset(a, timeout) {
     const tried = [];
@@ -438,7 +439,9 @@ export class Beeper {
       }
     };
     for (const from of new Set([a.id, a.srcURL].filter(Boolean))) {
-      const url = from.startsWith('/') ? pathToFileURL(from).href : from.startsWith('~/') ? pathToFileURL(join(homedir(), from.slice(2))).href : from;
+      if (/^asset:\/\/[^/]*\/(hw|dt)\//.test(from)) throw new HelperError('no_photo', 'Handwritten and Digital Touch messages can’t be shown here. Open it on your phone.');
+      const at = assetPath(from) ?? from;
+      const url = at.startsWith('/') ? fileAddress(at) : at.startsWith('~/') ? fileAddress(join(homedir(), at.slice(2))) : at;
       const kind = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1].toLowerCase();
       // An ID that isn’t an address, or something on the web: never fetched from here.
       if (!kind || kind === 'http' || kind === 'https') {
@@ -452,13 +455,15 @@ export class Beeper {
           : await attempt(`${kind} download`, async () => {
               const r = await this.call('/v1/assets/download', { method: 'POST', body: { url }, timeout });
               if (!r.srcURL) throw new HelperError('no file', '');
-              return serve(r.srcURL.startsWith('/') ? pathToFileURL(r.srcURL).href : r.srcURL);
+              return serve(r.srcURL.startsWith('/') ? fileAddress(r.srcURL) : r.srcURL);
             }));
       if (got) return got;
     }
     // Says how it failed, never which file.
     const why = tried.join(', ') || 'no address';
     log(`attachment failed: ${why}`);
+    if (/disk: (EPERM|EACCES)/.test(why)) throw new HelperError('no_photo', `Your Mac won’t let Ligatures read files from Messages (${why}). On the Mac, open System Settings › Privacy & Security › Full Disk Access, click +, press Command-Shift-G, and add ${process.execPath}`);
+    if (/disk: ENOENT/.test(why)) throw new HelperError('no_photo', `It isn’t downloaded to your Mac (${why}). Open the conversation in Messages there, then try again.`);
     throw new HelperError('no_photo', `Beeper didn’t hand it over (${why}).`);
   }
 
@@ -737,6 +742,16 @@ const imageType = (b) =>
   : b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp'
   : null;
 
+/** The path inside asset://<account>/<path, as hex>: how Beeper’s iMessage code gives a PNG’s address. */
+function assetPath(address) {
+  const hex = /^asset:\/\/[^/]*\/((?:[0-9a-f]{2})+)$/i.exec(address)?.[1];
+  const path = hex && Buffer.from(hex, 'hex').toString('utf8');
+  return path && /^~?\//.test(path) ? path : null;
+}
+
+/** A path as a file:// address, written the way Beeper writes its own. */
+const fileAddress = (path) => pathToFileURL(path).href.replaceAll('~', '%7E');
+
 /** A file straight from disk, if Beeper won’t serve it: only from where Messages and Beeper keep attachments. */
 async function readAttachment(path) {
   const library = join(homedir(), 'Library');
@@ -748,7 +763,8 @@ async function readAttachment(path) {
 
 /** A photo any browser can show, at most 1600 pixels across. iPhone photos are often HEIC. */
 async function showable(bytes) {
-  const type = imageType(bytes);
+  // Apple’s own kind of PNG, which browsers can’t open, is always converted.
+  const type = bytes.subarray(0, 64).includes('CgBI') ? null : imageType(bytes);
   if (type && bytes.length < (type === 'image/gif' ? 8 : 0.5) * 1024 * 1024) return { type, bytes };
   const dir = await mkdtemp(join(tmpdir(), 'ligatures-'));
   try {
