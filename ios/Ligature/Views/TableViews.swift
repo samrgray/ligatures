@@ -34,7 +34,6 @@ struct ContactsTable: View {
     let open: (String) -> Void
 
     @Environment(Store.self) private var store
-    @State private var scrollX: CGFloat = 0
     @State private var editing: CellRef?
     @State private var text = ""
     @FocusState private var focused: Bool
@@ -58,6 +57,8 @@ struct ContactsTable: View {
         /// Where the held column started, from the table’s left, and the sideways scroll then.
         let startLeft: CGFloat
         let startScroll: CGFloat
+        /// The sideways scroll now: it moves while a column is held at an edge.
+        var scroll: CGFloat
         var dx: CGFloat = 0
         /// The finger, across the window (for scrolling at the edges).
         var fingerX: CGFloat = 0
@@ -266,9 +267,6 @@ struct ContactsTable: View {
                     .padding(.bottom, 12)
             }
         }
-        .onScrollGeometryChange(for: CGFloat.self) { g in g.contentOffset.x + g.contentInsets.leading } action: { _, x in
-            scrollX = max(0, x)
-        }
         .sheet(item: $picking) { ref in datePicker(ref) }
         .sheet(item: $listsFor) { c in ListPickerView(ids: [c.id], accountId: c.accountId) }
         .confirmationDialog(columnMenu?.label ?? "", isPresented: Binding(get: { columnMenu != nil }, set: { if !$0 { columnMenu = nil } }),
@@ -307,9 +305,10 @@ struct ContactsTable: View {
 
     // MARK: Moving columns
 
-    /// The sideways scroll, read straight from the scroll view while it’s moving under a drag.
+    /// The sideways scroll, read straight from the scroll view. Don’t keep it in state: that
+    /// would sort and redraw the whole table on every frame of a swipe.
     private var scrollNow: CGFloat {
-        guard let v = scrollBox.view else { return scrollX }
+        guard let v = scrollBox.view else { return 0 }
         return v.contentOffset.x + v.adjustedContentInset.left
     }
 
@@ -326,7 +325,7 @@ struct ContactsTable: View {
     /// The held column follows the finger (and the scroll); the rest sit in their slots.
     private func heldOffset(_ id: String, _ cols: [(def: TableColumnDef, width: CGFloat)]) -> CGFloat {
         guard let d = colDrag, d.id == id else { return 0 }
-        return d.startLeft + d.dx + (scrollX - d.startScroll) - left(id, cols)
+        return d.startLeft + d.dx + (d.scroll - d.startScroll) - left(id, cols)
     }
 
     private func startColumnDrag(_ id: String, _ cols: [(def: TableColumnDef, width: CGFloat)]) {
@@ -334,7 +333,8 @@ struct ContactsTable: View {
         // The held heading owns the finger: stop the table panning under it (edges still auto-scroll).
         scrollBox.view?.panGestureRecognizer.isEnabled = false
         withAnimation(.snappy(duration: 0.18)) {
-            colDrag = ColumnDrag(id: id, order: cols.map(\.def.id), startLeft: left(id, cols), startScroll: scrollNow)
+            let x = scrollNow
+            colDrag = ColumnDrag(id: id, order: cols.map(\.def.id), startLeft: left(id, cols), startScroll: x, scroll: x)
         }
         Task { await autoScrollColumns() }
     }
@@ -466,8 +466,6 @@ struct ContactsTable: View {
                     ))
                     .accessibilityHidden(true)
                     .offset(x: e.x - 11)
-                    // Not under the photos, which stay put while the rest scrolls.
-                    .allowsHitTesting(e.x - 11 > scrollX + photoColumn)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: 30, alignment: .topLeading)
@@ -487,6 +485,7 @@ struct ContactsTable: View {
                     let x = min(maxX, max(minX, v.contentOffset.x + step))
                     if x != v.contentOffset.x {
                         v.setContentOffset(CGPoint(x: x, y: v.contentOffset.y), animated: false)
+                        colDrag?.scroll = scrollNow
                         colDrag?.moved = true
                         reflowColumns()
                     }
@@ -505,10 +504,8 @@ struct ContactsTable: View {
 
     private func header(_ cols: [(def: TableColumnDef, width: CGFloat)]) -> some View {
         HStack(spacing: 0) {
-            Theme.card
-                .frame(width: photoColumn, height: 30)
-                .offset(x: scrollX)
-                .zIndex(1)
+            // Room for the corner over the photos, drawn on top below.
+            Color.clear.frame(width: photoColumn, height: 30)
             ForEach(Array(cols.enumerated()), id: \.element.def.id) { i, col in
                 let held = colDrag?.id == col.def.id
                 // A plain tap, not a Button: a Button keeps the touch, so the hold below never fired.
@@ -563,6 +560,15 @@ struct ContactsTable: View {
         }
         .background(Theme.card)
         .overlay(alignment: .topLeading) { if colDrag == nil { resizeHandles(cols) } }
+        // Above the headings and their grips, so neither can be touched once they’re under it.
+        .overlay(alignment: .topLeading) {
+            Theme.card
+                .frame(width: photoColumn, height: 30)
+                .contentShape(Rectangle())
+                .onTapGesture {}
+                .accessibilityHidden(true)
+                .staysPutSideways()
+        }
         .overlay(alignment: .bottom) { Divider() }
     }
 
@@ -608,7 +614,7 @@ struct ContactsTable: View {
             // The “+” sits on the join; both rows draw it, so it’s whole whichever row is on top.
             .overlay(alignment: .bottomTrailing) { if below { pairPlus.offset(y: PairPlus.size / 2) } }
             .overlay(alignment: .topTrailing) { if above { pairPlus.offset(y: -PairPlus.size / 2) } }
-            .offset(x: scrollX)
+            .staysPutSideways()
             .zIndex(1)
             ForEach(Array(cols.enumerated()), id: \.element.def.id) { i, col in
                 cell(c, col.def)
@@ -826,6 +832,16 @@ private struct ZoomSource: ViewModifier {
 
 extension View {
     func matchedTransitionSourceIfAvailable(id: String) -> some View { modifier(ZoomSource(id: id)) }
+}
+
+private extension View {
+    /// Holds a view at the left edge while the table scrolls sideways. It’s placed as part of the
+    /// scroll itself, so it never trails a frame behind and nothing else is redrawn.
+    func staysPutSideways() -> some View {
+        visualEffect { content, proxy in
+            content.offset(x: max(0, -proxy.frame(in: .scrollView).minX))
+        }
+    }
 }
 
 /// Reaches the UIKit scroll view behind a SwiftUI one, for what SwiftUI doesn’t offer:

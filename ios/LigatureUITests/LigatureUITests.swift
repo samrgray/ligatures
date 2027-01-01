@@ -217,6 +217,25 @@ final class LigatureUITests: XCTestCase {
                              "dragging the Company heading didn’t move it past Email")
     }
 
+    func testPhotosStayPutWhenTableScrollsSideways() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-nopins", "-screen", "table"]
+        app.launch()
+        let photo = app.buttons["Open Jonah Albrecht"]
+        let company = app.buttons["Company"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 8), "no table")
+        sleep(1)
+        let photoX = photo.frame.minX, companyX = company.frame.minX
+        app.swipeLeft()
+        sleep(1)
+        shot("ui-table-photos-pinned")
+        XCTAssertLessThan(company.frame.minX, companyX - 50, "the table didn’t scroll sideways")
+        XCTAssertEqual(photo.frame.minX, photoX, accuracy: 1, "the photos didn’t stay put")
+        // The photo takes touches where it’s drawn.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: photoX + photo.frame.width / 2, dy: photo.frame.midY)).tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), "tapping the photo after scrolling didn’t open the card")
+    }
+
     func testTogetherRowOpensBoth() {
         app.terminate()
         app.launchArguments = ["-demo", "-nopins"]
