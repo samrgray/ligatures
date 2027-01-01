@@ -702,6 +702,14 @@ final class InboxModel {
         _ = await (chats, mail)
     }
 
+    /// A quick look for the tab bar’s dot, when Messages isn’t showing. Only conversations
+    /// count: reading an email here doesn’t mark it read in Gmail, so its dot would never go.
+    func peek() async { await refresh(.chats, every: 50) }
+
+    var hasUnread: Bool {
+        uses(.chats) && sources[.chats]!.rows.values.contains { r in r.unread && r.contacts.contains { store.row($0) != nil } }
+    }
+
     func refresh() async {
         async let chats: Void = refresh(.chats, every: 0)
         async let mail: Void = refresh(.mail, every: 0)

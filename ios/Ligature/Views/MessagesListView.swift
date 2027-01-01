@@ -3,11 +3,7 @@ import SwiftUI
 /// Every recent conversation with anyone in Ligatures, whichever way it came, the latest first.
 /// Signal, iMessage and texts come live from your Mac, and email from Gmail.
 struct MessagesListView: View {
-    /// Opens someone’s card (the sheet closes first).
-    var open: (String) -> Void
-
     @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var chat: InboxRow?
     @State private var mail: InboxRow?
@@ -18,6 +14,8 @@ struct MessagesListView: View {
     @State private var writing = false
     /// Someone picked in New Message, to write to.
     @State private var someone: ContactRow?
+    /// Whose card is open over this.
+    @State private var card: String?
 
     var body: some View {
         let inbox = store.inbox
@@ -95,13 +93,13 @@ struct MessagesListView: View {
             .navigationTitle("Messages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { writing = true } label: { Image(systemName: "square.and.pencil") }
                         .accessibilityLabel("New Message")
                         .accessibilityIdentifier("new-message")
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            .tabBar(shown: card == nil)
             .sheet(isPresented: $writing) {
                 NewMessageView { id in
                     // Without a Mac, their card has the other ways to reach them.
@@ -135,6 +133,7 @@ struct MessagesListView: View {
                 }
             }
         }
+        .personCard($card)
         .task(id: phase == .active) {
             while phase == .active, !Task.isCancelled {
                 await inbox.poll()
@@ -173,10 +172,7 @@ struct MessagesListView: View {
 
     private func model(_ c: InboxChat, _ contact: String) -> ChatModel { store.chatModel(contact, group: c.asGroup) }
 
-    private func openCard(_ id: String) {
-        dismiss()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { open(id) }
-    }
+    private func openCard(_ id: String) { card = id }
 
     // MARK: - Rows
 
