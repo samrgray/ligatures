@@ -91,7 +91,7 @@ struct MessagesListView: View {
                             if elsewhere { Button(inbox.tab == .mail ? "Look in Messages" : "Look in Emails") { inbox.tab = other } }
                         }
                     } else {
-                        ContentUnavailableView(nothing, systemImage: inbox.tab == .mail ? "envelope" : "bubble.left.and.bubble.right", description: Text("Nothing recent with your contacts."))
+                        ContentUnavailableView(nothing, systemImage: inbox.tab == .mail ? "envelope" : "bubble.left.and.bubble.right", description: Text("Nothing recent with \(store.viewingName.map { "anyone in \($0)" } ?? "your contacts")."))
                     }
                 }
             }
@@ -102,6 +102,7 @@ struct MessagesListView: View {
             .navigationTitle("Messages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) { ListSwitcher(title: "Messages") }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { writing = true } label: { Image(systemName: "square.and.pencil") }
                         .accessibilityLabel("New Message")

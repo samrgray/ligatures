@@ -79,6 +79,39 @@ final class LigatureUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Hosts"].exists, "a sublist shows among the top-level tabs")
     }
 
+    /// A list chosen in Contacts also decides what Messages and Reminders show, and can be changed from there.
+    func testTheListAppliesEverywhere() {
+        let work = app.buttons["Work"].firstMatch
+        XCTAssertTrue(work.waitForExistence(timeout: 10), "no Work tab")
+        work.tap()
+        element("tab-reminders").tap()
+        let switcher = element("list-switcher")
+        XCTAssertTrue(switcher.waitForExistence(timeout: 5), "no list switcher in Reminders")
+        XCTAssertTrue(switcher.label.contains("Work"), "Reminders doesn’t name the list: \(switcher.label)")
+        XCTAssertTrue(app.staticTexts["Birthday dinner: book a table"].exists, "a reminder for someone on Work is missing")
+        XCTAssertFalse(app.staticTexts["Send the book club pick"].exists, "a reminder for someone else still shows")
+        sleep(1)
+        shot("ui-list-reminders")
+
+        element("tab-messages").tap()
+        let rows = app.descendants(matching: .any).matching(identifier: "inbox-row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "no conversations for Work")
+        sleep(1)
+        shot("ui-list-messages")
+        XCTAssertFalse(rows.containing(NSPredicate(format: "label CONTAINS %@", "Zoe Abernathy")).firstMatch.exists, "a conversation with someone else still shows")
+
+        // Everyone again, from here; the other tabs follow.
+        element("list-switcher").firstMatch.tap()
+        sleep(1)
+        shot("ui-list-switcher")
+        tapMenuItem("All Contacts")
+        element("tab-reminders").tap()
+        XCTAssertTrue(app.staticTexts["Send the book club pick"].waitForExistence(timeout: 3), "the other reminders didn’t come back")
+        element("tab-contacts").tap()
+        XCTAssertTrue(app.buttons["Work"].firstMatch.waitForExistence(timeout: 3), "Contacts is still in the list")
+        XCTAssertTrue(app.buttons["Book Club"].firstMatch.exists || app.buttons["📚 Book Club"].firstMatch.exists, "the other lists didn’t come back")
+    }
+
     /// Two lists side by side: add everyone only on one to the other, undo it, and change one person.
     func testCompareLists() {
         XCTAssertTrue(app.buttons["Lists"].firstMatch.waitForExistence(timeout: 5))
