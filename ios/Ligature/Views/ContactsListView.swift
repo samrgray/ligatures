@@ -632,6 +632,7 @@ struct ContactsListView: View {
                     .font(.app(.footnote))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
         }
