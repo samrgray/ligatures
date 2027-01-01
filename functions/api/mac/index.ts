@@ -13,7 +13,8 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
   const mac = await macFor(env, user.id);
   const online = !!mac && (await macOnline(env, user.id));
   // The optional typing extras: { signal: true } is on and working, false is on but not working.
-  const { typing } = online ? await askMac<{ typing: object }>(env, user.id, 'status', {}).catch(() => ({ typing: {} })) : { typing: {} };
+  // null when the Mac didn’t say.
+  const { typing } = online ? await askMac<{ typing: object }>(env, user.id, 'status', {}).catch(() => ({ typing: null })) : { typing: null };
   return json({ available: true, mac: mac && { name: mac.name, connectedAt: mac.created_at, online, typing } });
 };
 

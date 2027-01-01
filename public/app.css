@@ -519,7 +519,7 @@ dialog.columns-dlg { width: min(680px, calc(100vw - 32px)); }
 .past-value { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dlg-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
 .toast {
-  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1d1d1f; color: #fff; padding: 10px 16px; border-radius: 10px;
+  position: fixed; inset: auto auto 24px 50%; margin: 0; border: 0; transform: translateX(-50%); background: #1d1d1f; color: #fff; padding: 10px 16px; border-radius: 10px;
   font-size: 13px; max-width: min(520px, calc(100vw - 32px)); box-shadow: var(--shadow); z-index: 10;
 }
 /* “Copied”, just above the copy button. */
@@ -1643,7 +1643,8 @@ dialog.merge-dlg { width: min(520px, calc(100vw - 32px)); max-height: calc(100dv
 .dlg p.merge-note { color: var(--text); }
 .merge-foot { font-size: 12px; color: var(--secondary); margin-bottom: -6px; }
 .merge-foot .link { font-size: 12px; }
-.mac-extra { display: flex; flex-direction: column; gap: 10px; }
+.mac-extra { display: flex; flex-direction: column; gap: 10px; padding: 12px 0 16px; border-bottom: 1px solid var(--row-line); }
+.mac-extra:last-child { border-bottom: 0; }
 .mac-extra p, .mac-extra ul { margin: 0; line-height: 1.5; }
 .mac-extra ul { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .mac-extra a { color: var(--accent); }

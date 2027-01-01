@@ -150,6 +150,12 @@ function toast(msg, ms = 4000, action = null) {
     el.append(b);
   }
   el.hidden = false;
+  // In the top layer, and put there again each time, so it’s never behind an open dialog.
+  if (el.showPopover) {
+    el.popover = 'manual';
+    if (el.matches(':popover-open')) el.hidePopover();
+    el.showPopover();
+  }
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (el.hidden = true), ms);
 }

@@ -657,7 +657,8 @@ async function send(d, st, key) {
 
 /* Settings ----------------------------------------------------------------------------------- */
 
-const mac = { info: null, command: '', extra: null, error: '', timer: null };
+// `extra` is the typing extra whose steps are open, and `turningOff` which steps those are.
+const mac = { info: null, command: '', extra: null, turningOff: false, error: '', timer: null };
 
 export function macSettings() {
   if (app.session()?.messages === 'off' || !app.session()?.messages) return '';
@@ -695,10 +696,9 @@ const PROTECTIONS = `<p>This uses <a href="https://docs.bluebubbles.app" target=
 
 /** The two optional extras. Each has its own switch, on the Mac itself. */
 function typingRows(m, row) {
-  const state = (s) => (!(s in (m.typing ?? {})) ? 'Off' : m.typing[s] ? 'On' : 'On, but not working right now');
-  const line = (s, name) => row(name, m.online ? state(s) : 'Can’t check while the Mac is out of reach', `<button type="button" class="btn" data-mac="extra" data-extra="${s}" aria-expanded="${mac.extra === s}">${s in (m.typing ?? {}) ? 'Turn Off…' : 'Set Up…'}</button>`);
+  const state = (s) => (!m.online ? 'Can’t check while the Mac is out of reach' : !m.typing ? 'Couldn’t check just now' : !(s in m.typing) ? 'Off' : m.typing[s] ? 'On' : 'On, but not working right now');
   const s = mac.extra;
-  const off = s && s in (m.typing ?? {});
+  const off = mac.turningOff;
   const command = s && `curl -fsSL ${location.origin}/mac/typing.sh | bash -s -- ${s}${off ? ' off' : ''}`;
   const run = `<div class="mac-command"><code>${esc(command)}</code><button type="button" class="btn" data-mac="copy-extra" data-command="${esc(command)}">Copy</button></div>`;
   const restore = `<ol class="mac-steps">
@@ -707,7 +707,7 @@ function typingRows(m, row) {
       <li>In Utilities, open Terminal and type <code>csrutil enable</code>, then restart.</li>
       <li>In Terminal, <code>csrutil status</code> should now say “enabled”.</li>
     </ol>`;
-  const about = !s ? '' : `<div class="mac-extra">${
+  const about = !s ? '' : `<div class="mac-extra" id="mac-extra">${m.online ? '' : `<p><b>${esc(m.name)} isn’t reachable right now.</b> Wake it and check that it’s online before you start.</p>`}${
     off
       ? `<p>Paste this into Terminal on the Mac.</p>${run}${s === 'imessage' ? `<p>Then turn the Mac’s protections back on:</p>${restore}` : '<p>Then, in Signal on your phone, open Settings, Linked devices, and remove “Ligatures typing”.</p>'}`
       : s === 'signal'
@@ -717,9 +717,13 @@ function typingRows(m, row) {
            <p>To go ahead, follow <a href="https://docs.bluebubbles.app/private-api/installation" target="_blank" rel="noopener noreferrer">BlueBubbles’ steps</a> to turn both off and its Private API on. Skip its options for reaching the server from the internet. Then paste this into Terminal on the Mac.</p>${run}
            <p>To turn both protections back on later:</p>${restore}`
   }</div>`;
+  // The steps open right under the button that shows them.
+  const line = (x, name) => row(name, state(x), `<button type="button" class="btn" data-mac="extra" data-extra="${x}" aria-expanded="${s === x}"${s === x ? ' aria-controls="mac-extra"' : ''}>${s === x ? 'Hide Steps' : x in (m.typing ?? {}) ? 'Turn Off…' : 'Set Up…'}</button>`) + (s === x ? about : '');
   return `<h4>Typing Indicators</h4><p>Optional. Shows when someone is typing to you, and shows them when you are. Beeper doesn’t offer this, so each needs something extra on the Mac. For conversations with one person, not groups.</p>
-    <div class="set-group">${line('signal', 'Signal')}${line('imessage', 'iMessage')}</div>${about}`;
+    <div class="set-group">${line('signal', 'Signal')}${line('imessage', 'iMessage')}</div>`;
 }
+
+const gently = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
 const macDraw = () => {
   const el = document.getElementById('mac-settings');
@@ -736,32 +740,49 @@ export async function macShown() {
     mac.info = await app.api('/mac');
     mac.error = '';
     if (mac.info.mac) mac.command = '';
+    const typing = mac.info.mac?.typing;
+    if (mac.extra && !mac.turningOff && typing && mac.extra in typing) {
+      // It was just set up, so its steps are done. After turning one off there’s more to read, so those stay.
+      const name = mac.extra === 'signal' ? 'Signal' : 'iMessage';
+      app.toast(typing[mac.extra] ? `Typing indicators are on for ${name}.` : `Typing indicators are set up for ${name}, but aren’t working yet.`);
+      mac.extra = null;
+    }
     app.session().messages = mac.info.mac ? 'on' : 'none';
   } catch (e) {
     mac.error = e.message;
   }
-  if (macDraw() && document.getElementById('settings-dlg')?.open) mac.timer = setTimeout(macShown, mac.command ? 4000 : 20_000);
+  clearTimeout(mac.timer); // another check may have finished meanwhile
+  if (macDraw() && document.getElementById('settings-dlg')?.open) mac.timer = setTimeout(macShown, mac.command || mac.extra ? 4000 : 20_000);
+}
+
+async function copyCommand(text) {
+  const copied = await navigator.clipboard.writeText(text).then(() => true, () => false);
+  app.toast(copied ? 'Copied.' : 'Your browser didn’t allow copying. Click the command to select it, then copy it.');
 }
 
 async function macClick(what, t) {
   try {
     if (what === 'extra') {
-      mac.extra = mac.extra === t.dataset.extra ? null : t.dataset.extra;
+      const s = t.dataset.extra;
+      mac.extra = mac.extra === s ? null : s;
+      mac.turningOff = s in (mac.info?.mac?.typing ?? {});
       macDraw();
-      return document.querySelector(`[data-extra="${t.dataset.extra}"]`)?.focus();
+      const button = document.querySelector(`[data-extra="${s}"]`);
+      button?.focus({ preventScroll: true });
+      if (mac.extra) button?.closest('.set-row').scrollIntoView({ block: 'start', behavior: gently() });
+      return macShown(); // and keep a closer eye on it while the steps are open
     }
     if (what === 'copy-extra') {
-      await navigator.clipboard.writeText(t.dataset.command);
-      return app.toast('Copied.');
+      return copyCommand(t.dataset.command);
     }
     if (what === 'connect') {
       mac.command = (await app.api('/mac', { method: 'POST' })).command;
       macDraw();
+      document.getElementById('mac-settings')?.scrollIntoView({ block: 'start', behavior: gently() });
       return macShown();
     }
     if (what === 'copy') {
-      await navigator.clipboard.writeText(mac.command);
-      return app.toast('Copied.');
+      return copyCommand(mac.command);
     }
     if (what === 'remove') {
       if (!(await app.confirm({ title: 'Disconnect this Mac?', body: 'Signal, iMessage and texts will no longer show in Ligatures. Your messages stay on the Mac.', action: 'Disconnect' }))) return;
