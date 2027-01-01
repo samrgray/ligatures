@@ -1509,6 +1509,15 @@ dialog.export-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100d
 .rem-chip button:hover { background: var(--hover); color: var(--text); }
 .rem-chip button svg { width: 12px; height: 12px; }
 
+/* A card’s two tabs: details, and messages and emails with them. */
+.card-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--border); }
+.card-tabs button { margin-bottom: -1px; padding: 0 0 9px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--secondary); font-size: 14px; font-weight: 500; }
+.card-tabs button:hover { color: var(--text); }
+.card-tabs button[aria-pressed='true'] { border-bottom-color: var(--text); color: var(--text); font-weight: 600; }
+.card-messages { display: flex; flex-direction: column; gap: 16px; }
+.card-messages > .seg { align-self: flex-start; }
+.card-messages > .own { border-top: 0; padding-top: 0; }
+
 /* A conversation on its own, opened from the Messages page: it fills the panel, with writing at the bottom. */
 .drawer.thread { width: min(560px, 100%); }
 .thread-bar { flex-wrap: nowrap; }

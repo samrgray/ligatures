@@ -126,7 +126,7 @@ function mailRow(d, st, m, subject = true) {
 
 function inner(d) {
   const st = stateFor(d);
-  const head = '<div class="own-h"><h2 id="mail-h">Email</h2><p>Live from Gmail. Ligatures doesn’t keep a copy.</p></div>';
+  const head = '<p class="mail-note">Live from Gmail. Ligatures doesn’t keep a copy.</p>';
   if (!reads()) {
     return `${head}<p class="mail-note">See recent email with them here, and reply. Google will ask you to let Ligatures read and send your Gmail. ${esc(app.unverified())}</p>
       <div><button type="button" class="btn" data-mail="connect">Connect Gmail…</button></div>`;
@@ -178,10 +178,12 @@ export function mailAlone(d) {
   return `<section class="mail alone" id="mail" aria-label="Email">${alone(d, stateFor(d), only())}</section>`;
 }
 
-/** The Email section of a contact’s card. Empty if they have no email address. */
+/** Whether a contact’s card has email: not if they have no address. */
+export const hasMail = (d) => !app.session()?.off?.includes('gmail') && googleAccounts().length > 0 && emailsOf(d).length > 0;
+
+/** Email on a contact’s card, in its Messages tab. */
 export function mailSection(d) {
-  if (app.session()?.off?.includes('gmail') || !googleAccounts().length || !emailsOf(d).length) return '';
-  return `<section class="own mail" id="mail" aria-labelledby="mail-h">${inner(d)}</section>`;
+  return `<section class="own mail" id="mail" aria-label="Emails">${inner(d)}</section>`;
 }
 
 /** Redraw just this section, keeping your place in what you’re typing. */

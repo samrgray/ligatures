@@ -193,7 +193,7 @@ function groups(st) {
 
 function inner(d) {
   const st = stateFor(d);
-  const head = '<div class="own-h"><h2 id="chats-h">Messages</h2><p>Signal, iMessage and texts, live from your Mac. Ligatures doesn’t keep a copy.</p></div>';
+  const head = '<p class="mail-note">Signal, iMessage and texts, live from your Mac. Ligatures doesn’t keep a copy.</p>';
   const list = visible(st);
   const loading = st.status === 'idle' || st.status === 'loading';
   const more = list.length > st.shown || st.next;
@@ -285,12 +285,14 @@ function placeIn(el) {
   };
 }
 
-/** The Messages section of a contact’s card. Only there once a Mac is connected. */
+/** Whether a contact’s card has messages: only once a Mac is connected. */
+export const hasChats = (d) => on() && addresses(d).length > 0;
+
+/** Messages on a contact’s card, in its Messages tab. */
 export function chatsSection(d) {
-  if (!on() || !addresses(d).length) return '';
   const st = stateFor(d);
   if (st.alone) Object.assign(st, { alone: false, group: null, found: null }); // back from its own view
-  return `<section class="own mail chats" id="chats" aria-labelledby="chats-h">${inner(d)}</section>`;
+  return `<section class="own mail chats" id="chats" aria-label="Messages">${inner(d)}</section>`;
 }
 
 /** Redraw just this section, keeping your place in what you’re typing. */
@@ -576,7 +578,7 @@ async function record(d, st, key) {
       onTick: (s) => {
         const t = document.querySelector('#chats [data-rec-time]');
         if (t) t.textContent = clock(s);
-        if (app.contact()?.id !== d.id) stopRecording(false);
+        if (app.contact()?.id !== d.id || !document.getElementById('chats')) stopRecording(false);
       },
       onAutoStop: () => stopRecording(true),
     });

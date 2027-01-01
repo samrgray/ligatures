@@ -5,11 +5,11 @@ import {
 } from './messaging.js';
 import { ROLES, otherId, relationshipBody, roleLabel, roleOf, togetherGroups, togetherName } from './relations.js';
 import { demoApi, demoOn, setDemo } from './demo.js';
-import { initMail, linked, mailAlone, mailSection, mailShown, openMail } from './email.js';
+import { hasMail, initMail, linked, mailAlone, mailSection, mailShown, openMail } from './email.js';
 import { devicesSettings, initDevices, loadDevices } from './devices.js';
 import { deletedNotice, openDeleteAccount } from './account.js';
 import { initMove, moveSettings, openMove, openRestore, undoMoved } from './move.js';
-import { chatAlone, chatsSection, chatsShown, initChats, macSettings, macShown, openChat, startWriting } from './chats.js';
+import { chatAlone, chatsSection, chatsShown, hasChats, initChats, macSettings, macShown, openChat, startWriting } from './chats.js';
 import { clearInbox, drawInbox, findInbox, initInbox, listChanged, markInbox, refreshInbox } from './inbox.js';
 import { initNewChat } from './new-chat.js';
 import { initMentions, mentionHtml, mentionLinks } from './mentions.js';
@@ -1770,6 +1770,7 @@ async function select(id, push = true, { thread = null, from = null } = {}) {
   if (S.mode !== 'view' && !(await confirmDiscard())) return false;
   draft = null;
   S.mode = 'view';
+  if (id !== S.selectedId || from || thread) S.cardTab = 'details'; // each card opens on its details
   S.selectedId = id;
   S.thread = thread;
   S.threadFrom = from;
@@ -3491,6 +3492,37 @@ function renderThread(el) {
   if (!row.find && matchMedia('(hover: hover)').matches) startWriting(d);
 }
 
+/** What a card’s Messages tab can show: messages, emails, both, or neither (so no tabs). */
+const messageKinds = (d) => (d.archived ? [] : [hasChats(d) && 'chats', hasMail(d) && 'mail'].filter(Boolean));
+
+function cardTabs() {
+  const tab = (id, name) => `<button type="button" data-action="card-tab" data-tab-id="${id}" aria-pressed="${id === (S.cardTab ?? 'details')}">${name}</button>`;
+  return `<div class="card-tabs" role="group" aria-label="Show">${tab('details', 'Details')}${tab('messages', 'Messages')}</div>`;
+}
+
+/** Messages and emails with them, split the way the Messages page is. */
+function messagesTab(d, kinds) {
+  const kind = kinds.includes(S.cardKind) ? S.cardKind : kinds[0];
+  const pick = (id, name) => `<button type="button" data-action="card-kind" data-kind="${id}" aria-pressed="${id === kind}">${name}</button>`;
+  return `<div class="card-messages">
+      ${kinds.length > 1 ? `<div class="seg" role="group" aria-label="Show">${pick('chats', 'Messages')}${pick('mail', 'Emails')}</div>` : ''}
+      ${kind === 'chats' ? chatsSection(d) : mailSection(d)}
+    </div>`;
+}
+
+/** Switches tabs on a card, staying where you are on it. */
+function showCardTab(what) {
+  Object.assign(S, what);
+  const el = $('#detail');
+  const at = el.querySelector('.detail-body')?.scrollTop ?? 0;
+  const focused = document.activeElement?.dataset;
+  const again = focused?.tabId ? `[data-tab-id="${focused.tabId}"]` : focused?.kind ? `[data-kind="${focused.kind}"]` : '';
+  for (const m of el.querySelectorAll('audio, video')) m.pause();
+  renderDetail();
+  el.querySelector('.detail-body').scrollTop = at;
+  if (again) el.querySelector(again)?.focus({ preventScroll: true });
+}
+
 function renderDetail() {
   const el = $('#detail');
   if (!el) return;
@@ -3556,6 +3588,52 @@ function renderDetail() {
   const past = S.session.fields.filter((f) => !fieldApplies(f, d.account.id, c.groups) && (d.fields[f.id] ?? '') !== '');
   const hasOwn = Object.keys(d.fields).length > 0;
 
+  const kinds = messageKinds(d);
+  const onMessages = S.cardTab === 'messages' && kinds.length > 0;
+  const details = () => `${
+        rows.length
+          ? `<dl class="props">${rows.map(([k, v]) => `<dt>${h(k)}</dt><dd>${v}</dd>`).join('')}</dl>`
+          : `<p class="props empty">No details in ${h(d.account.providerName)}.</p>`
+      }
+
+      ${d.archived ? '' : relationshipsSection(d.id)}
+
+      ${d.archived ? '' : remindersSection(d.id)}
+
+      <section class="own" aria-labelledby="own-h">
+        <div class="own-h">
+          <h2 id="own-h">Your fields</h2>
+          <p>Only in Ligatures. Never synced to Google, iPhone or Mac.</p>
+        </div>
+        ${
+          fields.length
+            ? `<dl class="props">${fields
+                .map(ownFieldRow)
+                .join('')}</dl>`
+            : listSections.length
+              ? ''
+              : `<p class="empty">No fields yet. <button class="link" data-action="fields">Add one</button>.</p>`
+        }
+        <div class="own-status" id="own-status" role="status" aria-live="polite"></div>
+      </section>
+
+      ${listSections
+        .map(
+          (l, i) => `<section class="own list-fields" aria-labelledby="lf-h-${i}">
+            <div class="own-h"><h2 id="lf-h-${i}">${h(l.name)}</h2><p>Fields for this list.</p></div>
+            <dl class="props">${l.fields.map(ownFieldRow).join('')}</dl>
+          </section>`,
+        )
+        .join('')}
+
+      ${past.length ? pastFieldsSection(past, d) : ''}
+
+      ${d.merge ? `<div class="merge-foot">Merged with ${h(listOf(d.merge.names))} on ${h(new Date(d.merge.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}. <button type="button" class="link" data-action="unmerge">Undo Merge</button></div>` : ''}
+      <div id="edit-foot">${editFoot(d)}</div>
+      <div class="foot">${h(d.account.providerName)}${d.account.label && d.account.label !== d.account.providerName ? ` · ${h(d.account.label)}` : ''} · Synced ${h(ago(d.syncedAt))}${
+        hasOwn && !d.linked ? ' · Linking to Google…' : ''
+      }</div>`;
+
   el.innerHTML = `${toolbar}
     <div class="detail-body"><div class="sheet">
       ${
@@ -3590,53 +3668,8 @@ function renderDetail() {
         </div>
       </div>
 
-      ${
-        rows.length
-          ? `<dl class="props">${rows.map(([k, v]) => `<dt>${h(k)}</dt><dd>${v}</dd>`).join('')}</dl>`
-          : `<p class="props empty">No details in ${h(d.account.providerName)}.</p>`
-      }
-
-      ${d.archived ? '' : relationshipsSection(d.id)}
-
-      ${d.archived ? '' : remindersSection(d.id)}
-
-      ${d.archived ? '' : chatsSection(d)}
-
-      ${d.archived ? '' : mailSection(d)}
-
-      <section class="own" aria-labelledby="own-h">
-        <div class="own-h">
-          <h2 id="own-h">Your fields</h2>
-          <p>Only in Ligatures. Never synced to Google, iPhone or Mac.</p>
-        </div>
-        ${
-          fields.length
-            ? `<dl class="props">${fields
-                .map(ownFieldRow)
-                .join('')}</dl>`
-            : listSections.length
-              ? ''
-              : `<p class="empty">No fields yet. <button class="link" data-action="fields">Add one</button>.</p>`
-        }
-        <div class="own-status" id="own-status" role="status" aria-live="polite"></div>
-      </section>
-
-      ${listSections
-        .map(
-          (l, i) => `<section class="own list-fields" aria-labelledby="lf-h-${i}">
-            <div class="own-h"><h2 id="lf-h-${i}">${h(l.name)}</h2><p>Fields for this list.</p></div>
-            <dl class="props">${l.fields.map(ownFieldRow).join('')}</dl>
-          </section>`,
-        )
-        .join('')}
-
-      ${past.length ? pastFieldsSection(past, d) : ''}
-
-      ${d.merge ? `<div class="merge-foot">Merged with ${h(listOf(d.merge.names))} on ${h(new Date(d.merge.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}. <button type="button" class="link" data-action="unmerge">Undo Merge</button></div>` : ''}
-      <div id="edit-foot">${editFoot(d)}</div>
-      <div class="foot">${h(d.account.providerName)}${d.account.label && d.account.label !== d.account.providerName ? ` · ${h(d.account.label)}` : ''} · Synced ${h(ago(d.syncedAt))}${
-        hasOwn && !d.linked ? ' · Linking to Google…' : ''
-      }</div>
+      ${kinds.length ? cardTabs() : ''}
+      ${onMessages ? messagesTab(d, kinds) : details()}
     </div></div>`;
 
   for (const ta of el.querySelectorAll('textarea.own-input')) autosize(ta);
@@ -3706,6 +3739,7 @@ initNewChat({
     // Everything you’ve said to each other, whichever way it went, unless email is all there is.
     if (S.session?.messages === 'on' && contactById(id)?.phone) return openThread({ key: `with ${id}`, id: null, group: false, service: null, contacts: [id] });
     if (!(await select(id)) || S.detail?.id !== id) return;
+    showCardTab({ cardTab: 'messages' });
     await startWriting(S.detail);
   },
   started: refreshInbox,
@@ -6400,6 +6434,10 @@ document.addEventListener('click', async (e) => {
       return clearSelection();
     case 'close-detail':
       return closeDrawer();
+    case 'card-tab':
+      return showCardTab({ cardTab: t.dataset.tabId });
+    case 'card-kind':
+      return showCardTab({ cardKind: t.dataset.kind });
     case 'thread-card':
       $('#thread-people')?.hidePopover();
       return select(t.dataset.id, true, { from: S.thread });
