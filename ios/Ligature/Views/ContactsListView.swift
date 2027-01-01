@@ -7,6 +7,7 @@ enum ListFilter: Hashable {
 
 struct ContactsListView: View {
     @Environment(Store.self) private var store
+    @Environment(TabsModel.self) private var appTabs
     @Environment(\.openURL) private var openURL
     @AppStorage("sortByFirst") private var sortByFirst = false
     /// How big photos are in the list and table (and so how tall rows are). Pinch to change it.
@@ -105,12 +106,9 @@ struct ContactsListView: View {
         if showTable { return max(28, CGFloat(tablePhotoSize) * 0.85) + 20 + (selecting ? 38 : 0) }
         return 20 + CGFloat(photoSize) + 12 + (selecting ? 40 : 0)
     }
+    @State private var startedDemo = false
     @State private var showNew = false
     @State private var showBulkAdd = false
-    @State private var showLog = false
-    @State private var showReminders = false
-    @State private var showMessages = false
-    @State private var snoozing: ReminderEditTarget?
     @State private var showSettings = false
     @State private var showLists = false
     @State private var comparing = false
@@ -331,19 +329,18 @@ struct ContactsListView: View {
                             ContactsTable(items: visible, filter: filter, selecting: selecting, selection: $selection,
                                           current: opened == nil ? nil : shownId,
                                           startSelecting: startSelecting, showColumns: $showColumns) { open($0) }
-                                .contentMargins(.bottom, showsTalk ? 76 : 0, for: .scrollContent)
                                 .simultaneousGesture(pinch)
                                 .environment(\.cardZoomNamespace, cardZoom)
                                 .id(filter)
                         } else {
                             page(filter)
-                                .contentMargins(.bottom, showsTalk ? 76 : 0, for: .scrollContent)
                                 .simultaneousGesture(pinch)
                         }
                     }
                 }
             }
-            .overlay(alignment: .bottom) { if showsTalk { talkButton } }
+            // Selecting has its own bar there, and a card covers the screen.
+            .tabBar(shown: !selecting && opened == nil)
             .background(PaperBackground())
             .environment(\.photoSize, CGFloat(showTable ? tablePhotoSize : photoSize))
             .environment(\.editMode, $editMode)
@@ -428,22 +425,6 @@ struct ContactsListView: View {
                                 .disabled(store.contacts.isEmpty)
                         }
                     }
-                    // Only once there are some to show. The map’s bar has no room for it.
-                    if !showMap, store.macMessages == "on" || store.accounts.contains(where: { $0.canReadEmail == true }) {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button { showMessages = true } label: { Image(systemName: "bubble.left.and.bubble.right") }
-                                .accessibilityLabel("Messages")
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        let overdue = store.reminders.contains { !$0.done && $0.date <= .now && store.row($0.contactId) != nil }
-                        Button { showReminders = true } label: {
-                            Image(systemName: overdue ? "bell.badge" : "bell")
-                                .symbolRenderingMode(overdue ? .palette : .monochrome)
-                                .foregroundStyle(Color.red, Color.accentColor)
-                        }
-                        .accessibilityLabel(overdue ? "Reminders, some overdue" : "Reminders")
-                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { startSearching() } label: { Image(systemName: "magnifyingglass") }
                             .accessibilityLabel("Search")
@@ -495,24 +476,7 @@ struct ContactsListView: View {
                 }
             }
         }
-        .sheet(isPresented: $showLog) {
-            if case let .list(accountId, _) = filter { LogUpdatesView(accountId: accountId) } else { LogUpdatesView() }
-        }
         .sheet(isPresented: $showSettings, onDismiss: { store.applyFont() }) { SettingsView() }
-        .sheet(isPresented: $showReminders) { RemindersListView { open($0) } }
-        .sheet(isPresented: $showMessages) { MessagesListView { open($0) } }
-        .sheet(item: $snoozing) { t in ReminderEditor(contactId: t.contactId, existing: t.existing, snoozing: true) }
-        // Snooze… on a notification: choose the new time here.
-        .onChange(of: store.snoozeRequest, initial: true) { _, id in
-            guard let id else { return }
-            store.snoozeRequest = nil
-            Task {
-                if !store.reminders.contains(where: { $0.id == id }) { await store.loadReminders() }
-                guard let r = store.reminders.first(where: { $0.id == id }) else { return }
-                showReminders = false
-                snoozing = ReminderEditTarget(contactId: r.contactId, existing: r, snoozing: true)
-            }
-        }
         .sheet(isPresented: $showLists) { ManageListsView() }
         .sheet(isPresented: $comparing) { CompareListsView(start: currentRef.flatMap { $0.id == "contactGroups/myContacts" ? nil : $0 }) }
         .confirmationDialog(tabMenu?.list.name ?? "", isPresented: Binding(get: { tabMenu != nil }, set: { if !$0 { tabMenu = nil } }),
@@ -588,6 +552,9 @@ struct ContactsListView: View {
                 .presentationDetents([.medium, .large])
         }
         .onAppear(perform: openDemoScreen)
+        .onChange(of: filter, initial: true) { _, f in
+            if case let .list(accountId, _) = f { appTabs.account = accountId } else { appTabs.account = nil }
+        }
         // Tapping a reminder’s notification opens their card.
         .onChange(of: store.openRequest, initial: true) { _, id in
             guard let id else { return }
@@ -697,25 +664,6 @@ struct ContactsListView: View {
             }
         }
         }
-    }
-
-    /// Log Updates sits over the list, in reach of a thumb. Out of the way while selecting or searching.
-    private var showsTalk: Bool { !showMap && !selecting && !searching && !store.accounts.isEmpty }
-
-    private var talkButton: some View {
-        Button { showLog = true } label: {
-            Image(systemName: "mic.fill")
-                .font(.system(size: 21, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .background(Circle().fill(Theme.brand))
-                .shadow(color: Theme.shadow.opacity(0.25), radius: 8, y: 3)
-        }
-        .buttonStyle(.plain)
-        .padding(.bottom, 10)
-        .accessibilityLabel("Log Updates")
-        .accessibilityHint("Say who you saw and what’s new")
-        .accessibilityIdentifier("log-updates")
     }
 
     private var tabStrip: some View {
@@ -1088,7 +1036,7 @@ struct ContactsListView: View {
                                      mapSpot = MapSpot(ids: ids)
                                  }
                              })
-        .ignoresSafeArea(edges: .bottom)
+        .ignoresSafeArea(edges: selecting ? .bottom : [])
         .overlay(alignment: .top) {
             if types.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -1115,7 +1063,7 @@ struct ContactsListView: View {
                 .padding(.vertical, 6)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
                 .padding(.leading, 12)
-                .padding(.bottom, selecting ? 8 : 40)
+                .padding(.bottom, 8)
         }
         .overlay(alignment: .topTrailing) {
             Button { addingPin = true } label: {
@@ -1180,14 +1128,15 @@ struct ContactsListView: View {
     }
 
     private func openDemoScreen() {
+        // Only the first time: this runs again whenever you come back to this tab.
+        guard !startedDemo else { return }
+        startedDemo = true
         // Demo runs start on the list unless they ask for the map.
         if store.demo { layout = store.demoScreen == "table" ? "table" : ["map", "mapspot"].contains(store.demoScreen ?? "") ? "map" : "list" }
         guard store.demo, opened == nil, let screen = store.demoScreen else { return }
         let ava = store.contacts.first { $0.givenName == "Ava" }?.id ?? store.contacts.first?.id
         switch screen {
         case "detail", "edit", "lists", "fields": if let ava { open(ava) }
-        case "reminders": showReminders = true
-        case "messages": showMessages = true
         case "together", "relate": open("demo-0")
         case "select":
             editMode = .active
@@ -1210,7 +1159,6 @@ struct ContactsListView: View {
             query = "ch"
             searching = true
         case "manage": showLists = true
-        case "log": showLog = true
         case "settings": showSettings = true
         default: break
         }

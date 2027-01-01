@@ -227,10 +227,9 @@ struct ReminderEditor: View {
 
 /// Everyone’s open reminders, soonest first: Overdue, Today, Tomorrow, This Week, Later.
 struct RemindersListView: View {
-    /// Opens someone’s card (the sheet closes first).
-    var open: (String) -> Void
     @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
+    /// Whose card is open over this.
+    @State private var card: String?
     @State private var editing: ReminderEditTarget?
     @State private var ticked: Set<String> = []
 
@@ -282,14 +281,15 @@ struct RemindersListView: View {
             .navigationTitle("Reminders")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { editing = ReminderEditTarget(contactId: nil, existing: nil) } label: { Image(systemName: "plus") }
                         .accessibilityLabel("New Reminder")
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            .tabBar(shown: card == nil)
             .sheet(item: $editing) { t in ReminderEditor(contactId: t.contactId, existing: t.existing) }
         }
+        .personCard($card)
     }
 
     private func row(_ r: Reminder, timeOnly: Bool, now: Date) -> some View {
@@ -305,10 +305,7 @@ struct RemindersListView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Mark done")
-            Button {
-                dismiss()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { open(r.contactId) }
-            } label: {
+            Button { card = r.contactId } label: {
                 HStack(spacing: 10) {
                     Avatar(url: person?.photoUrl ?? "", initials: person?.initials ?? "?", size: 36)
                     VStack(alignment: .leading, spacing: 2) {

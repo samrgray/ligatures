@@ -644,6 +644,63 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(reply.waitForNonExistence(timeout: 5), "sending didn’t close the email")
     }
 
+    /// The bar along the bottom switches tabs, goes away under a conversation or a card, and comes back.
+    func testTabBar() {
+        let contacts = element("tab-contacts"), messages = element("tab-messages"), reminders = element("tab-reminders"), mic = element("log-updates")
+        XCTAssertTrue(contacts.waitForExistence(timeout: 10), "no tab bar")
+        sleep(1)
+        shot("ui-tabs-contacts")
+        XCTAssertTrue(contacts.isSelected)
+        XCTAssertGreaterThan(mic.frame.minX, reminders.frame.minX, "the mic isn’t at the end")
+        XCTAssertLessThan(app.frame.maxY - contacts.frame.maxY, 60, "the bar isn’t at the bottom")
+
+        // Search puts up the keyboard, and the bar makes way.
+        app.buttons["Search"].firstMatch.tap()
+        XCTAssertTrue(contacts.waitForNonExistence(timeout: 3), "the bar is over the keyboard")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(contacts.waitForExistence(timeout: 3), "the bar didn’t come back after searching")
+
+        messages.tap()
+        let row = element("inbox-row")
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "no conversations in Messages")
+        XCTAssertTrue(messages.isSelected)
+        sleep(1)
+        shot("ui-tabs-messages")
+        row.tap()
+        XCTAssertTrue(element("chat-text").waitForExistence(timeout: 5))
+        sleep(1)
+        shot("ui-tabs-chat")
+        XCTAssertFalse(messages.exists, "the bar is still there in a conversation")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open ' AND label ENDSWITH 'card'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), "the card didn’t open over the conversation")
+        sleep(1)
+        shot("ui-tabs-chat-card")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(element("chat-text").exists, "closing the card left the conversation")
+        app.navigationBars.firstMatch.buttons.element(boundBy: 0).tap()
+
+        XCTAssertTrue(reminders.waitForExistence(timeout: 3), "the bar didn’t come back after the conversation")
+        reminders.tap()
+        XCTAssertTrue(app.navigationBars["Reminders"].waitForExistence(timeout: 3))
+        sleep(1)
+        shot("ui-tabs-reminders")
+        app.staticTexts["Send the book club pick"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), "tapping a reminder didn’t open their card")
+        XCTAssertFalse(reminders.exists, "the bar is over the card")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(reminders.waitForExistence(timeout: 3), "the bar didn’t come back after the card")
+        XCTAssertTrue(app.navigationBars["Reminders"].exists, "closing the card left Reminders")
+
+        mic.tap()
+        XCTAssertTrue(element("log-text").waitForExistence(timeout: 5), "the mic didn’t open Log Updates")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(reminders.waitForExistence(timeout: 3))
+        XCTAssertTrue(reminders.isSelected, "the mic changed the tab")
+        contacts.tap()
+        XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 3), "Contacts didn’t come back")
+    }
+
     func testLogUpdates() {
         let mic = element("log-updates")
         XCTAssertTrue(mic.waitForExistence(timeout: 10))
