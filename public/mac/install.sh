@@ -16,6 +16,11 @@ main() {
   if [ "${1:-}" = uninstall ]; then
     launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
     rm -f "$PLIST"
+    if [ -d "$HOME/Applications/Ligatures Attachments.app" ]; then
+      launchctl bootout "gui/$(id -u)/com.samrgray.ligature.attachments" 2>/dev/null || true
+      rm -rf "$HOME/Library/LaunchAgents/com.samrgray.ligature.attachments.plist" "$HOME/Applications/Ligatures Attachments.app"
+      echo "If Ligatures Attachments is still listed in System Settings, Privacy & Security, Full Disk Access, select it and press −."
+    fi
     [ -d "$DIR/signal" ] && echo "In Signal on your phone, open Settings, Linked devices, and remove “Ligatures typing”."
     rm -rf "$DIR"
     echo "Removed the Ligatures helper from this Mac."

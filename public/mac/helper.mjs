@@ -6,11 +6,12 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { createConnection } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { basename, join, sep } from 'node:path';
+import { dirname, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const VERSION = 5; // raise HELPER_VERSION in lib/mac.ts with this
+const VERSION = 6; // raise HELPER_VERSION in lib/mac.ts with this
 const PING = 25_000;
 const FILE_MAX = 40 * 1024 * 1024;
 const PIECE = 512 * 1024; // files travel in pieces this big, each after its request’s ID
@@ -65,17 +66,16 @@ export class Beeper {
     this.quotes = new Map(); // message ID → what a reply to it shows
     this.uploads = new Map(); // our ID → { id, type, duration, until }: photos and files waiting to be sent
     this.sends = new Map(); // requestId → promise
-    this.tools = null; // Beeper’s tools for assistants: { session, save, until }
   }
 
-  async call(path, { method = 'GET', query, body, timeout = 15_000, raw = false, headers = {} } = {}) {
+  async call(path, { method = 'GET', query, body, timeout = 15_000, raw = false } = {}) {
     const url = new URL(path, this.url);
     for (const [k, v] of Object.entries(query ?? {})) if (v != null) url.searchParams.set(k, v);
     let res;
     try {
       res = await fetch(url, {
         method,
-        headers: { authorization: `Bearer ${this.token}`, ...(body ? { 'content-type': 'application/json' } : {}), ...headers },
+        headers: { authorization: `Bearer ${this.token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
         body: body && JSON.stringify(body),
         signal: AbortSignal.timeout(timeout),
       });
@@ -414,17 +414,17 @@ export class Beeper {
     const m = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages/${encodeURIComponent(messageId)}`);
     const a = m.attachments?.[n];
     if (a?.type !== 'img') throw new HelperError('no_photo', 'That photo isn’t in the message any more.');
-    return { file: await showable((await this.asset(a, 30_000, { chat, messageId, n, of: m.attachments.length })).bytes) };
+    return { file: await showable((await this.asset(a, 30_000)).bytes) };
   }
 
   /**
    * An attachment’s bytes. Beeper says where a file is in several ways: its own mxc:// or localmxc://
    * address, a file:// address, a plain path on this Mac, or (PNGs in iMessage) asset://, which hides a
    * path and which its API then refuses. Tries each until one works.
-   * Beeper serves files only from its own folder, and macOS keeps Messages’ folder from us, so an
-   * iMessage file comes through the tool Beeper has for saving an attachment (`saved`).
+   * Beeper won’t serve Messages’ own files, and macOS keeps them from us, so those come through
+   * Ligatures Attachments (mac-reader/), if it’s been set up.
    */
-  async asset(a, timeout, where) {
+  async asset(a, timeout) {
     const tried = [];
     const serve = async (url) => {
       const res = await this.call('/v1/assets/serve', { query: { url }, raw: true, timeout });
@@ -451,10 +451,10 @@ export class Beeper {
         tried.push(kind ?? 'no address');
         continue;
       }
+      const messages = kind === 'file' && messagesPath(url);
       const got =
-        (await attempt(kind, () => serve(url))) ??
-        (kind === 'file' && where ? await attempt('tool', () => this.saved(a, where, serve, timeout)) : null) ??
-        (kind === 'file'
+        (messages ? await attempt('reader', async () => ({ bytes: await readMessages(messages), type: null })) : await attempt(kind, () => serve(url))) ??
+        (messages ? null : kind === 'file'
           ? await attempt('disk', async () => ({ bytes: await readAttachment(fileURLToPath(url)), type: null }))
           : await attempt(`${kind} download`, async () => {
               const r = await this.call('/v1/assets/download', { method: 'POST', body: { url }, timeout });
@@ -466,108 +466,34 @@ export class Beeper {
     // Says how it failed, never which file.
     const why = tried.join(', ') || 'no address';
     log(`attachment failed: ${why}`);
-    if (/tool: none/.test(why)) throw new HelperError('no_photo', `Beeper on your Mac is too old to hand over files from iMessage (${why}). Update Beeper, then try again.`);
-    if (/disk: (EPERM|EACCES)/.test(why)) throw new HelperError('no_photo', `Beeper didn’t hand it over, and your Mac keeps files from Messages private (${why}).`);
-    if (/disk: ENOENT/.test(why)) throw new HelperError('no_photo', `It isn’t downloaded to your Mac (${why}). Open the conversation in Messages there, then try again.`);
+    if (/reader: not set up/.test(why)) throw new HelperError('no_photo', 'Your Mac keeps files from Messages private. To show them here, open Ligatures on the web, then Settings › Accounts › iMessage Photos and Files.');
+    if (/reader: EPERM/.test(why)) throw new HelperError('no_photo', 'Your Mac hasn’t allowed it yet. There, turn on Ligatures Attachments in System Settings › Privacy & Security › Full Disk Access.');
+    if (/reader: ENOENT/.test(why)) throw new HelperError('no_photo', 'It isn’t downloaded to your Mac. Open the conversation in Messages there, then try again.');
     throw new HelperError('no_photo', `Beeper didn’t hand it over (${why}).`);
   }
 
-  /** One request to the tools Beeper offers assistants (MCP), which are on the same address and token as its API. */
-  async tool(method, params, session, timeout = 15_000) {
-    const id = randomUUID();
-    const note = method.startsWith('notifications/');
-    const res = await this.call('/v0/mcp', {
-      method: 'POST', raw: true, timeout, body: { jsonrpc: '2.0', ...(note ? {} : { id }), method, params },
-      headers: { accept: 'application/json, text/event-stream', ...(session ? { 'mcp-session-id': session, 'mcp-protocol-version': '2025-06-18' } : {}) },
-    });
-    if (note) return void (await res.body?.cancel());
-    let reply;
-    if (/event-stream/.test(res.headers.get('content-type') ?? '')) {
-      // The answer may come before the stream ends, so stop as soon as it’s here.
-      let text = '';
-      const words = new TextDecoder();
-      for await (const piece of res.body) {
-        text += words.decode(piece, { stream: true }).replaceAll('\r', '');
-        const events = text.split('\n\n');
-        text = events.pop();
-        reply = events.map((e) => JSON.parse(e.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).join('\n') || 'null')).find((e) => e?.id === id);
-        if (reply) break;
-      }
-    } else reply = await res.json();
-    if (!reply?.result) throw new HelperError('no answer', '');
-    return { result: reply.result, session: res.headers.get('mcp-session-id') };
-  }
-
-  /** An attachment’s bytes, from Beeper’s own tool for saving one. */
-  async saved(a, { chat, messageId, n, of }, serve, timeout) {
-    if (!(this.tools?.until > Date.now())) {
-      const { session } = await this.tool('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Ligatures', version: String(VERSION) } });
-      await this.tool('notifications/initialized', undefined, session);
-      let save;
-      let cursor;
-      do {
-        const { result } = await this.tool('tools/list', cursor ? { cursor } : {}, session);
-        save = (result.tools ?? []).find((t) => t.name === 'download_attachment');
-        cursor = result.nextCursor;
-      } while (!save && cursor);
-      if (!save) throw new HelperError('none', '');
-      this.tools = { session, save, until: Date.now() + 10 * 60_000 };
-    }
-    const { session, save } = this.tools;
-    // Beeper doesn’t publish what the tool takes, so go by what it says it takes.
-    const args = {};
-    for (const [name, is] of Object.entries(save.inputSchema?.properties ?? {})) {
-      const key = name.toLowerCase().replace(/[^a-z]/g, '');
-      const value = key === 'chatid' ? chat.id : key === 'messageid' ? messageId : key === 'attachmentid' ? a.id : /index$/.test(key) ? n + (is.minimum === 1 ? 1 : 0) : undefined;
-      if (value !== undefined) args[name] = ['number', 'integer'].includes(is.type) ? Number(value) : value;
-      else if (save.inputSchema.required?.includes(name)) throw new HelperError(`needs ${key}`, '');
-    }
-    let result;
-    try {
-      ({ result } = await this.tool('tools/call', { name: save.name, arguments: args }, session, timeout));
-    } catch (e) {
-      this.tools = null; // Beeper may have restarted: start over next time
-      throw e;
-    }
-    const content = result.content ?? [];
-    const said = content.map((c) => c.text ?? c.uri ?? '').join('\n');
-    if (result.isError) throw new HelperError(`refused${reason(said, a.fileName)}`, '');
-    // In a message with several, be sure it’s this one.
-    const right = (bytes, name) => of === 1 || bytes.length === a.fileSize || (!!a.fileName && name === a.fileName);
-    let wrong = false;
-    for (const path of paths([result.structuredContent, ...content])) {
-      const bytes = (await serve(fileAddress(path)).catch(() => null))?.bytes ?? (await readAttachment(path, true).catch(() => null));
-      if (bytes?.length && right(bytes, basename(path))) return { bytes, type: null };
-      wrong ||= !!bytes?.length;
-    }
-    const shown = content.filter((c) => c.type === 'image' && c.data);
-    if (a.type === 'img' && shown.length === 1 && of === 1) return { bytes: Buffer.from(shown[0].data, 'base64'), type: shown[0].mimeType };
-    throw new HelperError(wrong ? 'another file' : 'no file', '');
-  }
-
-  /** For update.sh: can Beeper hand over a photo from iMessage? Says only how it went. */
+  /** For attachments.sh: does a recent photo from iMessage load? Says only how it went, or null if it did. */
   async tryPhoto() {
     const accounts = (await this.accounts()).filter((x) => x.ok && x.service === 'imessage').map((x) => x.id);
-    if (!accounts.length) return 'iMessage isn’t connected in Beeper.';
     const chats = ((await this.call('/v1/chats', { query: { limit: 200 } })).items ?? []).filter((c) => accounts.includes(c.accountID));
-    const serve = async () => { throw new HelperError('skipped', ''); };
-    let tried = '';
+    let tried = null;
+    let left = 5;
     for (const chat of chats) {
-      const page = (cursor) => this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages`, { query: cursor ? { cursor, direction: 'before' } : {} }).catch(() => ({ items: [] }));
-      const first = await page();
-      const items = [...(first.items ?? []), ...(first.hasMore && first.oldestCursor ? ((await page(first.oldestCursor)).items ?? []) : [])];
-      const m = items.find((x) => !x.isDeleted && x.attachments?.length === 1 && x.attachments[0].type === 'img' && !/^asset:\/\/[^/]*\/(hw|dt)\//.test(x.attachments[0].srcURL ?? ''));
-      if (!m) continue;
-      try {
-        await showable((await this.saved(m.attachments[0], { chat, messageId: m.id, n: 0, of: 1 }, serve, 30_000)).bytes);
-        return null;
-      } catch (e) {
-        if (tried) return `Beeper didn’t hand them over (${tried}; ${e.status ?? e.code ?? e.name}).`;
-        tried = String(e.status ?? e.code ?? e.name);
-        if (tried === 'none') return 'Update Beeper on this Mac, then run this again.';
+      const { items } = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages`).catch(() => ({}));
+      for (const m of items ?? []) {
+        const a = m.isDeleted ? null : m.attachments?.find((x) => x.type === 'img' && /^(file|asset):/.test(x.srcURL ?? ''));
+        if (!a) continue;
+        try {
+          await showable((await this.asset(a, 30_000)).bytes);
+          return null;
+        } catch (e) {
+          if (!(e instanceof HelperError)) throw e;
+          tried = e.message;
+          if (!--left) return tried;
+        }
       }
     }
-    return tried ? `Beeper didn’t hand one over (${tried}).` : 'No recent photos to try.';
+    return tried ?? 'There’s no recent one to try.';
   }
 
   // { phones, emails, message, n } → { file: { type, bytes } }: a voice message, video or other file
@@ -578,7 +504,7 @@ export class Beeper {
     const a = m.attachments?.[n];
     if (!a) throw new HelperError('no_photo', 'That file isn’t in the message any more.');
     if (a.fileSize > 500 * 1024 * 1024) throw new HelperError('too_large', 'That file is too big to show here. Open it on your Mac or phone.');
-    const { bytes, type: served } = await this.asset(a, 60_000, { chat, messageId, n, of: m.attachments.length });
+    const { bytes, type: served } = await this.asset(a, 60_000);
     const type = (a.mimeType || served || 'application/octet-stream').split(';')[0].trim();
     const file = a.type === 'audio' ? await playable(bytes, type) : a.type === 'video' ? await watchable(bytes, type) : { type, bytes };
     if (file.bytes.length > FILE_MAX) throw new HelperError('too_large', 'That file is too big to show here. Open it on your Mac or phone.');
@@ -855,36 +781,48 @@ function assetPath(address) {
 /** A path as a file:// address, written the way Beeper writes its own. */
 const fileAddress = (path) => pathToFileURL(path).href.replaceAll('~', '%7E');
 
-/** Every file path in what a tool answered, whether it came as JSON, a link or words. */
-function paths(value) {
-  if (Array.isArray(value)) return [...new Set(value.flatMap(paths))];
-  if (value && typeof value === 'object') return paths(Object.entries(value).flatMap(([k, v]) => (k === 'data' ? [] : [v])));
-  if (typeof value !== 'string') return [];
+/** The path of a file:// address, if it’s one of Messages’ attachments. */
+function messagesPath(url) {
   try {
-    if (/^\s*[[{]/.test(value)) return paths(JSON.parse(value));
-  } catch {}
-  return value.split('\n').flatMap((line) => {
-    const at = /file:\/\/\/[^\s"'`<>)]+/.exec(line)?.[0] ?? /(?:^|[\s"'`(:])(\/(?:Users|private|var|tmp|home|root)\/[^"'`]+)/.exec(line)?.[1]?.trim();
-    try {
-      return at ? [at.startsWith('file:') ? fileURLToPath(at) : at] : [];
-    } catch {
-      return [];
-    }
+    const path = normalize(fileURLToPath(url));
+    return path.startsWith(join(homedir(), 'Library', 'Messages', 'Attachments') + sep) ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+// Where Ligatures Attachments listens: beside this file.
+const READER = join(dirname(fileURLToPath(import.meta.url)), 'attachments.sock');
+
+/** A file of Messages’ from Ligatures Attachments, the one program allowed to open them. “?” asks if it is. */
+function readMessages(path) {
+  return new Promise((resolve, reject) => {
+    if (path.includes('\n')) return reject(new HelperError('elsewhere', ''));
+    const pieces = [];
+    const s = createConnection(READER);
+    s.setTimeout(60_000, () => s.destroy(new HelperError('slow reader', '')));
+    s.on('connect', () => s.write(`${path}\n`));
+    s.on('data', (b) => pieces.push(b));
+    s.on('error', (e) => reject(['ENOENT', 'ECONNREFUSED'].includes(e.code) ? new HelperError('not set up', '') : e));
+    s.on('end', () => {
+      const all = Buffer.concat(pieces);
+      const at = all.indexOf(10);
+      const [, size, no] = /^(?:OK (\d+)|NO ([A-Z]+))$/.exec(all.toString('latin1', 0, Math.max(at, 0))) ?? [];
+      if (no) return reject(new HelperError(no, ''));
+      const bytes = all.subarray(at + 1);
+      if (size === undefined || bytes.length !== Number(size)) return reject(new HelperError('cut short', ''));
+      resolve(bytes);
+    });
   });
 }
 
-/** Why a tool refused, in its own words, without anything that could be a name, number or path. */
-function reason(said, fileName) {
-  const words = (fileName ? said.replaceAll(fileName, '…') : said).replace(/["'`“‘][^"'`”’]*["'`”’]/g, '…').replace(/\S*[\d/@._:\\]\S*/g, '…').replace(/\s+/g, ' ').trim();
-  return words ? ` (${words.slice(0, 80)})` : '';
-}
+/** 'on', 'denied' (macOS hasn’t been told to allow it), 'off' (not set up), or what went wrong. */
+const readerState = () => readMessages('?').then(() => 'on', (e) => ({ EPERM: 'denied', 'not set up': 'off' })[e.code] ?? e.code ?? 'broken');
 
-/** A file straight from disk: only from where Messages and Beeper keep attachments, or where Beeper just saved one. */
-async function readAttachment(path, justSaved) {
-  const library = join(homedir(), 'Library');
-  const homes = [join(library, 'Application Support', 'BeeperTexts'), justSaved ? await realpath(tmpdir()) : join(library, 'Messages', 'Attachments')];
+/** A file straight from disk, if Beeper won’t serve it: only from Beeper’s own folder. */
+async function readAttachment(path) {
   const real = await realpath(path);
-  if (!homes.some((h) => real.startsWith(h + sep))) throw new HelperError('elsewhere', '');
+  if (!real.startsWith(join(homedir(), 'Library', 'Application Support', 'BeeperTexts') + sep)) throw new HelperError('elsewhere', '');
   return readFile(real);
 }
 
@@ -950,7 +888,7 @@ export async function run({ site, token, beeper, typing }) {
       log(`Typing indicators couldn’t start: ${e.code ?? e.name}`);
     }
   }
-  const ops = { inbox: (a) => app.inbox(a), search: (a) => app.search(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), file: (a) => app.file(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), start: (a) => app.start(a), change: (a) => app.change(a), expire: (a) => app.expire(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ version: VERSION, typing: app.extra?.status() ?? {} }) };
+  const ops = { inbox: (a) => app.inbox(a), search: (a) => app.search(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), file: (a) => app.file(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), start: (a) => app.start(a), change: (a) => app.change(a), expire: (a) => app.expire(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: async () => ({ version: VERSION, typing: app.extra?.status() ?? {}, attachments: await readerState() }) };
   let pause = 1000;
   for (;;) {
     const began = Date.now();
@@ -1064,9 +1002,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       console.error(`  ${e.message}`);
       process.exit(1);
     }
+  } else if (process.argv[3] === 'attachments') {
+    console.log(await readerState()); // for attachments.sh
   } else if (process.argv[3] === 'photos') {
-    // `photos` is used by update.sh, to say right away whether photos will load.
     const problem = await new Beeper(config.beeper).tryPhoto().catch((e) => (e instanceof HelperError ? e.message : 'Something went wrong.'));
-    console.log(`Photos from iMessage: ${problem ?? 'working.'}`);
+    console.log(problem ? `That photo didn’t load. ${problem}` : 'It loaded. Photos and files from iMessage now show in Ligatures.');
   } else run(config);
 }

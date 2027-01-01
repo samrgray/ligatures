@@ -25,8 +25,6 @@ main() {
   for f in helper.mjs typing.mjs; do mv -f "$tmp/$f" "$DIR/$f"; done
   launchctl kickstart -k "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || fail "Updated, but the helper isn’t running. Restart the Mac and it will start by itself."
   echo "Done. The Ligatures helper is up to date."
-  echo "Checking photos from iMessage…"
-  "$NODE" "$DIR/helper.mjs" "$CONFIG" photos || true
 }
 
 # In a function, so a download cut off halfway does nothing.

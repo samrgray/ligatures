@@ -1,0 +1,43 @@
+name: Mac reader
+
+# Builds and tests Ligatures Attachments (mac-reader/), on an Intel Mac and an Apple silicon one.
+# Keep the Intel job’s build: download it and put attachments.tar.gz in public/mac, with its
+# checksum in attachments.sh. A different build means Sam has to allow it in macOS again.
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['mac-reader/**', 'public/mac/attachments.sh', '.github/workflows/mac-reader.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Use the build that ships, or make one
+        run: |
+          mkdir -p built
+          if [ -f public/mac/attachments.tar.gz ]; then
+            cp public/mac/attachments.tar.gz built/
+            tar -xzf built/attachments.tar.gz -C built
+          else
+            bash mac-reader/build.sh built
+          fi
+          shasum -a 256 "built/Ligatures Attachments.app/Contents/MacOS/reader"
+      - run: bash mac-reader/test.sh built
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reader-${{ matrix.os }}
+          path: built/attachments.tar.gz

@@ -745,7 +745,7 @@ async function send(d, st, key) {
 
 /* Settings ----------------------------------------------------------------------------------- */
 
-// `extra` is the typing extra whose steps are open, and `turningOff` which steps those are.
+// `extra` is the extra whose steps are open (attachments, or typing on signal or imessage), and `turningOff` which steps those are.
 const mac = { info: null, command: '', extra: null, turningOff: false, error: '', timer: null };
 
 export function macSettings() {
@@ -771,7 +771,7 @@ function macInner() {
       m
         ? row(esc(m.name), m.online ? 'Connected' : 'Not reachable right now. It may be asleep or offline.', '<button type="button" class="btn" data-mac="remove">Disconnect</button>')
         : mac.command ? '' : row('Mac', mac.info ? 'None connected' : mac.error ? esc(mac.error) : 'Checking…', '<button type="button" class="btn" data-mac="connect">Connect a Mac…</button>')
-    }</div>${m?.outdated ? updateSteps(m) : ''}${m ? typingRows(m, row) : setup}`;
+    }</div>${m?.outdated ? updateSteps(m) : ''}${m ? attachmentsRow(m, row) + typingRows(m, row) : setup}`;
 }
 
 const updateSteps = (m) => {
@@ -779,6 +779,29 @@ const updateSteps = (m) => {
   return `<div class="mac-extra"><p><b>The helper on ${esc(m.name)} needs an update.</b> Paste this into Terminal on that Mac. It stays connected.</p>
     <div class="mac-command"><code>${esc(command)}</code><button type="button" class="btn" data-mac="copy-extra" data-command="${esc(command)}">Copy</button></div></div>`;
 };
+
+const copyable = (command) => `<div class="mac-command"><code>${esc(command)}</code><button type="button" class="btn" data-mac="copy-extra" data-command="${esc(command)}">Copy</button></div>`;
+const unreachable = (m) => (m.online ? '' : `<p><b>${esc(m.name)} isn’t reachable right now.</b> Wake it and check that it’s online before you start.</p>`);
+
+/** Photos and files from iMessage: a small program on the Mac opens them, once you’ve allowed it there. */
+function attachmentsRow(m, row) {
+  const is = m.attachments;
+  const open = mac.extra === 'attachments';
+  const off = open && mac.turningOff;
+  const state = !m.online ? 'Can’t check while the Mac is out of reach' : !is ? (m.outdated ? 'Off' : 'Couldn’t check just now') : is === 'on' ? 'On' : is === 'off' ? 'Off' : is === 'denied' ? 'Waiting for you to allow it on the Mac' : 'On, but not working right now';
+  const command = `curl -fsSL ${location.origin}/mac/attachments.sh | bash${off ? ' -s -- off' : ''}`;
+  const about = !open ? '' : `<div class="mac-extra" id="mac-extra">${unreachable(m)}${
+    off
+      ? `<p>Paste this into Terminal on the Mac.</p>${copyable(command)}<p>Then, in System Settings, Privacy &amp; Security, Full Disk Access, select Ligatures Attachments and press −.</p>`
+      : `<p>macOS keeps Messages’ files private, and Beeper won’t pass them on. This installs a small program, Ligatures Attachments, that does. You allow it yourself, in System Settings.</p>
+         <p><b>What macOS allows:</b> Full Disk Access, which covers every file in your account. macOS has nothing narrower for Messages.</p>
+         <p><b>What the program does with it:</b> opens one photo or file at a time from Messages’ Attachments folder, when Ligatures asks. Before opening anything, it has macOS lock it out of everything else: other files, your message database, and the internet. <a href="https://github.com/samrgray/ligatures/blob/main/mac-reader/reader.c" target="_blank" rel="noopener noreferrer">Its source</a> is short.</p>
+         <p><b>What’s left:</b> other software running in your account on that Mac could ask it for an attachment too, if it knew exactly where the file was.</p>
+         <p>Paste this into Terminal on the Mac, and follow the two steps it shows.</p>${copyable(command)}`
+  }</div>`;
+  return `<h4>iMessage Photos and Files</h4><p>Optional. Text messages need it too. Signal doesn’t.</p>
+    <div class="set-group">${row('Photos and files', state, `<button type="button" class="btn" data-mac="extra" data-extra="attachments" aria-expanded="${open}"${open ? ' aria-controls="mac-extra"' : ''}>${open ? 'Hide Steps' : is === 'on' ? 'Turn Off…' : 'Set Up…'}</button>`)}${about}</div>`;
+}
 
 const PROTECTIONS = `<p>This uses <a href="https://docs.bluebubbles.app" target="_blank" rel="noopener noreferrer">BlueBubbles</a>, a free app that puts its own code inside Messages. macOS blocks that, so two protections have to be off, for as long as you use it:</p>
   <ul>
@@ -791,7 +814,7 @@ const PROTECTIONS = `<p>This uses <a href="https://docs.bluebubbles.app" target=
 /** The two optional extras. Each has its own switch, on the Mac itself. */
 function typingRows(m, row) {
   const state = (s) => (!m.online ? 'Can’t check while the Mac is out of reach' : !m.typing ? 'Couldn’t check just now' : !(s in m.typing) ? 'Off' : m.typing[s] ? 'On' : 'On, but not working right now');
-  const s = mac.extra;
+  const s = mac.extra === 'attachments' ? null : mac.extra;
   const off = mac.turningOff;
   const command = s && `curl -fsSL ${location.origin}/mac/typing.sh | bash -s -- ${s}${off ? ' off' : ''}`;
   const run = `<div class="mac-command"><code>${esc(command)}</code><button type="button" class="btn" data-mac="copy-extra" data-command="${esc(command)}">Copy</button></div>`;
@@ -835,6 +858,14 @@ export async function macShown() {
     mac.error = '';
     if (mac.info.mac) mac.command = '';
     const typing = mac.info.mac?.typing;
+    if (mac.extra === 'attachments' && mac.info.mac?.attachments === (mac.turningOff ? 'off' : 'on')) {
+      app.toast(mac.turningOff ? 'Photos and files from iMessage are off.' : 'Photos and files from iMessage now show in Ligatures.');
+      if (!mac.turningOff) {
+        mac.extra = null;
+        people.clear(); // so that photos that didn’t load are tried again
+        photos.clear();
+      }
+    }
     if (mac.extra && !mac.turningOff && typing && mac.extra in typing) {
       // It was just set up, so its steps are done. After turning one off there’s more to read, so those stay.
       const name = mac.extra === 'signal' ? 'Signal' : 'iMessage';
@@ -859,7 +890,7 @@ async function macClick(what, t) {
     if (what === 'extra') {
       const s = t.dataset.extra;
       mac.extra = mac.extra === s ? null : s;
-      mac.turningOff = s in (mac.info?.mac?.typing ?? {});
+      mac.turningOff = s === 'attachments' ? mac.info?.mac?.attachments === 'on' : s in (mac.info?.mac?.typing ?? {});
       macDraw();
       const button = document.querySelector(`[data-extra="${s}"]`);
       button?.focus({ preventScroll: true });
