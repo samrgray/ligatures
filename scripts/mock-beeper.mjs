@@ -45,12 +45,14 @@ const crowd = Array.from({ length: 30 }, (_, i) => person(`@signal_c${i}:beeper.
 add('sig-group', 'signal', 'group', [person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' }), person('@signal_77:beeper.local', { fullName: 'Ben' })], [
   [0.6, 0, 'Count me in <i>!</i>', { senderID: '@signal_77:beeper.local', senderName: 'Ben', linkedMessageID: 'dinner' }], [7, 1, 'Dinner Friday at ours?', { id: 'dinner' }], [8, 0, 'Ben joined', { type: 'NOTICE' }]], { title: 'Dinner <crew>' });
 add('sig-big', 'signal', 'group', [...crowd, person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' })], [[50, 0, 'Block party is on', { senderName: 'Someone' }]], { title: 'Block party' });
+// Beeper sometimes names a sender by ID alone: someone in the group, someone who’s left, and someone nobody knows.
+add('sig-ids', 'signal', 'group', [person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' }), person('@signal_88:beeper.local', { fullName: 'Cleo' })], [['@signal_88', 1, 'Hi @signal_9f2c:beeper.local, and @signal_zz:beeper.local'], ['@signal_near', 2, 'I left'], ['@signal_zz', 3, 'Who am I']].map(([id, h, t]) => [h + 60, 0, t, { senderID: `${id}:beeper.local`, senderName: `${id}:beeper.local` }]), { title: 'IDs' });
 add('sig-notin', 'signal', 'group', crowd.slice(0, 3), [[0.1, 1, 'NOT IN THIS ONE']], { title: 'Others' });
 add('merged', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: ava })], [[0.3, 0, 'MERGED COPY']], { merge: { chatIDs: ['im-ava', 'sig-ava'] } });
 add('wa-ava', 'whatsapp', 'single', [person('wa', { phoneNumber: ava })], [[0.4, 0, 'OTHER NETWORK']]);
 for (let i = 0; i < 260; i++) add(`im-x${i}`, 'imessage', 'single', [person(`imessage:+1415555${String(1000 + i)}`)], [[0.5, 0, 'x']]);
 
-const signalPeople = { [ava]: person('@signal_9f2c:beeper.local', { fullName: 'Ava C.', phoneNumber: ava }) };
+const signalPeople = { [ava]: person('@signal_9f2c:beeper.local', { fullName: 'Ava C.', phoneNumber: ava }), left: person('@signal_near:beeper.local', { fullName: 'Near match' }) };
 const last = (c) => messages[c.id].reduce((m, x) => (x.timestamp > m ? x.timestamp : m), '');
 
 http

@@ -10,7 +10,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const VERSION = 2; // raise HELPER_VERSION in lib/mac.ts with this
+const VERSION = 3; // raise HELPER_VERSION in lib/mac.ts with this
 const PING = 25_000;
 const FILE_MAX = 40 * 1024 * 1024;
 const PIECE = 512 * 1024; // files travel in pieces this big, each after its request’s ID
@@ -24,6 +24,11 @@ export class HelperError extends Error {
     this.code = code;
   }
 }
+
+/** Beeper’s own ID for someone, as in @signal_…:beeper.local. */
+const RAW_ID = /@[a-z]+_[\w.=+/-]+:[\w.-]*\w/gi;
+/** A name, unless it’s really an ID. */
+const realName = (s) => (!s || /^@[^\s:]+:\S+$/.test(s) || /^(signal|imessage)[_:]/i.test(s) || /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s) ? '' : s);
 
 /* Beeper --------------------------------------------------------------------------------------
  * Everything that knows about Beeper is in this class. To use something else, replace it with
@@ -55,7 +60,7 @@ export class Beeper {
     this.built = 0;
     this.checked = 0;
     this.found = new Map(); // `${account} ${phone}` → { user, until }
-    this.names = new Map(); // Signal account → { phones: Map(person ID → number), until }
+    this.names = new Map(); // Signal account → { phones: Map(person ID → number), named: Map(person ID → name), until }
     this.latest = new Map(); // group ID → { last, item }: its row, until something new is said
     this.quotes = new Map(); // message ID → what a reply to it shows
     this.uploads = new Map(); // our ID → { id, type, duration, until }: photos and files waiting to be sent
@@ -105,8 +110,9 @@ export class Beeper {
       for (const s of [p.phoneNumber, p.username, p.id]) if (phoneKey(s)) keys.add(phoneKey(s));
       for (const s of [p.email, p.username, p.id]) if (emailKey(s)) keys.add(emailKey(s));
     }
+    const named = new Map(people.filter((p) => realName(p.fullName)).map((p) => [p.id, p.fullName]));
     this.chats.set(chat.id, {
-      id: chat.id, service: account.service, accountId: account.id, group: chat.type === 'group', name: chat.title ?? '', count: chat.participants?.total ?? people.length, people: new Set(people.map((p) => p.id)), keys,
+      id: chat.id, service: account.service, accountId: account.id, group: chat.type === 'group', name: realName(chat.title), count: chat.participants?.total ?? people.length, people: new Set(people.map((p) => p.id)), named, keys,
       last: Date.parse(chat.lastActivity ?? '') || 0, readOnly: !!chat.isReadOnly,
       me: (chat.participants?.items ?? []).find((p) => p.isSelf)?.id ?? account.me, can: chat.capabilities ?? {}, expires: chat.messageExpirySeconds ?? 0,
       unread: chat.unreadCount || (chat.isMarkedUnread ? 1 : 0), preview: chat.preview ?? null,
@@ -129,7 +135,7 @@ export class Beeper {
         if (!now?.group || !c.participants?.hasMore) continue;
         // Lists only name 20 people in a group. Ask for the rest, unless nobody’s come or gone.
         const known = before.get(c.id);
-        if (known?.count === now.count && known.people.size > now.people.size) Object.assign(now, { people: known.people, keys: known.keys });
+        if (known?.count === now.count && known.people.size > now.people.size) Object.assign(now, { people: known.people, named: new Map([...known.named, ...now.named]), keys: known.keys });
         else large.push(c.id);
       }
       if (!r.hasMore || !r.oldestCursor || r.oldestCursor === cursor) break;
@@ -195,11 +201,34 @@ export class Beeper {
     return { accounts, chats, groups, targets };
   }
 
-  /** Everyone Signal knows with a number, by ID, for telling whose conversation is whose. */
+  /** Who sent a message. Beeper sometimes gives only its own ID for them, which is never shown: '' if that’s all there is. */
+  sender(m, chat) {
+    if (m.isSender) return '';
+    return realName(m.senderName) || this.nameOf(m.senderID, chat) || this.nameOf(m.senderName, chat);
+  }
+
+  nameOf(id, chat) {
+    const all = this.names.get(chat.accountId);
+    return (id && (chat.named?.get(id) || all?.named.get(id) || all?.phones.get(id) || phoneKey(id))) || '';
+  }
+
+  /** A mention can come as an ID too. What you wrote yourself stays as it is, since you may edit it. */
+  words(m, chat) {
+    const text = m.text ?? '';
+    return m.isSender ? text : text.replace(RAW_ID, (id) => `@${this.nameOf(id, chat) || 'someone'}`);
+  }
+
+  /** Gets names ready for messages from people the conversation itself doesn’t name, such as those who’ve left. */
+  async learn(items, chat) {
+    if (chat.group && chat.service === 'signal' && this.real(items).some((m) => !m.isSender && !this.sender(m, chat))) await this.numbers({ id: chat.accountId });
+  }
+
+  /** Everyone Signal knows with a number, by ID, for telling whose conversation is whose. Keeps their names too. */
   async numbers(account) {
     const hit = this.names.get(account.id);
     if (hit?.until > Date.now()) return hit.phones;
     const phones = new Map();
+    const named = new Map();
     let whole = true;
     try {
       let cursor;
@@ -208,6 +237,7 @@ export class Beeper {
         for (const u of r.items ?? []) {
           const phone = [u.phoneNumber, u.username, u.id].map(phoneKey).find(Boolean);
           if (phone && !u.isSelf) phones.set(u.id, phone);
+          if (realName(u.fullName)) named.set(u.id, u.fullName);
         }
         if (!r.hasMore || !r.oldestCursor || r.oldestCursor === cursor) break;
         cursor = r.oldestCursor;
@@ -216,7 +246,7 @@ export class Beeper {
       if (e.code !== 'beeper_error') throw e;
       whole = false; // carry on with the numbers the conversations themselves give
     }
-    this.names.set(account.id, { phones, until: Date.now() + (whole ? 3600_000 : 60_000) });
+    this.names.set(account.id, { phones, named, until: Date.now() + (whole ? 3600_000 : 60_000) });
     return phones;
   }
 
@@ -326,6 +356,7 @@ export class Beeper {
     const hit = this.latest.get(chat.id);
     if (hit && hit.last === chat.last) return hit.row;
     const r = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages`);
+    await this.learn(r.items, chat);
     const list = this.real(r.items).map((m) => this.message(m, chat)).sort((a, b) => b.at - a.at);
     const m = list.find((x) => x.direction === 'out') ?? list[0];
     const row = m ? { id: chat.id, service: chat.service, name: chat.name, count: chat.count, target: chat.readOnly ? null : `chat ${chat.id}`, message: m } : null;
@@ -345,7 +376,8 @@ export class Beeper {
 
   /** A page of messages, newest first, with what each reply is answering. */
   async messages(items, chat) {
-    const quote = (m) => ({ sender: m.isSender ? '' : (m.senderName ?? ''), mine: !!m.isSender, text: (m.text ?? '').slice(0, 200) || (m.attachments?.length ? this.kinds(m)[0] : '') });
+    await this.learn(items, chat);
+    const quote = (m) => ({ sender: this.sender(m, chat), mine: !!m.isSender, text: this.words(m, chat).slice(0, 200) || (m.attachments?.length ? this.kinds(m)[0] : '') });
     const key = (id) => `${chat.id} ${id}`;
     for (const m of items ?? []) if (m.id) this.quotes.set(key(m.id), m.isDeleted ? null : quote(m));
     const real = this.real(items);
@@ -463,8 +495,8 @@ export class Beeper {
     const s = m.sendStatus?.status;
     return {
       id: `${chat.id} ${m.id}`, service: chat.service, direction: m.isSender ? 'out' : 'in',
-      ...(chat.group ? { sender: m.isSender ? '' : (m.senderName ?? '') } : { address: chat.address }),
-      text: m.text ?? '', attachments: this.kinds(m),
+      ...(chat.group ? { sender: this.sender(m, chat) } : { address: chat.address }),
+      text: this.words(m, chat), attachments: this.kinds(m),
       // Which of those can be shown.
       photos: (m.attachments ?? []).flatMap((a, i) => (a.type === 'img' ? [i] : [])),
       files: (m.attachments ?? []).flatMap((a, n) => (a.type === 'img' ? [] : [{ n, kind: a.isVoiceNote ? 'voice' : ['audio', 'video'].includes(a.type) ? a.type : 'file', name: a.fileName ?? '', size: a.fileSize ?? 0, duration: a.duration ?? 0 }])), at: Date.parse(m.timestamp) || 0,

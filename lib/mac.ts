@@ -6,7 +6,7 @@ import { loadContact } from './contacts';
 import { provider } from './providers';
 
 /** The helper’s VERSION in public/mac/helper.mjs. Settings offers an update to a Mac with an older one. */
-export const HELPER_VERSION = 2;
+export const HELPER_VERSION = 3;
 
 export type Service = 'signal' | 'imessage';
 
@@ -44,9 +44,16 @@ export async function askMac<T>(env: Env, userId: string, op: 'inbox' | 'search'
   } catch {
     r = { ok: false, code: 'mac_lost' }; // the relay went away partway
   }
-  if (r.ok) return r.result as T;
+  if (r.ok) return withoutIds(r.result) as T;
   if ((op === 'change' || op === 'expire') && (r.code === 'mac_timeout' || r.code === 'mac_lost')) throw new HttpError(504, 'Your Mac didn’t confirm that. Check the conversation.', 'unsure');
   throw refusal(r, sending);
+}
+
+/** Helpers before version 3 could give Beeper’s ID for someone (@signal_…:beeper.local) as their name. */
+function withoutIds(x: unknown): unknown {
+  if (Array.isArray(x)) return x.map(withoutIds);
+  if (!x || typeof x !== 'object') return x;
+  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'sender' && typeof v === 'string' && /^@[^\s:]+:\S+$/.test(v) ? '' : withoutIds(v)]));
 }
 
 type Answer = { ok: true; result: unknown } | { ok: false; code: string; error?: string };
