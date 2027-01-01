@@ -39,6 +39,9 @@ add('im-ava', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: av
   [1, 0, 'Running ten late, sorry!'], [2, 1, 'See you at six', { seen: true, reactions: [{ id: 'a', participantID: `imessage:${ava}`, reactionKey: 'heart' }] }], [3, 0, '', { type: 'IMAGE', attachments: [{ type: 'img', id: 'mxc://mock/photo' }] }], [3.5, 0, '', { type: 'FILE', attachments: [{ type: 'unknown', id: 'mxc://mock/plan', fileName: 'Garden plan.pdf', fileSize: 13, mimeType: 'application/pdf' }] }], [4, 0, 'Loved an image', { type: 'REACTION' }], [5, 0, 'gone', { isDeleted: true }], [6, 0, '', { type: 'IMAGE', attachments: [{ type: 'img', id: 'ABC-1', fileName: 'Screenshot 1.png', srcURL: hidden }] }],
   ...Array.from({ length: 45 }, (_, i) => [30 + i * 10, i % 2, `Older text ${i + 1} <b>&</b>`]),
 ]);
+// Messages can keep a thread each for iMessage, SMS and RCS with the same number.
+add('im-ava-sms', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: ava, fullName: 'Ava' })], [[2.5, 0, 'This one came as a text'], [40, 1, 'Sent as a text']], { unreadCount: 1 });
+add('im-ava-rcs', 'imessage', 'single', [person(`imessage:${ava}`, { phoneNumber: ava, fullName: 'Ava' })], [[700, 0, 'An old RCS message']]);
 // Signal: no number on the person, as for people who hide theirs. Only a lookup ties them together.
 add('sig-ava', 'signal', 'single', [person('@signal_9f2c:beeper.local', { fullName: 'Ava C.' })], [[1.5, 0, 'Did you see the Signal one? https://example.com'], [26, 1, 'On Signal']], { unreadCount: 2, messageExpirySeconds: 86_400, capabilities: { disappearingTimer: { types: ['afterRead'] } } });
 add('im-other', 'imessage', 'single', [person('imessage:+15035550199', { phoneNumber: '+15035550199', fullName: 'Ava' })], [[0.1, 0, 'WRONG PERSON']]);

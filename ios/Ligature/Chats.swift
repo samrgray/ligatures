@@ -136,6 +136,10 @@ struct ChatTarget: Codable, Identifiable, Hashable {
     let existing: Bool
     /// Nil where disappearing messages can’t be set.
     var timer: ChatTimer? = nil
+    /// The threads it stands for: Messages can keep one each for iMessage, SMS and RCS.
+    var chats: [String]? = nil
+
+    var threads: [String] { chats ?? (existing ? [String(id.dropFirst("chat ".count))] : []) }
 }
 
 /// A group chat they’re in with you, and your latest message there (or theirs, if you’ve said nothing lately).
@@ -221,7 +225,7 @@ struct ChatPhotoDraft {
     }
 }
 
-/// One conversation: everything with one contact, or one group they’re in. Kept by the store while
+/// One conversation: everything with one contact, just Signal or texts with them, or one group they’re in. Kept by the store while
 /// the app is open, so the card, the Messages list and what you’ve half written all agree.
 @MainActor
 @Observable
@@ -229,6 +233,8 @@ final class ChatModel {
     let contactId: String
     /// Set for a group chat.
     let group: ChatGroup?
+    /// Set for one conversation with them, from Messages. Nil for everything with them.
+    let only: InboxChat?
     @ObservationIgnored private let store: Store
 
     private(set) var messages: [ChatMessage] = []
@@ -267,9 +273,10 @@ final class ChatModel {
     /// What they’ve been shown of your typing.
     @ObservationIgnored private var typed: (target: String, shown: Date, last: Date)?
 
-    init(contactId: String, group: ChatGroup?, store: Store) {
+    init(contactId: String, group: ChatGroup?, only: InboxChat?, store: Store) {
         self.contactId = contactId
         self.group = group
+        self.only = only
         self.store = store
         groupTimer = group?.timer
     }
@@ -303,7 +310,7 @@ final class ChatModel {
             if let group {
                 take(try await store.chatGroup(contactId, group: group.id, page: nil))
             } else {
-                take(try await store.chats(contactId, page: nil))
+                take(narrowed(try await store.chats(contactId, page: nil)))
             }
             loadedAt = .now
             loaded = true
@@ -314,6 +321,24 @@ final class ChatModel {
             show(error)
         }
         triedAt = .now
+    }
+
+    /// Only what belongs to this conversation, when it’s one of several with them.
+    private func narrowed(_ page: ChatPage) -> ChatPage {
+        guard let only else { return page }
+        let threads = only.threads
+        let mine = { (m: ChatMessage, t: String) in m.id.hasPrefix(t + " ") }
+        let messages = page.messages.filter { m in threads.contains { mine(m, $0) } }
+        // Where each thread left off. Asking with only these reads only these.
+        let left = (page.next?.data(using: .utf8)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] } ?? [:]
+        let next = left.filter { threads.contains($0.key) }
+        // With several threads, what’s older than where one stops may have gaps.
+        let from = threads.count < 2 ? 0 : next.keys.map { t in page.messages.filter { mine($0, t) }.map(\.at).min() ?? page.from ?? 0 }.max() ?? 0
+        var target = page.targets.first { $0.id == only.target || !Set($0.threads).isDisjoint(with: threads) }
+        if target == nil, let id = only.target { target = ChatTarget(id: id, service: only.service, address: "", existing: true, timer: only.timer, chats: threads) }
+        return ChatPage(connected: page.connected, messages: messages, targets: only.target == nil ? [] : [target].compactMap { $0 },
+                        next: next.isEmpty ? nil : (try? JSONSerialization.data(withJSONObject: next)).flatMap { String(data: $0, encoding: .utf8) },
+                        from: from, groups: nil, typing: page.typing)
     }
 
     private func take(_ page: ChatGroupPage) {
@@ -358,7 +383,7 @@ final class ChatModel {
                 messages += page.messages.filter { !have.contains($0.id) }
                 next = page.next == cursor ? nil : page.next
             } else {
-                let page = try await store.chats(contactId, page: cursor)
+                let page = narrowed(try await store.chats(contactId, page: cursor))
                 messages += page.messages.filter { !have.contains($0.id) }
                 next = page.next
                 from = page.from ?? 0
@@ -399,7 +424,13 @@ final class ChatModel {
 
     /// The conversation a message is in, as somewhere to send.
     private func target(of m: ChatMessage) -> String? {
-        targets.first { $0.existing && $0.id.hasPrefix("chat ") && m.id.hasPrefix($0.id.dropFirst(5) + " ") }?.id
+        targets.first { $0.existing && $0.threads.contains { m.id.hasPrefix($0 + " ") } }?.id
+    }
+
+    /// The very thread a message is in, which a reply has to go to.
+    private func thread(of m: ChatMessage) -> String? {
+        guard group == nil else { return nil }
+        return targets.flatMap(\.threads).first { m.id.hasPrefix($0 + " ") }.map { "chat " + $0 }
     }
 
     func startReply(_ m: ChatMessage) {
@@ -473,7 +504,7 @@ final class ChatModel {
     }
 
     func send() async {
-        guard canSend, let to = sendsTo else { return }
+        guard canSend, let to = replying.flatMap(thread(of:)) ?? sendsTo else { return }
         let body = self.body
         sending = true
         sendError = nil
@@ -598,7 +629,8 @@ final class ChatModel {
         }
         // Only a nicety: the messages themselves say when the Mac is out of reach.
         guard let now = try? await store.chatTyping(contactId, target: target, on: on) else { return }
-        if now != typists { typists = now }
+        let here = now.filter { only == nil || $0 == only?.service }
+        if here != typists { typists = here }
     }
 }
 
@@ -618,7 +650,10 @@ struct InboxChat: Codable, Hashable {
     let target: String?
     let message: ChatMessage
     var timer: ChatTimer? = nil
+    /// The threads it’s made of: Messages can keep one each for iMessage, SMS and RCS with someone.
+    var chats: [String]? = nil
 
+    var threads: [String] { chats ?? [id] }
     var asGroup: ChatGroup? {
         group ? ChatGroup(id: id, service: service, name: name, count: count, target: target, timer: timer, message: message) : nil
     }
@@ -790,6 +825,8 @@ final class InboxModel {
             }
             var s = sources[k]!
             if !older { s.rows = s.rows.filter { $0.value.at < from } } // gone, or about to be put back
+            // A conversation made of several threads may have been listed under one of them before.
+            for row in found { for id in row.chat?.chats ?? [] where id != row.id { s.rows[id] = nil } }
             for row in found where (s.rows[row.id]?.at ?? -1) < row.at { s.rows[row.id] = row } // the latest in each email thread
             // A check for new ones leaves your place further back alone, unless there could be a gap.
             if older || s.at == nil || s.error != nil || Date().timeIntervalSince(s.at!) > 600 {

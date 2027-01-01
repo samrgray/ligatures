@@ -6,7 +6,7 @@ import { loadContact } from './contacts';
 import { provider } from './providers';
 
 /** The helper’s VERSION in public/mac/helper.mjs. Settings offers an update to a Mac with an older one. */
-export const HELPER_VERSION = 6;
+export const HELPER_VERSION = 7;
 
 export type Service = 'signal' | 'imessage';
 

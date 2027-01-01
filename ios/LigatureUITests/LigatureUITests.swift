@@ -570,6 +570,36 @@ final class LigatureUITests: XCTestCase {
         shot("ui-chat-unsent")
     }
 
+    /// Signal and texts with the same person are separate conversations in Messages.
+    func testSignalAndTextsApart() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-screen", "messages"]
+        app.launch()
+        let rows = app.descendants(matching: .any).matching(identifier: "inbox-row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "no conversations in Messages")
+        let box = element("chat-text")
+        rows.firstMatch.tap()
+        XCTAssertTrue(box.waitForExistence(timeout: 5), "texts didn’t open")
+        XCTAssertTrue(bubble("Running ten minutes late").waitForExistence(timeout: 3))
+        XCTAssertFalse(bubble("Sent you the address here").exists, "Signal is mixed in with texts")
+        XCTAssertFalse(app.buttons["chat-target"].exists, "still asks how to send")
+        shot("ui-apart-texts")
+        box.tap()
+        box.typeText("Just a text.")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(bubble("You: Just a text.").waitForExistence(timeout: 5), "the text didn’t show")
+        app.navigationBars.buttons.firstMatch.tap()
+        element("inbox-filter-signal").tap()
+        sleep(1)
+        let signal = rows.matching(NSPredicate(format: "label CONTAINS %@", "Sent you the address here")).firstMatch
+        XCTAssertTrue(signal.waitForExistence(timeout: 3), "no Signal conversation")
+        signal.tap()
+        XCTAssertTrue(bubble("Sent you the address here").waitForExistence(timeout: 5), "Signal didn’t open")
+        XCTAssertFalse(bubble("Running ten minutes late").exists, "texts are mixed in with Signal")
+        XCTAssertFalse(bubble("Just a text.").exists, "the text went to Signal")
+        shot("ui-apart-signal")
+    }
+
     /// Messages lists groups and email too, and finds them by name.
     func testMessagesGroupAndSearch() {
         app.terminate()

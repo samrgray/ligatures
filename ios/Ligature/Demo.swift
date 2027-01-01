@@ -297,12 +297,12 @@ extension Store {
     }
 
     func demoChatInbox() -> InboxChatPage {
-        var all = [7, 8, 5, 10, 2].map { n -> InboxChat in
+        var all = [7, 8, 5, 10, 2].flatMap { n in ["imessage", "signal"].map { (n, $0) } }.compactMap { n, service -> InboxChat? in
             let id = "demo-\(n)"
-            let last = demoThread(id).max { $0.at < $1.at }!
+            guard let last = demoThread(id).filter({ $0.service == service }).max(by: { $0.at < $1.at }) else { return nil }
             let chat = "\(last.service)-\(n)"
-            return InboxChat(id: chat, service: last.service, group: false, name: "", count: 2, contacts: [id], unread: n == 8 && !demoRead.contains(chat) ? 1 : 0,
-                             target: "chat \(last.service)", message: last)
+            return InboxChat(id: chat, service: last.service, group: false, name: "", count: 2, contacts: [id], unread: n == 8 && service == "imessage" && !demoRead.contains(chat) ? 1 : 0,
+                             target: "chat \(last.service)", message: last, chats: [service])
         }
         let dinner = demoThread("demo-7", group: "dinner")
         all.append(InboxChat(id: "dinner", service: "signal", group: true, name: "Dinner Crew", count: 6, contacts: ["demo-7", "demo-0"], unread: 0,
@@ -323,7 +323,7 @@ extension Store {
         return [7, 8, 5].flatMap { n in
             let id = "demo-\(n)"
             return demoThread(id).filter { m in all.allSatisfy { m.text.lowercased().contains($0) } }
-                .map { InboxChat(id: "\($0.service)-\(n)", service: $0.service, group: false, name: "", count: 2, contacts: [id], unread: 0, target: "chat \($0.service)", message: $0) }
+                .map { InboxChat(id: "\($0.service)-\(n)", service: $0.service, group: false, name: "", count: 2, contacts: [id], unread: 0, target: "chat \($0.service)", message: $0, chats: [$0.service]) }
         }
     }
 

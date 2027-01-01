@@ -76,6 +76,8 @@ async function load(kind, older = false) {
   try {
     const r = await ask[kind](older ? s.next : null);
     if (!older) for (const [k, row] of s.rows) if (row.at >= r.from) s.rows.delete(k); // gone, or about to be put back
+    // A conversation made of several threads may have been listed under one of them before.
+    for (const row of r.rows) for (const id of row.chats ?? []) if (id !== row.key) s.rows.delete(id);
     // What arrives in the conversation you’re looking at is read.
     for (const row of r.rows) if (row.unread && row.message && row.key === app.opened() && !document.hidden) read(row);
     for (const row of r.rows) if (!(s.rows.get(row.key)?.at >= row.at)) s.rows.set(row.key, row); // the latest in each email thread

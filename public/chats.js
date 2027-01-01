@@ -41,7 +41,16 @@ function stateFor(d) {
 const draftFor = (st, key) => (st.drafts[(key === 'one' && only()?.id) || key] ??= { text: '', reply: null, photo: null, edit: null, kept: '', busy: false, request: null });
 /** The conversation showing on its own, from the Messages page, or null on a card. Without an `id` it’s everything with that person. */
 const only = () => app.thread?.() ?? null;
-const inChat = (id) => (m) => m.id.startsWith(`${id} `);
+/** The threads one conversation is made of: Messages can keep one each for iMessage, SMS and RCS. */
+const threadsOf = (t) => t.chats ?? [t.id];
+const inChat = (t) => (m) => threadsOf(t).some((id) => m.id.startsWith(`${id} `));
+/** What to show of a conversation made of several threads: nothing older than where one of them stops, so there are no gaps. */
+function whole(st, t) {
+  const list = st.messages.filter(inChat(t));
+  if (threadsOf(t).length < 2) return list;
+  const from = Math.max(0, ...threadsOf(t).filter((id) => pageHas(st.next, [id])).map((id) => Math.min(...st.messages.filter((m) => m.id.startsWith(`${id} `)).map((m) => m.at), Infinity)).map((at) => (at === Infinity ? st.from : at)));
+  return list.filter((m) => m.at >= from);
+}
 /** Where a message to them goes: always the conversation on show, if there’s one on its own. */
 const sendsTo = (st) => {
   const t = only();
@@ -218,10 +227,10 @@ function inner(d) {
 /** One conversation filling the panel: the latest at the bottom, above where you write. */
 function alone(d, st, t) {
   const from = t.group ? st.threads[t.id] : st;
-  const list = t.group ? from?.messages ?? [] : t.id ? st.messages.filter(inChat(t.id)) : visible(st).slice(0, st.shown);
+  const list = t.group ? from?.messages ?? [] : t.id ? whole(st, t) : visible(st).slice(0, st.shown);
   const error = t.group ? from?.error : st.status === 'error' ? st.error : '';
   const loading = t.group ? !from : st.status === 'idle' || st.status === 'loading';
-  const earlier = t.group ? from?.next : t.id ? pageHas(st.next, t.id) : visible(st).length > st.shown || st.next;
+  const earlier = t.group ? from?.next : t.id ? pageHas(st.next, threadsOf(t)) : visible(st).length > st.shown || st.next;
   const to = t.group ? st.groups.find((g) => g.id === t.id) ?? t : st.targets.find((x) => x.id === sendsTo(st)) ?? (t.id ? null : st.targets[0]);
   const typists = t.group ? [] : st.typists.filter((s) => !t.service || s === t.service);
   const off = draftFor(st, 'one').busy ? ' disabled' : '';
@@ -246,9 +255,10 @@ function alone(d, st, t) {
 }
 
 /** Whether there’s more of one conversation in the next page, which covers all of theirs. */
-function pageHas(next, id) {
+function pageHas(next, ids) {
   try {
-    return !!next && id in JSON.parse(next);
+    const left = next && JSON.parse(next);
+    return !!left && ids.some((id) => id in left);
   } catch {
     return !!next;
   }
@@ -704,7 +714,7 @@ async function send(d, st, key) {
     if (done) stopEditing(f);
     return redraw(d.id);
   }
-  const target = key === 'one' ? sendsTo(st) : st.groups.find((g) => g.id === key)?.target;
+  const target = key === 'one' ? (f.reply && threadOf(st, f.reply)) || sendsTo(st) : st.groups.find((g) => g.id === key)?.target;
   if (!target) return;
   // A reply belongs to one conversation, so it goes there whichever is picked.
   const replyTo = f.reply?.id;
@@ -922,7 +932,12 @@ async function macClick(what, t) {
 }
 
 /** The conversation a message is in, as somewhere to send. */
-const targetOf = (st, m) => st.targets.find((t) => t.existing && m.id.startsWith(`${t.id.slice('chat '.length)} `))?.id;
+const targetOf = (st, m) => st.targets.find((t) => t.existing && inChat({ id: t.id.slice('chat '.length), chats: t.chats })(m))?.id;
+/** The very thread a message is in, which a reply has to go to. */
+const threadOf = (st, m) => {
+  const id = [...(only() ? threadsOf(only()) : []), ...st.targets.filter((t) => t.existing).flatMap((t) => t.chats ?? [t.id.slice('chat '.length)])].find((x) => m.id.startsWith(`${x} `));
+  return id && `chat ${id}`;
+};
 
 async function act(d, st, t) {
   const what = t.dataset.chat;

@@ -171,8 +171,7 @@ struct MessagesListView: View {
     }
 
     private func show(_ r: InboxRow) {
-        if let c = r.chat {
-            if !c.group, let person = people(r).first, let target = c.target { store.chatModel(person.id).pick(target) }
+        if r.chat != nil {
             chat = r
             Task { await store.inbox.markRead(r) }
         } else {
@@ -180,7 +179,7 @@ struct MessagesListView: View {
         }
     }
 
-    private func model(_ c: InboxChat, _ contact: String) -> ChatModel { store.chatModel(contact, group: c.asGroup) }
+    private func model(_ c: InboxChat, _ contact: String) -> ChatModel { c.group ? store.chatModel(contact, group: c.asGroup) : store.chatModel(contact, only: c) }
 
     private func openCard(_ id: String) { card = id }
 

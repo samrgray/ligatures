@@ -768,11 +768,11 @@ final class Store {
 
     // MARK: - Signal, iMessage and texts, live from your Mac
 
-    /// The conversation with a contact, or in a group they’re in. The same one each time, so what you’ve half written stays.
-    func chatModel(_ id: String, group: ChatGroup? = nil) -> ChatModel {
-        let key = "\(id) \(group?.id ?? "")"
+    /// Everything with a contact, one conversation with them (`only`), or a group they’re in. The same one each time, so what you’ve half written stays.
+    func chatModel(_ id: String, group: ChatGroup? = nil, only: InboxChat? = nil) -> ChatModel {
+        let key = "\(id) \(group?.id ?? only.map { "only " + $0.threads.joined(separator: " ") } ?? "")"
         if let have = chatModels[key] { return have }
-        let made = ChatModel(contactId: id, group: group, store: self)
+        let made = ChatModel(contactId: id, group: group, only: only, store: self)
         chatModels[key] = made
         return made
     }

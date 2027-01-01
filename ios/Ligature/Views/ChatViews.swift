@@ -336,8 +336,8 @@ struct ChatScreen: View {
                     }
                 }
                 }
-            } else if model.group != nil, model.loaded {
-                Text("You can only read this group here.").font(.app(.footnote)).foregroundStyle(.secondary)
+            } else if model.group != nil || model.only != nil, model.loaded {
+                Text(model.group == nil ? "You can only read this conversation here." : "You can only read this group here.").font(.app(.footnote)).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

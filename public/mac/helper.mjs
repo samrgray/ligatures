@@ -11,7 +11,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const VERSION = 6; // raise HELPER_VERSION in lib/mac.ts with this
+const VERSION = 7; // raise HELPER_VERSION in lib/mac.ts with this
 const PING = 25_000;
 const FILE_MAX = 40 * 1024 * 1024;
 const PIECE = 512 * 1024; // files travel in pieces this big, each after its request’s ID
@@ -112,7 +112,10 @@ export class Beeper {
       for (const s of [p.email, p.username, p.id]) if (emailKey(s)) keys.add(emailKey(s));
     }
     const named = new Map(people.filter((p) => realName(p.fullName)).map((p) => [p.id, p.fullName]));
+    // Messages can keep a thread each for iMessage, SMS and RCS with one number. To you they’re one conversation.
+    const same = account.service === 'imessage' && chat.type === 'single' && keys.size ? `${account.id} ${[...keys].sort()[0]}` : chat.id;
     this.chats.set(chat.id, {
+      same,
       id: chat.id, service: account.service, accountId: account.id, group: chat.type === 'group', name: realName(chat.title), count: chat.participants?.total ?? people.length, people: new Set(people.map((p) => p.id)), named, keys,
       last: Date.parse(chat.lastActivity ?? '') || 0, readOnly: !!chat.isReadOnly,
       me: (chat.participants?.items ?? []).find((p) => p.isSelf)?.id ?? account.me, can: chat.capabilities ?? {}, expires: chat.messageExpirySeconds ?? 0,
@@ -287,9 +290,17 @@ export class Beeper {
     return { done: true };
   }
 
+  /** A conversation and any others that are the same one to you, the latest first. */
+  family(c) {
+    return [...this.chats.values()].filter((x) => x.same === c.same).sort((a, b) => b.last - a.last || (a.id < b.id ? 1 : -1));
+  }
+
   inboxRow(c, contacts, m) {
     const message = this.message(m, c);
-    return { id: c.id, service: c.service, group: c.group, name: c.group ? c.name : '', count: c.count, contacts, unread: c.unread, target: c.readOnly ? null : `chat ${c.id}`, timer: this.timer(c), message: { ...message, text: message.text.slice(0, 300) } };
+    const all = this.family(c);
+    const chats = all.map((x) => x.id).sort();
+    const to = all.find((x) => !x.readOnly);
+    return { id: chats[0], chats, service: c.service, group: c.group, name: c.group ? c.name : '', count: c.count, contacts, unread: all.reduce((n, x) => n + x.unread, 0), target: to ? `chat ${to.id}` : null, timer: this.timer(c), message: { ...message, text: message.text.slice(0, 300) } };
   }
 
   // { people, q } → { chats }: messages with these words, in conversations with anyone in Ligatures,
@@ -313,6 +324,19 @@ export class Beeper {
     return { chats: rows.sort((a, b) => b.message.at - a.message.at) };
   }
 
+  /** The latest real message in a conversation, or undefined. */
+  async lastSaid(c) {
+    // The list’s own preview may be a reaction or a deleted message; look further back if so.
+    const [now] = this.real(c.preview ? [c.preview] : []);
+    if (now) return now;
+    const hit = this.latest.get(`inbox ${c.id}`);
+    if (hit?.last === c.last) return hit.row;
+    const r = await this.call(`/v1/chats/${encodeURIComponent(c.id)}/messages`).catch(() => null);
+    const row = this.real(r?.items).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+    if (r) this.latest.set(`inbox ${c.id}`, { last: c.last, row });
+    return row;
+  }
+
   // { people: [[contact ID, [numbers and addresses]]], before } → { chats, next, services }
   // Conversations with anyone in Ligatures, the latest first. Others’ never leave this Mac.
   async inbox({ people, before }) {
@@ -321,22 +345,16 @@ export class Beeper {
     const contacts = await this.whose(people, accounts);
     const order = (a, b) => b.last - a.last || (a.id < b.id ? 1 : -1);
     const from = before && { last: Number(before.slice(0, before.indexOf(' '))), id: before.slice(before.indexOf(' ') + 1) };
-    const all = [...this.chats.values()].sort(order).filter((c) => !from || order(from, c) < 0).map((c) => ({ ...c, contacts: contacts(c) })).filter((c) => c.contacts.length);
+    const seen = new Set();
+    const latest = [...this.chats.values()].sort(order).filter((c) => !seen.has(c.same) && seen.add(c.same));
+    const all = latest.filter((c) => !from || order(from, c) < 0).map((c) => ({ ...c, contacts: contacts(c) })).filter((c) => c.contacts.length);
     const page = all.slice(0, INBOX);
-    const rows = await Promise.all(page.map(async (c) => {
-      // The list’s own preview may be a reaction or a deleted message; look further back if so.
-      let [m] = this.real(c.preview ? [c.preview] : []);
-      if (!m) {
-        const hit = this.latest.get(`inbox ${c.id}`);
-        if (hit?.last === c.last) m = hit.row;
-        else {
-          const r = await this.call(`/v1/chats/${encodeURIComponent(c.id)}/messages`).catch(() => null);
-          m = this.real(r?.items).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
-          if (r) this.latest.set(`inbox ${c.id}`, { last: c.last, row: m });
-        }
+    const rows = await Promise.all(page.map(async ({ id, contacts: theirs }) => {
+      for (const c of this.family(this.chats.get(id))) {
+        const m = await this.lastSaid(c);
+        if (m) return this.inboxRow(c, theirs, m);
       }
-      if (!m) return null;
-      return this.inboxRow(c, c.contacts, m);
+      return null;
     }));
     const last = page.at(-1);
     return {
@@ -611,8 +629,11 @@ export class Beeper {
     const { chats, groups } = await this.match({ phones, emails });
     const chat = [...chats, ...groups].find((c) => c.id === id);
     if (!chat) throw new HelperError('gone', 'That conversation isn’t available any more.');
-    if (unread || chat.unread) await this.call(`/v1/chats/${encodeURIComponent(id)}/${unread ? 'unread' : 'read'}`, { method: 'POST', body: {} });
-    if (this.chats.has(id)) this.chats.get(id).unread = unread ? Math.max(1, chat.unread) : 0;
+    const all = this.family(chat);
+    for (const c of unread ? all.slice(0, 1) : all) {
+      if (unread || c.unread) await this.call(`/v1/chats/${encodeURIComponent(c.id)}/${unread ? 'unread' : 'read'}`, { method: 'POST', body: {} });
+      c.unread = unread ? Math.max(1, c.unread) : 0;
+    }
     return { done: true };
   }
 
