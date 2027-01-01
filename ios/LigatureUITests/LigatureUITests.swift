@@ -171,6 +171,27 @@ final class LigatureUITests: XCTestCase {
         XCTAssertFalse(add.waitForExistence(timeout: 2), "Add to Google didn’t make it real")
     }
 
+    func testOnlyDrafts() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-nopins"]
+        app.launch()
+        XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Lists"].firstMatch.tap()
+        let only = app.buttons["Only Drafts"]
+        XCTAssertTrue(only.waitForExistence(timeout: 3), "the Lists menu has no Only Drafts")
+        only.tap()
+        let back = app.buttons["Show Everyone"]
+        XCTAssertTrue(back.waitForExistence(timeout: 3), "nothing says only drafts are showing")
+        sleep(1)
+        shot("ui-only-drafts")
+        // The draft, and the line that counts contacts.
+        XCTAssertLessThanOrEqual(app.cells.count, 2, "someone who isn’t a draft still shows")
+        XCTAssertTrue(app.cells.containing(.any, identifier: "draft-tag").firstMatch.exists, "the draft isn’t shown")
+        back.tap()
+        sleep(1)
+        XCTAssertGreaterThan(app.cells.count, 2, "everyone didn’t come back")
+    }
+
     func testHoldingAPhotoStartsSelecting() {
         let row = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Albrecht")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
