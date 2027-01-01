@@ -4,13 +4,13 @@
 // It stores no messages and logs no names, numbers or text. Installed by install.sh.
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { homedir, tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const VERSION = 1;
+const VERSION = 2; // raise HELPER_VERSION in lib/mac.ts with this
 const PING = 25_000;
 const FILE_MAX = 40 * 1024 * 1024;
 const PIECE = 512 * 1024; // files travel in pieces this big, each after its request’s ID
@@ -380,10 +380,54 @@ export class Beeper {
     const { chat, messageId } = this.find(message, [...chats, ...groups]);
     const m = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages/${encodeURIComponent(messageId)}`);
     const a = m.attachments?.[n];
-    const url = a?.type === 'img' && [a.id, a.srcURL].find((u) => /^(mxc|localmxc|file):/.test(u ?? ''));
-    if (!url) throw new HelperError('no_photo', 'That photo isn’t on your Mac.');
-    const res = await this.call('/v1/assets/serve', { query: { url }, raw: true, timeout: 30_000 });
-    return { file: await showable(Buffer.from(await res.arrayBuffer())) };
+    if (a?.type !== 'img') throw new HelperError('no_photo', 'That photo isn’t in the message any more.');
+    return { file: await showable((await this.asset(a, 30_000)).bytes) };
+  }
+
+  /**
+   * An attachment’s bytes. Beeper says where a file is in several ways: its own mxc:// or localmxc://
+   * address, a file:// address, or (iMessage) a plain path on this Mac. Tries each until one works.
+   */
+  async asset(a, timeout) {
+    const tried = [];
+    const serve = async (url) => {
+      const res = await this.call('/v1/assets/serve', { query: { url }, raw: true, timeout });
+      const bytes = Buffer.from(await res.arrayBuffer());
+      if (!bytes.length) throw new HelperError('empty', '');
+      return { bytes, type: res.headers.get('content-type') };
+    };
+    const attempt = async (name, get) => {
+      try {
+        return await get();
+      } catch (e) {
+        if (e.code === 'slow' || e.code === 'beeper_closed') throw e; // worth trying again later
+        tried.push(`${name}: ${e.status ?? e.code ?? e.name}`);
+        return null;
+      }
+    };
+    for (const from of new Set([a.id, a.srcURL].filter(Boolean))) {
+      const url = from.startsWith('/') ? pathToFileURL(from).href : from.startsWith('~/') ? pathToFileURL(join(homedir(), from.slice(2))).href : from;
+      const kind = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1].toLowerCase();
+      // An ID that isn’t an address, or something on the web: never fetched from here.
+      if (!kind || kind === 'http' || kind === 'https') {
+        tried.push(kind ?? 'no address');
+        continue;
+      }
+      const got =
+        (await attempt(kind, () => serve(url))) ??
+        (kind === 'file'
+          ? await attempt('disk', async () => ({ bytes: await readAttachment(fileURLToPath(url)), type: null }))
+          : await attempt(`${kind} download`, async () => {
+              const r = await this.call('/v1/assets/download', { method: 'POST', body: { url }, timeout });
+              if (!r.srcURL) throw new HelperError('no file', '');
+              return serve(r.srcURL.startsWith('/') ? pathToFileURL(r.srcURL).href : r.srcURL);
+            }));
+      if (got) return got;
+    }
+    // Says how it failed, never which file.
+    const why = tried.join(', ') || 'no address';
+    log(`attachment failed: ${why}`);
+    throw new HelperError('no_photo', `Beeper didn’t hand it over (${why}).`);
   }
 
   // { phones, emails, message, n } → { file: { type, bytes } }: a voice message, video or other file
@@ -392,14 +436,11 @@ export class Beeper {
     const { chat, messageId } = this.find(message, [...chats, ...groups]);
     const m = await this.call(`/v1/chats/${encodeURIComponent(chat.id)}/messages/${encodeURIComponent(messageId)}`);
     const a = m.attachments?.[n];
-    const url = a && [a.id, a.srcURL].find((u) => /^(mxc|localmxc|file):/.test(u ?? ''));
-    if (!url) throw new HelperError('no_photo', 'That file isn’t on your Mac.');
+    if (!a) throw new HelperError('no_photo', 'That file isn’t in the message any more.');
     if (a.fileSize > 500 * 1024 * 1024) throw new HelperError('too_large', 'That file is too big to show here. Open it on your Mac or phone.');
-    const res = await this.call('/v1/assets/serve', { query: { url }, raw: true, timeout: 60_000 });
-    const bytes = Buffer.from(await res.arrayBuffer());
-    const type = (a.mimeType || res.headers.get('content-type') || 'application/octet-stream').split(';')[0].trim();
+    const { bytes, type: served } = await this.asset(a, 60_000);
+    const type = (a.mimeType || served || 'application/octet-stream').split(';')[0].trim();
     const file = a.type === 'audio' ? await playable(bytes, type) : a.type === 'video' ? await watchable(bytes, type) : { type, bytes };
-    if (!file.bytes.length) throw new HelperError('no_photo', 'That file isn’t on your Mac.');
     if (file.bytes.length > FILE_MAX) throw new HelperError('too_large', 'That file is too big to show here. Open it on your Mac or phone.');
     return { file };
   }
@@ -664,6 +705,15 @@ const imageType = (b) =>
   : b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp'
   : null;
 
+/** A file straight from disk, if Beeper won’t serve it: only from where Messages and Beeper keep attachments. */
+async function readAttachment(path) {
+  const library = join(homedir(), 'Library');
+  const homes = [join(library, 'Messages', 'Attachments'), join(library, 'Application Support', 'BeeperTexts')];
+  const real = await realpath(path);
+  if (!homes.some((h) => real.startsWith(h + sep))) throw new HelperError('elsewhere', '');
+  return readFile(real);
+}
+
 /** A photo any browser can show, at most 1600 pixels across. iPhone photos are often HEIC. */
 async function showable(bytes) {
   const type = imageType(bytes);
@@ -675,7 +725,9 @@ async function showable(bytes) {
     return { type: 'image/jpeg', bytes: await readFile(join(dir, 'out.jpg')) };
   } catch {
     if (type && bytes.length < 8 * 1024 * 1024) return { type, bytes };
-    throw new HelperError('no_photo', 'That photo can’t be shown here.');
+    const kind = bytes.subarray(4, 8).toString('latin1') === 'ftyp' ? bytes.toString('latin1', 8, 12).replace(/\W/g, '') : 'unknown';
+    log(`photo not converted: ${kind}`);
+    throw new HelperError('no_photo', `Your Mac couldn’t convert it (${kind} format).`);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -723,7 +775,7 @@ export async function run({ site, token, beeper, typing }) {
       log(`Typing indicators couldn’t start: ${e.code ?? e.name}`);
     }
   }
-  const ops = { inbox: (a) => app.inbox(a), search: (a) => app.search(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), file: (a) => app.file(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), start: (a) => app.start(a), change: (a) => app.change(a), expire: (a) => app.expire(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ typing: app.extra?.status() ?? {} }) };
+  const ops = { inbox: (a) => app.inbox(a), search: (a) => app.search(a), history: (a) => app.history(a), group: (a) => app.group(a), photo: (a) => app.photo(a), file: (a) => app.file(a), upload: (a, bytes) => app.upload(a, bytes), send: (a) => app.send(a), start: (a) => app.start(a), change: (a) => app.change(a), expire: (a) => app.expire(a), read: (a) => app.read(a), typing: (a) => app.typing(a), status: () => ({ version: VERSION, typing: app.extra?.status() ?? {} }) };
   let pause = 1000;
   for (;;) {
     const began = Date.now();

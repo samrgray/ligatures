@@ -684,7 +684,7 @@ private struct ChatPhotoView: View {
 
     @Environment(Store.self) private var store
     @State private var image: UIImage?
-    @State private var missing = false
+    @State private var missing: String?
 
     var body: some View {
         Group {
@@ -699,24 +699,25 @@ private struct ChatPhotoView: View {
                     picture
                 }
             } else {
-                RoundedRectangle(cornerRadius: 10).fill(Theme.line)
-                    .frame(width: 180, height: missing ? 48 : 130)
-                    .overlay {
-                        if missing {
-                            Text("Photo (not on your Mac)").font(.app(.footnote)).foregroundStyle(.secondary)
-                        } else {
-                            ProgressView()
-                        }
-                    }
+                if let missing {
+                    Text("Photo didn’t load. \(missing)")
+                        .font(.app(.footnote)).foregroundStyle(.secondary)
+                        .padding(10).frame(maxWidth: 240, alignment: .leading)
+                        .background(Theme.line, in: RoundedRectangle(cornerRadius: 10))
+                } else {
+                    RoundedRectangle(cornerRadius: 10).fill(Theme.line)
+                        .frame(width: 180, height: 130)
+                        .overlay { ProgressView() }
+                }
             }
         }
         .task(id: target) {
             image = store.chatPhotos.object(forKey: target.id as NSString)
-            while image == nil, !missing, !Task.isCancelled {
+            while image == nil, missing == nil, !Task.isCancelled {
                 do {
                     image = try await store.chatPhoto(target)
                 } catch let e as APIError where ["gone", "no_photo"].contains(e.code ?? "") {
-                    missing = true
+                    missing = e.message
                 } catch {
                     // Try again later if the Mac was out of reach.
                     try? await Task.sleep(for: .seconds(60))

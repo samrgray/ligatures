@@ -56,7 +56,7 @@ function targetLabel(t, all) {
 function photo(m, n) {
   const p = photos.get(`${m.id} ${n}`);
   if (p?.url) return `<a class="chat-photo" href="${p.url}" target="_blank" rel="noopener" aria-label="Open photo"><img src="${p.url}" alt="Photo"></a>`;
-  return `<span class="chat-attached"${p ? '' : ` data-chat-photo="${esc(m.id)}" data-n="${n}"`}>${p?.error ? 'Photo (not on your Mac)' : 'Photo'}</span>`;
+  return `<span class="chat-attached"${p ? '' : ` data-chat-photo="${esc(m.id)}" data-n="${n}"`}>${p?.error ? `Photo didn’t load. ${esc(p.error)}` : 'Photo'}</span>`;
 }
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -296,7 +296,7 @@ async function fetchPhotos(id) {
           photos.set(key, { url: URL.createObjectURL(blob) });
         } catch (e) {
           // Try again later if the Mac was out of reach.
-          if (e.code === 'gone' || e.code === 'no_photo' || e.code === 'demo') photos.set(key, { error: true });
+          if (e.code === 'gone' || e.code === 'no_photo' || e.code === 'demo') photos.set(key, { error: e.message });
           else setTimeout(() => photos.get(key)?.url || photos.delete(key), 60_000);
         }
       }));
@@ -683,8 +683,14 @@ function macInner() {
       m
         ? row(esc(m.name), m.online ? 'Connected' : 'Not reachable right now. It may be asleep or offline.', '<button type="button" class="btn" data-mac="remove">Disconnect</button>')
         : mac.command ? '' : row('Mac', mac.info ? 'None connected' : mac.error ? esc(mac.error) : 'Checking…', '<button type="button" class="btn" data-mac="connect">Connect a Mac…</button>')
-    }</div>${m ? typingRows(m, row) : setup}`;
+    }</div>${m?.outdated ? updateSteps(m) : ''}${m ? typingRows(m, row) : setup}`;
 }
+
+const updateSteps = (m) => {
+  const command = `curl -fsSL ${location.origin}/mac/update.sh | bash`;
+  return `<div class="mac-extra"><p><b>The helper on ${esc(m.name)} needs an update.</b> Paste this into Terminal on that Mac. It stays connected.</p>
+    <div class="mac-command"><code>${esc(command)}</code><button type="button" class="btn" data-mac="copy-extra" data-command="${esc(command)}">Copy</button></div></div>`;
+};
 
 const PROTECTIONS = `<p>This uses <a href="https://docs.bluebubbles.app" target="_blank" rel="noopener noreferrer">BlueBubbles</a>, a free app that puts its own code inside Messages. macOS blocks that, so two protections have to be off, for as long as you use it:</p>
   <ul>

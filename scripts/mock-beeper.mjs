@@ -89,6 +89,7 @@ http
       return out({ uploadID: `up${n}`, mimeType: b.mimeType });
     }
     if (route === 'GET assets/serve') {
+      if (flags.noServe || !/^(mxc|localmxc|file):/.test(q.get('url'))) return out({ code: 'BAD_URL' }, 400);
       const up = uploads.get(q.get('url').split('/sent/')[1]);
       return res.writeHead(200, { 'content-type': 'application/octet-stream' }), res.end(up?.bytes ?? (q.get('url').endsWith('plan') ? '%PDF-1.4 plan' : PNG));
     }
