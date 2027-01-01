@@ -150,6 +150,8 @@ export interface Provider {
 
   // Lists (Google calls them labels or contact groups).
   listGroups(ctx: ProviderCtx): Promise<Group[]>;
+  /** Who’s on a list: each contact’s ID there, and whether that’s everyone. */
+  groupMembers(ctx: ProviderCtx, groupId: string): Promise<{ ids: string[]; complete: boolean }>;
   createGroup(ctx: ProviderCtx, name: string): Promise<Group>;
   renameGroup(ctx: ProviderCtx, groupId: string, name: string): Promise<Group>;
   /** Delete a list but not its contacts. Returns the contacts that were in it. */

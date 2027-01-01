@@ -2,7 +2,8 @@ import type { AccountRow, ContactRow, Data, Env, Group } from '../../lib/types';
 import { HttpError, json, readJson } from '../../lib/http';
 import { requireUser } from '../../lib/session';
 import { provider } from '../../lib/providers';
-import { refreshContacts, setDraftMembership } from '../../lib/contacts';
+import { refreshContacts, setDraftMembership, syncAccount } from '../../lib/contacts';
+import { addLocal, createLocal, localListsOf, removeLocal, renameLocal, saveLists, sortLists, startSyncing, stopSyncing } from '../../lib/lists';
 
 const MAX_MEMBERS = 1000;
 
@@ -32,15 +33,18 @@ async function forgetList(db: D1Database, userId: string, accountId: string, lis
   await db.prepare('UPDATE users SET prefs = ?2 WHERE id = ?1').bind(userId, JSON.stringify(prefs)).run();
 }
 
-// POST /api/lists — manage lists (Google calls them labels). Changes go straight to Google.
-//   { action: 'create', accountId, name }
+// POST /api/lists — manage lists (Google calls them labels). Changes go straight to Google,
+// except for lists that don’t sync (lib/lists.ts).
+//   { action: 'create', accountId, name, sync? }        → sync: false keeps it only in Ligatures
 //   { action: 'rename', accountId, groupId, name }
 //   { action: 'delete', accountId, groupId }            → the list goes; its contacts stay
+//   { action: 'sync', accountId, groupId, on, deleteLabel? }   → start or stop syncing it. Stopping leaves
+//      the label in Google, or deletes it (not its contacts). The list gets a new ID: load everything again.
 //   { action: 'members', accountId, groupId, add?, remove? }   (Ligature contact IDs)
 // Returns the account’s lists, plus the lists and etag of every contact that changed.
 export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request, env, data }) => {
   const user = requireUser(data.user);
-  const body = await readJson<{ action?: unknown; accountId?: unknown; groupId?: unknown; name?: unknown; add?: unknown; remove?: unknown }>(request);
+  const body = await readJson<{ action?: unknown; accountId?: unknown; groupId?: unknown; name?: unknown; add?: unknown; remove?: unknown; sync?: unknown; on?: unknown; deleteLabel?: unknown }>(request);
   const account = await env.DB
     .prepare('SELECT * FROM accounts WHERE id = ?1 AND user_id = ?2')
     .bind(String(body.accountId ?? ''), user.id)
@@ -80,14 +84,14 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
 
   switch (body.action) {
     case 'create': {
-      group = await p.createGroup(ctx, readName());
+      group = body.sync === false ? await createLocal(env.DB, user, account, groups, readName()) : await p.createGroup(ctx, readName());
       groups = [...groups.filter((g) => g.id !== group!.id), group];
       break;
     }
     case 'rename': {
       const g = findGroup();
       if (g.system) throw new HttpError(400, `${g.name} is built into Google and can’t be renamed.`);
-      group = await p.renameGroup(ctx, g.id, readName());
+      group = g.local ? await renameLocal(env.DB, groups, g, readName()) : await p.renameGroup(ctx, g.id, readName());
       groups = groups.map((x) => (x.id === g.id ? group! : x));
       await env.DB.prepare('UPDATE field_defs SET list_name = ?1 WHERE user_id = ?2 AND account_id = ?3 AND list_id = ?4')
         .bind(group.name, user.id, account.id, g.id)
@@ -97,6 +101,26 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
     case 'delete': {
       const g = findGroup();
       if (g.system) throw new HttpError(400, `${g.name} is built into Google and can’t be deleted.`);
+      if (g.local) {
+        const on = (await env.DB.prepare('SELECT contact_id FROM list_members WHERE list_id = ?1').bind(g.id).all<{ contact_id: string }>()).results.map((r) => r.contact_id);
+        const left = await env.DB.prepare('SELECT google_id FROM local_lists WHERE id = ?1').bind(g.id).first<{ google_id: string | null }>();
+        if (left?.google_id) {
+          // The label still in Google goes too, or the list would come back with the next sync.
+          await p.deleteGroup(ctx, left.google_id).catch((e) => {
+            if (!(e instanceof HttpError) || e.status !== 404) throw e;
+          });
+        }
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM list_members WHERE list_id = ?1').bind(g.id),
+          env.DB.prepare('DELETE FROM local_lists WHERE id = ?1').bind(g.id),
+        ]);
+        groups = groups.filter((x) => x.id !== g.id);
+        const rows = await ownRows(on);
+        const refreshed = left?.google_id ? await refreshContacts(env, account, rows.filter((r) => !r.draft)) : [];
+        changed = rows.map((r) => refreshed.find((x) => x.id === r.id) ?? r);
+        await forgetList(env.DB, user.id, account.id, g.id);
+        break;
+      }
       const members = await p.deleteGroup(ctx, g.id);
       groups = groups.filter((x) => x.id !== g.id);
       const rows = members.length
@@ -132,6 +156,12 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
       const addRows = await ownRows(add);
       const removeRows = await ownRows(remove);
       skipped = add.length + remove.length - addRows.length - removeRows.length;
+      group = g;
+      if (g.local) {
+        await env.DB.batch([addLocal(env.DB, user.id, g.id, addRows.map((r) => r.id)), removeLocal(env.DB, g.id, removeRows.map((r) => r.id))]);
+        changed = [...addRows, ...removeRows];
+        break;
+      }
       const real = (rows: ContactRow[]) => rows.filter((r) => !r.draft);
       if (real(addRows).length || real(removeRows).length) {
         await p.modifyGroup(
@@ -147,26 +177,38 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
         ...(await setDraftMembership(env.DB, addRows.filter((r) => r.draft), g.id, true, account.provider)),
         ...(await setDraftMembership(env.DB, removeRows.filter((r) => r.draft), g.id, false, account.provider)),
       ];
-      group = g;
+      break;
+    }
+    case 'sync': {
+      const on = body.on === true;
+      if (!on) {
+        // Everyone on it has to be known here before it’s let go of in Google.
+        await syncAccount(env, env.DB, user, account);
+        groups = JSON.parse(account.groups_json ?? '[]') as Group[];
+      }
+      const g = findGroup();
+      if (g.system) throw new HttpError(400, `${g.name} is built into Google, so it always syncs.`);
+      if (Boolean(g.local) !== on) {
+        group = g;
+        break;
+      }
+      ({ group, groups } = on ? await startSyncing(env, user, account, groups, g) : await stopSyncing(env, user, account, groups, g, body.deleteLabel === true));
       break;
     }
     default:
       throw new HttpError(400, 'Unknown list action.');
   }
 
-  await env.DB.prepare('UPDATE accounts SET groups_json = ?2 WHERE id = ?1').bind(account.id, JSON.stringify(sortLists(groups))).run();
+  groups = sortLists(groups);
+  await saveLists(env.DB, account.id, groups).run();
+  const local = await localListsOf(env.DB, changed.map((r) => r.id));
   return json({
     group,
-    groups: sortLists(groups),
+    groups,
     contacts: changed.map((r) => {
       const card = p.toCard(JSON.parse(r.data_json ?? '{}'));
-      return { id: r.id, etag: r.etag, groups: card.groups };
+      return { id: r.id, etag: r.etag, groups: [...card.groups, ...(local.get(r.id) ?? [])] };
     }),
     skipped,
   });
 };
-
-function sortLists(groups: Group[]): Group[] {
-  const starred = (g: Group) => (g.id === 'contactGroups/starred' ? 0 : 1);
-  return [...groups].sort((a, b) => starred(a) - starred(b) || a.name.localeCompare(b.name));
-}

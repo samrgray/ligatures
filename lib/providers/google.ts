@@ -689,6 +689,18 @@ export const google: Provider = {
     return sortGroups(groups);
   },
 
+  async groupMembers(ctx, groupId) {
+    try {
+      const { memberCount } = await api<GoogleGroup>(ctx, `/v1/${groupId}?groupFields=memberCount`);
+      if (!memberCount) return { ids: [], complete: true };
+      const g = await api<GoogleGroup>(ctx, `/v1/${groupId}?maxMembers=${memberCount}&groupFields=memberCount`);
+      const ids = g.memberResourceNames ?? [];
+      return { ids, complete: ids.length >= (g.memberCount ?? 0) };
+    } catch (e) {
+      groupError(e);
+    }
+  },
+
   async createGroup(ctx, name) {
     try {
       return toGroup(await api<GoogleGroup>(ctx, '/v1/contactGroups', { method: 'POST', body: JSON.stringify({ contactGroup: { name } }) }));

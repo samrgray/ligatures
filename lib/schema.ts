@@ -390,6 +390,28 @@ const MIGRATIONS: string[][] = [
     )`,
     `CREATE INDEX IF NOT EXISTS restore_rows_user ON restore_rows(user_id, point_id, table_name)`,
   ],
+  [
+    // Lists that don’t sync to Google, and who’s on them (lib/lists.ts). google_id is the label
+    // the list was, if that was left in Google; sync leaves it out.
+    `CREATE TABLE IF NOT EXISTS local_lists (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      google_id TEXT,
+      created_at INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS local_lists_account ON local_lists(account_id)`,
+    `CREATE TABLE IF NOT EXISTS list_members (
+      list_id TEXT NOT NULL REFERENCES local_lists(id) ON DELETE CASCADE,
+      contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      added_at INTEGER NOT NULL,
+      PRIMARY KEY (list_id, contact_id)
+    )`,
+    `CREATE INDEX IF NOT EXISTS list_members_contact ON list_members(contact_id)`,
+    `CREATE INDEX IF NOT EXISTS list_members_user ON list_members(user_id)`,
+  ],
 ];
 
 let ready: Promise<void> | null = null;

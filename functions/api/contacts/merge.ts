@@ -4,6 +4,7 @@ import { HttpError, json, now, readJson } from '../../../lib/http';
 import { requireUser } from '../../../lib/session';
 import { provider } from '../../../lib/providers';
 import { cached, mergeLocalData, ownedContacts, saveDraft, saveFromProvider } from '../../../lib/contacts';
+import { localListsOf } from '../../../lib/lists';
 import { NOTES, rememberMentions } from '../../../lib/mentions';
 
 // POST /api/contacts/merge
@@ -71,6 +72,7 @@ async function load(env: Env, user: UserRow, ids: string[]): Promise<Loaded> {
            (SELECT COUNT(*) FROM field_values fv WHERE fv.contact_id = c.id)
            + (SELECT COUNT(*) FROM relationships r WHERE r.a_id = c.id OR r.b_id = c.id)
            + (SELECT COUNT(*) FROM reminders rm WHERE rm.contact_id = c.id)
+           + (SELECT COUNT(*) FROM list_members lm WHERE lm.contact_id = c.id)
            + (SELECT COUNT(*) FROM pronunciations pr WHERE pr.contact_id = c.id) AS n
          FROM contacts c WHERE c.user_id = ?1 AND c.id IN (SELECT value FROM json_each(?2))`,
       )
@@ -93,6 +95,13 @@ async function beforeLocal(db: D1Database, userId: string, survivorId: string, g
     fieldsBefore: Object.fromEntries(
       (await rows<{ field_id: string; value: string }>('SELECT field_id, value FROM field_values WHERE contact_id = ?1', survivorId)).map((v) => [v.field_id, v.value]),
     ),
+    // Lists that don’t sync, which the survivor joins.
+    localJoined: (
+      await rows<{ list_id: string }>(
+        `SELECT DISTINCT list_id FROM list_members WHERE contact_id IN (SELECT value FROM json_each(?1))
+           AND list_id NOT IN (SELECT list_id FROM list_members WHERE contact_id = ?2)`, j, survivorId,
+      )
+    ).map((x) => x.list_id),
     hadPronunciation: Boolean(await db.prepare('SELECT 1 FROM pronunciations WHERE contact_id = ?1').bind(survivorId).first()),
     interactions: await rows<{ id: string; contact_id: string }>('SELECT id, contact_id FROM interactions WHERE contact_id IN (SELECT value FROM json_each(?1))', j),
     reminders: await rows<{ id: string; contact_id: string }>('SELECT id, contact_id FROM reminders WHERE contact_id IN (SELECT value FROM json_each(?1))', j),
@@ -182,7 +191,7 @@ function mergedRaw(L: Loaded, picks: Record<string, number>): { raw: unknown; or
   return { raw: L.p.mergeRaw(order.map((i) => L.raws[i]), pick), order };
 }
 
-function summary(L: Loaded, raw: unknown, groups: Group[]) {
+function summary(L: Loaded, raw: unknown, groups: Group[], local: string[]) {
   const c = L.p.toCard(raw);
   const names = new Map(groups.map((g) => [g.id, g.name]));
   return {
@@ -190,7 +199,7 @@ function summary(L: Loaded, raw: unknown, groups: Group[]) {
     emails: c.emails.map((x) => x.value),
     addresses: c.addresses.map((x) => x.value.replace(/\s*\n\s*/g, ', ')),
     urls: c.urls.map((x) => x.value),
-    lists: c.groups.map((g) => names.get(g)).filter((n): n is string => Boolean(n)),
+    lists: [...c.groups, ...local].map((g) => names.get(g)).filter((n): n is string => Boolean(n)),
   };
 }
 
@@ -209,7 +218,7 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
       keep: L.keep,
       people: L.rows.map((r, i) => ({ id: r.id, etag: r.etag, name: nameOf(L.cards[i]), draft: Boolean(r.draft), photo: L.cards[i].photoUrl })),
       choices: all,
-      combined: summary(L, raw, groups),
+      combined: summary(L, raw, groups, [...new Set([...(await localListsOf(env.DB, ids)).values()].flat())]),
     });
   }
 

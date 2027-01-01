@@ -5,6 +5,7 @@ import { provider } from '../../../lib/providers';
 import { cached, loadContact, refreshContacts, saveDraft, saveFromProvider, setDraftMembership, stampLink } from '../../../lib/contacts';
 import { contactPayload } from '../../../lib/payload';
 import { fieldValues, recordEdit } from '../../../lib/edits';
+import { addLocal, isLocal } from '../../../lib/lists';
 import { fieldSource, rememberMentions } from '../../../lib/mentions';
 import { cleanAt, cleanNote } from '../reminders';
 import { CHANGE_KINDS, cleanDate, type Change } from '../../../lib/updates';
@@ -202,7 +203,8 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
     await attempt(async () => {
       const g = (JSON.parse(account.groups_json ?? '[]') as Group[]).find((x) => x.id === c.listId);
       if (!g) throw new HttpError(404, 'That list isn’t in this contact’s account.');
-      if (row.draft) [row] = await setDraftMembership(env.DB, [row], g.id, true, account.provider);
+      if (isLocal(g.id)) await addLocal(env.DB, user.id, g.id, [row.id]).run();
+      else if (row.draft) [row] = await setDraftMembership(env.DB, [row], g.id, true, account.provider);
       else {
         await p.modifyGroup(ctx, g.id, [row.provider_contact_id], []);
         row = (await refreshContacts(env, account, [row]))[0] ?? row;

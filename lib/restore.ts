@@ -12,7 +12,9 @@ import { provider } from './providers';
 /** Sign-ins, phones, the Mac’s key and caches stay as they are now, whatever is restored. */
 const AS_THEY_ARE = ['sessions', 'oauth_states', 'app_codes', 'devices', 'macs', 'mac_codes', 'geocodes', 'restore_points', 'restore_rows', 'move_changes'];
 /** What other tables point to: put back first, cleared last. */
-const PARENTS = ['accounts', 'contacts', 'field_defs'];
+const PARENTS = ['accounts', 'contacts', 'field_defs', 'local_lists'];
+/** Lists that don’t sync are nowhere else, so ones here now are kept too, whatever is restored. */
+const LISTS = ['local_lists', 'list_members'];
 
 type Tables = Record<string, string[]>;
 type Point = { id: string; user_id: string; account_json: string; prefs: string | null; tables_json: string; created_at: number };
@@ -140,7 +142,14 @@ export async function restoreEverything(env: Env, user: UserRow, id: unknown) {
   const run = (sql: string, point_id = point.id) => db.prepare(sql).bind(user.id, point_id);
   const aside = `${point.id}:now`;
   const changes = (await db.prepare(`SELECT name FROM pragma_table_info('move_changes') ORDER BY cid`).all<{ name: string }>()).results.map((c) => c.name);
+  const only: Record<string, string> = {
+    local_lists: `json_extract(row_json, '$[${here.local_lists.indexOf('account_id')}]') IN (SELECT id FROM accounts WHERE user_id = ?1)`,
+    // Only where both are in the same account: the move put some lists’ people in the other one.
+    list_members: `EXISTS (SELECT 1 FROM contacts c JOIN local_lists l ON l.account_id = c.account_id WHERE c.user_id = ?1
+      AND c.id = json_extract(row_json, '$[${here.list_members.indexOf('contact_id')}]') AND l.id = json_extract(row_json, '$[${here.list_members.indexOf('list_id')}]'))`,
+  };
   await db.batch([
+    ...LISTS.map((x) => run(copyOut(x, here[x]), aside)),
     // What the move added in Google can still be undone afterwards, so those notes stay.
     run(copyOut('move_changes', changes), aside),
     ...[...names].reverse().filter((x) => x !== 'accounts').map((x) => db.prepare(`DELETE FROM ${q(x)} WHERE user_id = ?1`).bind(user.id)),
@@ -151,6 +160,7 @@ export async function restoreEverything(env: Env, user: UserRow, id: unknown) {
     run(copyIn('accounts', saved.accounts, '1', 'ON CONFLICT(id) DO UPDATE SET sync_token = excluded.sync_token, groups_json = excluded.groups_json')),
     ...(access ? [db.prepare('UPDATE accounts SET credentials_enc = ?2, scopes = ?3 WHERE id = ?1').bind(old.id, access, again!.scopes)] : []),
     ...names.filter((x) => x !== 'accounts').map((x) => run(copyIn(x, saved[x]))),
+    ...LISTS.map((x) => run(copyIn(x, here[x], only[x], 'ON CONFLICT DO NOTHING'), aside)),
     run(copyIn('move_changes', changes, `json_extract(row_json, '$[${changes.indexOf('contact_id')}]') IN (SELECT id FROM contacts WHERE user_id = ?1)`), aside),
     // A reminder that came due since has been sent already.
     db.prepare('UPDATE reminders SET sent_at = due_at WHERE user_id = ?1 AND sent_at IS NULL AND due_at <= ?2').bind(user.id, t),

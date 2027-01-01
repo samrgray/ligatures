@@ -153,4 +153,8 @@ export interface Group {
   id: string;
   name: string;
   system: boolean;
+  /** Only in Ligatures: syncing is off (lib/lists.ts). */
+  local?: boolean;
+  /** Syncing is off, but the label it was is still in Google. */
+  label?: boolean;
 }

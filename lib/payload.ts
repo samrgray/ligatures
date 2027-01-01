@@ -3,6 +3,7 @@ import { provider } from './providers';
 import { HttpError } from './http';
 import { mentionsOf } from './mentions';
 import { lastEdit } from './edits';
+import { localListsOf } from './lists';
 
 export interface FieldInfo {
   label: string;
@@ -58,6 +59,8 @@ export async function contactPayload(db: D1Database, user: UserRow, row: Contact
     }>()
   ).results;
   const card = p.toCard(JSON.parse(row.data_json ?? '{}'));
+  const local = (await localListsOf(db, [row.id])).get(row.id) ?? [];
+  card.groups = [...card.groups, ...local];
   let archived: { at: number; groups: string[] } | undefined;
   if (row.archived_at) {
     // Archived: Google no longer has them, so the photo and lists come from the archive.
@@ -66,7 +69,7 @@ export async function contactPayload(db: D1Database, user: UserRow, row: Contact
       .bind(row.id)
       .first<{ photo: string | null; groups_json: string; archived_at: number }>();
     card.photoUrl = a?.photo ? `data:image/jpeg;base64,${a.photo}` : '';
-    card.groups = JSON.parse(a?.groups_json ?? '[]');
+    card.groups = [...(JSON.parse(a?.groups_json ?? '[]') as string[]), ...local];
     archived = { at: a?.archived_at ?? row.archived_at, groups: card.groups };
   }
   const fields: Record<string, string> = Object.fromEntries(values.map((v) => [v.field_id, v.value]));

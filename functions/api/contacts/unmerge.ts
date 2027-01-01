@@ -4,6 +4,7 @@ import { HttpError, json, now, readJson } from '../../../lib/http';
 import { requireUser } from '../../../lib/session';
 import { provider } from '../../../lib/providers';
 import { cached, saveDraft, saveFromProvider } from '../../../lib/contacts';
+import { removeLocal } from '../../../lib/lists';
 import type { MergeRecord } from './merge';
 
 // POST /api/contacts/unmerge  { id }  → undo a merge made in Ligatures (`id` from the contact’s
@@ -145,6 +146,8 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
         : db.prepare('UPDATE field_values SET value = ?3, updated_at = ?5 WHERE contact_id = ?1 AND field_id = ?2 AND value = ?4').bind(s, fieldId, was, after ?? '', t),
     );
   }
+  // Lists that don’t sync, which it joined in the merge.
+  for (const list of rec.localJoined ?? []) stmts.push(removeLocal(db, list, [s]));
   // A recording of their name that came with the merge.
   if (rec.pronunciationAfter) {
     stmts.push(db.prepare('DELETE FROM pronunciations WHERE contact_id = ?1 AND updated_at = ?2').bind(s, rec.pronunciationAfter));

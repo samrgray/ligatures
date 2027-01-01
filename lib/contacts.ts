@@ -4,6 +4,7 @@ import { provider } from './providers';
 import { HttpError, now } from './http';
 import { rememberNotes } from './mentions';
 import { forgetOldEdits, forgetOldMoves } from './edits';
+import { saveLists, withLocalLists } from './lists';
 
 const MAX_CHUNK_BYTES = 800_000;
 const STAMPS_PER_SYNC = 10;
@@ -172,7 +173,8 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
            (SELECT COUNT(*) FROM field_values fv WHERE fv.contact_id = c.id)
              + (SELECT COUNT(*) FROM interactions i WHERE i.contact_id = c.id)
              + (SELECT COUNT(*) FROM relationships r WHERE r.a_id = c.id OR r.b_id = c.id)
-             + (SELECT COUNT(*) FROM pronunciations pr WHERE pr.contact_id = c.id) AS nvals
+             + (SELECT COUNT(*) FROM pronunciations pr WHERE pr.contact_id = c.id)
+             + (SELECT COUNT(*) FROM list_members lm WHERE lm.contact_id = c.id) AS nvals
          FROM contacts c WHERE c.account_id = ?1 AND c.archived_at IS NULL AND c.draft = 0`,
       )
       .bind(account.id)
@@ -270,11 +272,18 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
   }
   stmts.push(
     db
-      .prepare('UPDATE accounts SET sync_token = ?2, groups_json = ?3, last_synced_at = ?4 WHERE id = ?1')
-      .bind(account.id, result.syncToken, JSON.stringify(result.groups), t),
+      .prepare('UPDATE accounts SET sync_token = ?2, last_synced_at = ?3 WHERE id = ?1')
+      .bind(account.id, result.syncToken, t),
+    // A label left in Google when its list stopped syncing, deleted there since.
+    db
+      .prepare('UPDATE local_lists SET google_id = NULL WHERE account_id = ?1 AND google_id NOT IN (SELECT value FROM json_each(?2))')
+      .bind(account.id, JSON.stringify(result.groups.map((g) => g.id))),
   );
   stmts.push(forgetOldEdits(db, user.id), forgetOldMoves(db, user.id));
   await db.batch(stmts);
+  const lists = await withLocalLists(db, account.id, result.groups);
+  await saveLists(db, account.id, lists).run();
+  account.groups_json = JSON.stringify(lists);
   account.sync_token = result.syncToken;
   // Who the @-mentions in changed notes point to (notes edited in Google or on iPhone too).
   try {
@@ -295,7 +304,8 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
              AND (EXISTS (SELECT 1 FROM field_values fv WHERE fv.contact_id = c.id)
                   OR EXISTS (SELECT 1 FROM interactions i WHERE i.contact_id = c.id)
                   OR EXISTS (SELECT 1 FROM relationships r WHERE r.a_id = c.id OR r.b_id = c.id)
-                  OR EXISTS (SELECT 1 FROM pronunciations pr WHERE pr.contact_id = c.id))
+                  OR EXISTS (SELECT 1 FROM pronunciations pr WHERE pr.contact_id = c.id)
+                  OR EXISTS (SELECT 1 FROM list_members lm WHERE lm.contact_id = c.id))
            LIMIT ?2`,
         )
         .bind(account.id, STAMPS_PER_SYNC)
@@ -316,7 +326,7 @@ export async function syncAccount(env: Env, db: D1Database, user: UserRow, accou
 
 /**
  * Statements that fold contacts into others in Ligature: each `id` is marked as merged into
- * `into`, and its own fields (where the survivor has none), name recording, messages,
+ * `into`, and its own fields (where the survivor has none), lists only here, name recording, messages,
  * relationships, reminders and @-mentions move over. Used when Google merged contacts and when
  * you merge them here.
  */
@@ -332,6 +342,14 @@ export function mergeLocalData(db: D1Database, userId: string, merges: { id: str
         `INSERT OR IGNORE INTO field_values (contact_id, field_id, user_id, value, updated_at)
          SELECT json_extract(j.value, '$.into'), fv.field_id, fv.user_id, fv.value, fv.updated_at
          FROM field_values fv JOIN json_each(?1) j ON fv.contact_id = json_extract(j.value, '$.id')`,
+      )
+      .bind(j),
+    // The lists they’re on that are only here.
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO list_members (list_id, contact_id, user_id, added_at)
+         SELECT m.list_id, json_extract(j.value, '$.into'), m.user_id, m.added_at
+         FROM list_members m JOIN json_each(?1) j ON m.contact_id = json_extract(j.value, '$.id')`,
       )
       .bind(j),
     // And the recording of their name, if the survivor has none.

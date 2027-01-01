@@ -12,6 +12,7 @@ import { toDraft } from './demote';
 import { KEEP, photoOf } from './edits';
 import { HttpError, now } from './http';
 import { photoKey } from './photos';
+import { saveLists, swapIds, withLocalLists } from './lists';
 import { forgetCopies, saveEverything } from './restore';
 
 export interface Pair {
@@ -239,9 +240,14 @@ const usable = (json: string | null) => (JSON.parse(json ?? '[]') as Group[]).fi
 
 /** Old list ID → the list with the same name in the new account. */
 function listMap(from: AccountRow, to: AccountRow): Map<string, Group> {
-  const theirs = usable(to.groups_json);
+  const theirs = usable(to.groups_json).filter((g) => !g.local);
   const out = new Map<string, Group>();
   for (const g of usable(from.groups_json)) {
+    // Lists that don’t sync come along as they are.
+    if (g.local) {
+      out.set(g.id, g);
+      continue;
+    }
     // Google’s own lists have the same ID in every account, and aren’t listed until they’re used.
     const same = g.system ? g : theirs.find((x) => words(x.name) === words(g.name));
     if (same) out.set(g.id, same);
@@ -312,10 +318,10 @@ export async function moveLists(env: Env, user: UserRow, from: AccountRow, to: A
   const ctx = { env, db: env.DB, account: to };
   const skipped: string[] = [];
   // Fresh from the provider, so a list made by an earlier try (or elsewhere) isn’t made twice.
-  let groups = await p.listGroups(ctx);
+  let groups = await withLocalLists(env.DB, to.id, await p.listGroups(ctx));
   const save = () => env.DB.prepare('UPDATE accounts SET groups_json = ?2 WHERE id = ?1').bind(to.id, (to.groups_json = JSON.stringify(groups))).run();
   await save();
-  for (const g of usable(from.groups_json)) {
+  for (const g of usable(from.groups_json).filter((x) => !x.local)) {
     let there = listMap(from, to).get(g.id)!;
     if (!there) {
       there = await p.createGroup(ctx, g.name);
@@ -436,6 +442,7 @@ export async function finishMove(env: Env, user: UserRow, from: AccountRow, to: 
   stmts.push(
     // A field for a list that isn’t in the new account goes on everyone, so what’s in it still shows.
     db.prepare('UPDATE field_defs SET account_id = NULL, list_id = NULL, list_name = NULL WHERE user_id = ?2 AND account_id = ?1').bind(from.id, user.id),
+    db.prepare('UPDATE local_lists SET account_id = ?2, google_id = NULL WHERE account_id = ?1').bind(from.id, to.id),
     db.prepare(`UPDATE contacts SET account_id = ?2 WHERE ${mine}`).bind(from.id, to.id),
     // Whoever’s left (matched people’s old rows, and those left behind) goes with the account.
     db.prepare('DELETE FROM contacts WHERE account_id = ?1').bind(from.id),
@@ -443,14 +450,12 @@ export async function finishMove(env: Env, user: UserRow, from: AccountRow, to: 
   );
   const row = await db.prepare('SELECT prefs FROM users WHERE id = ?1').bind(user.id).first<{ prefs: string | null }>();
   if (row?.prefs) {
-    // List colors, order, nesting and views name the account and its lists by ID. All at once, so
-    // a new ID is never taken for an old one.
+    // List colors, order, nesting and views name the account and its lists by ID.
     const swap = new Map<string, string>([[from.id, to.id], ...lists.map(([was, g]) => [was, g.id] as [string, string])]);
-    const any = [...swap.keys()].sort((a, b) => b.length - a.length).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const prefs = row.prefs.replace(new RegExp(`(?:${any.join('|')})(?![\\w-])`, 'g'), (s) => swap.get(s)!);
-    stmts.push(db.prepare('UPDATE users SET prefs = ?2 WHERE id = ?1').bind(user.id, prefs));
+    stmts.push(db.prepare('UPDATE users SET prefs = ?2 WHERE id = ?1').bind(user.id, swapIds(row.prefs, swap)));
   }
   await db.batch(stmts);
+  await saveLists(db, to.id, await withLocalLists(db, to.id, usable(to.groups_json))).run();
   // The old account’s access is given up when the copy goes. One from an earlier move goes now.
   await forgetCopies(env, user.id, { except: copy.id }).catch((e) => console.warn('older copy not removed', e));
   return { moved: pairs.length, drafts: keep.length, left: leave.length };

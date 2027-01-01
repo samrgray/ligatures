@@ -762,7 +762,7 @@ function lists(b) {
   switch (b.action) {
     case 'create':
       if (!name) throw new DemoError(400, 'Give the list a name.');
-      group = { id: `contactGroups/${uid()}`, name, system: false };
+      group = b.sync === false ? { id: `local/${uid()}`, name, system: false, local: true } : { id: `contactGroups/${uid()}`, name, system: false };
       D.groups.push(group);
       break;
     case 'rename':
@@ -779,6 +779,17 @@ function lists(b) {
       for (const c of changed) c.card.groups = c.card.groups.filter((x) => x !== g.id);
       if (Array.isArray(D.prefs.listParents)) D.prefs.listParents = D.prefs.listParents.filter((x) => x.id !== g.id && x.parentId !== g.id);
       break;
+    case 'sync': {
+      if (!g) throw new DemoError(404, 'That list isn’t in this account.');
+      // A new ID, as the server does it, everywhere the old one is used.
+      const id = `${b.on ? 'contactGroups' : 'local'}/${uid()}`;
+      group = { id, name: g.name, system: false, ...(b.on ? {} : { local: true, ...(b.deleteLabel ? {} : { label: true }) }) };
+      D.groups = D.groups.map((x) => (x === g ? group : x));
+      for (const c of D.contacts) c.card.groups = c.card.groups.map((x) => (x === g.id ? id : x));
+      for (const f of D.fields) if (f.listId === g.id) f.listId = id;
+      D.prefs = JSON.parse(JSON.stringify(D.prefs).replaceAll(g.id, id));
+      break;
+    }
     case 'members': {
       if (!g) throw new DemoError(404, 'That list isn’t in this account.');
       const add = new Set(b.add ?? []);

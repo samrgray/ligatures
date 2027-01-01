@@ -778,6 +778,7 @@ textarea.cell-editor {
 .nav-back:hover { color: var(--text); }
 .nav-back svg { width: 6px; height: 10px; }
 .nav-edit .input { width: 100%; height: 30px; }
+.nav-sync { display: flex; align-items: center; gap: 6px; padding: 6px 8px 4px; font-size: 12px; color: var(--secondary); cursor: pointer; }
 .menu .danger-item { color: var(--danger, #d70015); }
 .menu .danger-item:hover, .menu .danger-item:focus-visible { background: var(--danger, #d70015); color: #fff; }
 

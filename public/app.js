@@ -799,7 +799,7 @@ function renderSidebar() {
           </div>`;
         })
         .join('')}
-      ${LE?.mode === 'create' ? listNameForm(LE.value ?? '', LE.parentId ? 1 : 0) : ''}
+      ${LE?.mode === 'create' ? listNameForm(LE.value ?? '', LE.parentId ? 1 : 0, true) : ''}
       ${!groups.length && LE?.mode !== 'create' ? '<div class="nav-empty">No lists yet.</div>' : ''}
     </nav>
 
@@ -2224,9 +2224,11 @@ async function reorderLists(me, drop) {
   await saveListLayout({ pinnedLists: nextPins, listOrder: rest, listParents: parents });
 }
 
-function listNameForm(value, depth = 0) {
+function listNameForm(value, depth = 0, creating = false) {
   return `<form class="nav-edit" data-list-form data-depth="${depth}">
-      <input class="input" id="list-name" value="${h(value)}" maxlength="100" placeholder="List name" aria-label="List name" autocomplete="off">
+      <input class="input" id="list-name" value="${h(value)}" maxlength="100" placeholder="List name" aria-label="List name" autocomplete="off">${
+        creating ? `<label class="nav-sync"><input type="checkbox" id="list-sync"${LE?.sync === false ? '' : ' checked'}> Sync to Google</label>` : ''
+      }
     </form>`;
 }
 
@@ -2236,7 +2238,9 @@ function startListName(mode, target) {
   if (!accountId) return;
   $('#list-menu')?.hidePopover();
   // A new list goes inside the space you’re in; at the top level it would be out of sight.
-  LE = { mode, accountId, id: target?.id, parentId: mode === 'create' ? spaceOf()?.id : undefined };
+  const parentId = mode === 'create' ? spaceOf()?.id : undefined;
+  // It syncs if the list it goes inside does.
+  LE = { mode, accountId, id: target?.id, parentId, sync: !accountById(accountId)?.groups.find((g) => g.id === parentId)?.local };
   renderSidebar();
   const input = $('#list-name');
   input?.focus();
@@ -2253,7 +2257,7 @@ async function finishListName(save) {
   if (!save || !name || name === before) return renderSidebar();
   input.disabled = true;
   try {
-    const r = await api('/lists', { method: 'POST', body: { action: le.mode, accountId: le.accountId, groupId: le.id, name } });
+    const r = await api('/lists', { method: 'POST', body: { action: le.mode, accountId: le.accountId, groupId: le.id, name, ...(le.mode === 'create' ? { sync: le.sync } : {}) } });
     applyListResult(le.accountId, r);
     if (le.parentId) await nestList({ accountId: le.accountId, id: r.group.id }, le.parentId, true);
     if (le.mode === 'create') toast(`Created ${r.group.name}. Tick people and use Lists to add them.`, 4000);
@@ -2277,9 +2281,14 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'list-name' && LE) LE.value = e.target.value; // survives a sidebar re-render
+  if (e.target.id === 'list-sync' && LE) LE.sync = e.target.checked;
+});
+// Ticking the box leaves you typing the name, which is made when you leave it.
+document.addEventListener('mousedown', (e) => {
+  if (e.target.closest?.('.nav-sync')) e.preventDefault();
 });
 document.addEventListener('focusout', (e) => {
-  if (e.target.id === 'list-name' && LE) setTimeout(() => LE && document.activeElement?.id !== 'list-name' && finishListName(true), 0);
+  if (['list-name', 'list-sync'].includes(e.target.id) && LE) setTimeout(() => LE && !document.activeElement?.closest('[data-list-form]') && finishListName(true), 0);
 });
 
 // Pinned lists come first in the sidebar, and as tabs above the contacts on iPhone.
@@ -2455,11 +2464,13 @@ function openListMenu(btn) {
       ({ g: x, depth }) => `<button type="button" role="menuitem" data-action="list-nest" data-parent="${h(x.id)}" data-depth="${Math.min(depth, 8)}"${x.id === parent ? ' aria-checked="true"' : ''}><span class="menu-check">${x.id === parent ? ICON.check : ''}</span>${h(x.name)}</button>`,
     )
     .join('')}`;
+  const syncs = !g?.local;
   m.innerHTML = `<button type="button" role="menuitem" data-action="list-pin"><span class="menu-check"></span>${isPinned(LM.accountId, LM.id) ? 'Unpin' : 'Pin to Top'}</button>
     <button type="button" role="menuitem" data-action="list-style"><span class="menu-check"></span>Color &amp; Icon…</button>${
     g?.system
       ? ''
-      : `<button type="button" role="menuitem" data-action="list-rename"><span class="menu-check"></span>Rename…</button>
+      : `<button type="button" role="menuitemcheckbox" aria-checked="${syncs}" data-action="list-sync"><span class="menu-check">${syncs ? ICON.check : ''}</span>Sync to Google</button>
+         <button type="button" role="menuitem" data-action="list-rename"><span class="menu-check"></span>Rename…</button>
          <button type="button" role="menuitem" data-action="list-delete" class="danger-item"><span class="menu-check"></span>Delete…</button>`
   }${targets.length || parent ? moveMenu : ''}`;
   m.showPopover();
@@ -2556,6 +2567,69 @@ function placePopover(m, anchor) {
   m.style.left = `${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 8)))}px`;
 }
 
+/** Turn a list’s syncing to Google on or off. Nobody is added to or deleted from Google either way. */
+async function setListSync(target) {
+  $('#list-menu')?.hidePopover();
+  const { accountId } = target ?? {};
+  const g = target && accountById(accountId)?.groups.find((x) => x.id === target.id);
+  if (!g || S.listSyncing) return;
+  const on = Boolean(g.local);
+  let deleteLabel = false;
+  if (!on) {
+    const pick = await confirmDialog({
+      title: `Stop syncing “${g.name}”?`,
+      body: 'The list stays here with everyone on it, and changes to it no longer reach Google. The people still sync. In Google Contacts, the label can stay as it is now or be deleted.',
+      choices: [['delete', 'Delete Label'], ['keep', 'Keep Label']],
+    });
+    if (!pick) return;
+    deleteLabel = pick === 'delete';
+  } else {
+    const ok = await confirmDialog({
+      title: `Sync “${g.name}” to Google?`,
+      body: g.label
+        ? 'It goes back to its label in Google Contacts. Everyone who’s on the list here or there will be on it in both.'
+        : 'It becomes a label in Google Contacts, with everyone on it except drafts.',
+      choices: [['ok', 'Sync']],
+    });
+    if (!ok) return;
+  }
+  S.listSyncing = true;
+  holdSync(true); // nothing else should sync or save an old ID meanwhile
+  toast(on ? `Adding ${g.name} to Google…` : `Turning off syncing for ${g.name}…`, 60_000);
+  try {
+    // Column changes still waiting to be saved go first, under the old ID.
+    clearTimeout(prefsTimer);
+    const { views } = S.session.user.prefs ?? {};
+    if (views) await api('/prefs', { method: 'PATCH', body: { set: { views } } });
+    const r = await api('/lists', { method: 'POST', body: { action: 'sync', accountId, groupId: g.id, on, deleteLabel } });
+    // The list has a new ID. The server moved its fields, color and columns over.
+    const key = (id) => `${accountId}|${id}`;
+    if (collapsedLists.delete(key(g.id))) {
+      collapsedLists.add(key(r.group.id));
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsedLists]));
+    }
+    clearTimeout(prefsTimer);
+    S.session = await api('/session');
+    if (S.filter.type === 'group' && S.filter.accountId === accountId && S.filter.id === g.id) {
+      S.filter = { ...S.filter, id: r.group.id };
+      syncUrl(false);
+    }
+    S.prefsView = null;
+    await loadContacts();
+    if (S.selectedId && S.mode === 'view') await loadDetail(S.selectedId);
+    toast(
+      on ? `${r.group.name} syncs to Google.` : deleteLabel && r.group.label ? `${r.group.name} no longer syncs, but its label couldn’t be deleted in Google.` : `${r.group.name} no longer syncs to Google.`,
+      4000,
+    );
+  } catch (e) {
+    $('#toast').hidden = true;
+    handleError(e);
+  } finally {
+    S.listSyncing = false;
+    holdSync(false);
+  }
+}
+
 async function deleteList(target) {
   $('#list-menu')?.hidePopover();
   const g = target && accountById(target.accountId)?.groups.find((x) => x.id === target.id);
@@ -2563,7 +2637,7 @@ async function deleteList(target) {
   const n = S.contacts.filter((c) => c.accountId === target.accountId && c.groups.includes(g.id)).length;
   const ok = await confirmDialog({
     title: `Delete the list “${g.name}”?`,
-    body: `${n ? `The ${plural(n, 'contact', 'contacts')} in it stay; they’re just no longer in this list.` : 'It has no contacts.'} The label is deleted in Google Contacts too.`,
+    body: `${n ? `The ${plural(n, 'contact', 'contacts')} in it stay; they’re just no longer in this list.` : 'It has no contacts.'}${g.local && !g.label ? '' : ' The label is deleted in Google Contacts too.'}`,
     action: 'Delete List',
   });
   if (!ok) return;
@@ -4794,19 +4868,22 @@ async function confirmDiscard() {
 // ---------------------------------------------------------------- deleting
 
 /** A yes/no dialog. Resolves true if the destructive button was pressed. */
-function confirmDialog({ title, body, action }) {
+/** Resolves to true for `action`, or to the key of the one picked from `choices` ([key, name]); false if cancelled. */
+function confirmDialog({ title, body, action, choices }) {
   const dlg = $('#confirm-dlg');
   dlg.innerHTML = `<form method="dialog" class="dlg">
       <h2 id="confirm-title">${h(title)}</h2>
       <p>${h(body)}</p>
       <div class="dlg-foot">
         <button class="btn" value="cancel" autofocus>Cancel</button>
-        <button class="btn destructive" value="ok">${h(action)}</button>
+        ${choices ? choices.map(([key, name]) => `<button class="btn" value="${h(key)}">${h(name)}</button>`).join('') : `<button class="btn destructive" value="ok">${h(action)}</button>`}
       </div>
     </form>`;
   dlg.returnValue = '';
   dlg.showModal();
-  return new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true }));
+  return new Promise((resolve) =>
+    dlg.addEventListener('close', () => resolve(choices ? choices.some(([k]) => k === dlg.returnValue) && dlg.returnValue : dlg.returnValue === 'ok'), { once: true }),
+  );
 }
 
 /** “A”, “A and B”, “A, B and C”. */
@@ -6249,6 +6326,8 @@ document.addEventListener('click', async (e) => {
       return startListName('rename', LM);
     case 'list-style':
       return editListStyle(LM);
+    case 'list-sync':
+      return setListSync(LM);
     case 'list-delete':
       return deleteList(LM);
     case 'list-nest':

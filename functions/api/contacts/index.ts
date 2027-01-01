@@ -3,6 +3,7 @@ import { HttpError, json, now, readJson } from '../../../lib/http';
 import { requireUser } from '../../../lib/session';
 import { provider } from '../../../lib/providers';
 import { relationshipsFor, sortKeyFor } from '../../../lib/contacts';
+import { addLocal, isLocal } from '../../../lib/lists';
 import { fieldDefsFor, cleanEdit, contactPayload, searchText } from '../../../lib/payload';
 
 /**
@@ -47,7 +48,8 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
       .prepare(
         `SELECT c.id, c.account_id, c.data_json, c.draft, a.provider, c.created_at, c.updated_at, a.created_at AS account_created,
            (SELECT json_group_object(fv.field_id, fv.value) FROM field_values fv WHERE fv.contact_id = c.id) AS fields_json,
-           (SELECT MAX(fv.updated_at) FROM field_values fv WHERE fv.contact_id = c.id) AS fields_at
+           (SELECT MAX(fv.updated_at) FROM field_values fv WHERE fv.contact_id = c.id) AS fields_at,
+           (SELECT json_group_array(lm.list_id) FROM list_members lm WHERE lm.contact_id = c.id) AS lists_json
          FROM contacts c JOIN accounts a ON a.id = c.account_id
          WHERE c.user_id = ?1 AND c.deleted_at IS NULL AND c.merged_into IS NULL AND c.archived_at IS NULL
          ORDER BY c.sort_key`,
@@ -56,6 +58,7 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
       .all<{
         id: string; account_id: string; data_json: string; draft: number; provider: string; fields_json: string | null;
         created_at: number; updated_at: number; account_created: number; fields_at: number | null;
+        lists_json: string | null;
       }>()
   ).results;
   const defs = await fieldDefsFor(env.DB, user.id);
@@ -64,6 +67,7 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
     relationships: await relationshipsFor(env.DB, user.id),
     contacts: rows.map((r) => {
       const card = provider(r.provider).toCard(JSON.parse(r.data_json));
+      card.groups = [...card.groups, ...(JSON.parse(r.lists_json || '[]') as string[])];
       const fields = JSON.parse(r.fields_json || '{}') as Record<string, string>;
       const mobile = card.phones.find((p) => /mobile|cell|iphone/i.test(p.label)) ?? card.phones[0];
       return {
@@ -106,6 +110,9 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
   // Only lists that exist in this account (the one you were viewing, usually).
   const lists = new Set((JSON.parse(account.groups_json ?? '[]') as { id: string }[]).map((g) => g.id));
   edit.groups = edit.groups?.filter((g) => lists.has(g) && g !== 'contactGroups/myContacts');
+  // Ones that don’t sync stay out of what Google gets.
+  const local = edit.groups?.filter(isLocal) ?? [];
+  edit.groups = edit.groups?.filter((g) => !isLocal(g));
   if (!edit.givenName && !edit.familyName && !edit.organization) throw new HttpError(400, 'Add a name or a company.');
 
   const p = provider(account.provider);
@@ -147,5 +154,6 @@ export const onRequestPost: PagesFunction<Env, string, Data> = async ({ request,
     .prepare('SELECT * FROM contacts WHERE account_id = ?1 AND provider_contact_id = ?2 AND deleted_at IS NULL AND merged_into IS NULL')
     .bind(account.id, row.provider_contact_id)
     .first<ContactRow>();
+  if (saved && local.length) await env.DB.batch(local.map((l) => addLocal(env.DB, user.id, l, [saved.id])));
   return json(await contactPayload(env.DB, user, saved ?? row, account), 201);
 };

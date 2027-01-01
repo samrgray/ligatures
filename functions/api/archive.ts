@@ -15,19 +15,21 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
     await env.DB
       .prepare(
         `SELECT c.id, c.account_id, c.draft, a.provider, ar.person_json, ar.groups_json, ar.photo, ar.archived_at,
-           (SELECT json_group_object(fv.field_id, fv.value) FROM field_values fv WHERE fv.contact_id = c.id) AS fields_json
+           (SELECT json_group_object(fv.field_id, fv.value) FROM field_values fv WHERE fv.contact_id = c.id) AS fields_json,
+           (SELECT json_group_array(lm.list_id) FROM list_members lm WHERE lm.contact_id = c.id) AS lists_json
          FROM contacts c JOIN archives ar ON ar.contact_id = c.id JOIN accounts a ON a.id = c.account_id
          WHERE c.user_id = ?1 AND c.archived_at IS NOT NULL AND c.deleted_at IS NULL AND c.merged_into IS NULL
          ORDER BY c.sort_key`,
       )
       .bind(user.id)
-      .all<{ id: string; account_id: string; draft: number; provider: string; person_json: string; groups_json: string; photo: string | null; archived_at: number; fields_json: string | null }>()
+      .all<{ id: string; account_id: string; draft: number; provider: string; person_json: string; groups_json: string; photo: string | null; archived_at: number; fields_json: string | null; lists_json: string | null }>()
   ).results;
   const defs = await fieldDefsFor(env.DB, user.id);
   return json({
     contacts: rows.map((r) => {
       const card = provider(r.provider).toCard(JSON.parse(r.person_json));
       const fields = JSON.parse(r.fields_json || '{}') as Record<string, string>;
+      const groups = [...(JSON.parse(r.groups_json) as string[]), ...(JSON.parse(r.lists_json || '[]') as string[])];
       const mobile = card.phones.find((p) => /mobile|cell|iphone/i.test(p.label)) ?? card.phones[0];
       return {
         id: r.id,
@@ -44,8 +46,8 @@ export const onRequestGet: PagesFunction<Env, string, Data> = async ({ env, data
         birthdayKey: card.birthdayKey,
         notes: card.notes.slice(0, 300),
         photoUrl: r.photo ? `data:image/jpeg;base64,${r.photo}` : '',
-        search: searchText(card, fields, defs, r.account_id, JSON.parse(r.groups_json) as string[]),
-        groups: JSON.parse(r.groups_json) as string[],
+        search: searchText(card, fields, defs, r.account_id, groups),
+        groups,
         fields,
         archivedAt: r.archived_at,
         ...(r.draft ? { draft: true } : {}),
