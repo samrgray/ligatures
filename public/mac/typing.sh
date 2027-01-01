@@ -11,6 +11,7 @@ DIR="$HOME/Library/Application Support/Ligatures Helper"
 LABEL="com.samrgray.ligature.helper"
 CONFIG="$DIR/config.json"
 NODE="$DIR/node/bin/node"
+TOOLS="$DIR/signal-cli"
 VALIDATION=/Library/Preferences/com.apple.security.libraryvalidation.plist
 
 fail() { echo; echo "$1" >&2; exit 1; }
@@ -37,24 +38,81 @@ update() {
   curl -fsSL "$site/mac/typing.mjs" -o "$DIR/typing.mjs"
 }
 
+# Prints the version, address and SHA-256 of the newest release of $1 on GitHub with a file matching $2.
+newest() {
+  "$NODE" -e '
+    const [repo, file] = process.argv.slice(1);
+    fetch(`https://api.github.com/repos/${repo}/releases?per_page=10`, { headers: { accept: "application/vnd.github+json", "user-agent": "ligatures-helper" }, signal: AbortSignal.timeout(30000) })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`GitHub answered ${r.status}.`);
+        for (const x of await r.json()) {
+          const a = !x.draft && !x.prerelease && x.assets.find((a) => new RegExp(file).test(a.name) && /^sha256:[0-9a-f]{64}$/.test(a.digest));
+          if (a) return console.log(x.tag_name, a.browser_download_url, a.digest.slice(7));
+        }
+        throw new Error("No release for this Mac.");
+      })
+      .catch((e) => { console.error(e.cause ? "Couldn’t reach GitHub." : e.message); process.exit(1); });
+  ' "$1" "$2"
+}
+
+# unpack ADDRESS SHA256 FOLDER: downloads it, checks it arrived whole, and unpacks it.
+unpack() {
+  curl -fL --progress-bar "$1" -o "$TMP/download" || return 1
+  echo "$2  $TMP/download" | shasum -a 256 -c - >/dev/null 2>&1 || { echo "The download was damaged." >&2; return 1; }
+  rm -rf "$3"
+  mkdir -p "$3"
+  tar -xzf "$TMP/download" -C "$3" --strip-components 1
+}
+
+# signal-cli and the Java it needs, in the helper’s own folder like its Node. No Homebrew, MacPorts
+# or administrator password, and the same on Intel and Apple silicon. Gets a newer one if there is one.
+get_signal_cli() {
+  local arch=x64 lib=amd64 cli java
+  # Under Rosetta, uname says Intel; ask about the Mac itself.
+  if [ "$(uname -m)" = arm64 ] || [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then arch=aarch64; lib=aarch64; fi
+  cli="$(newest AsamK/signal-cli '^signal-cli-[0-9.]+\.tar\.gz$')" || return 1
+  java="$(newest adoptium/temurin25-binaries "^OpenJDK25U-jre_${arch}_mac_hotspot_.*\\.tar\\.gz$")" || return 1
+  [ -x "$TOOLS/signal-cli" ] && [ "$(cat "$TOOLS/version" 2>/dev/null)" = "$cli $java" ] && return 0
+
+  rm -rf "$TOOLS.new"
+  mkdir -p "$TOOLS.new"
+  set -- $cli
+  echo "Downloading signal-cli ${1#v}…"
+  unpack "$2" "$3" "$TOOLS.new/app" || return 1
+  set -- $java
+  echo "Downloading Java, which it runs on…"
+  unpack "$2" "$3" "$TOOLS.new/java" || return 1
+  unzip -l "$TOOLS.new"/app/lib/libsignal-client-*.jar | grep "_$lib.dylib" >/dev/null || { echo "This version of signal-cli no longer runs on this kind of Mac." >&2; return 1; }
+  cat > "$TOOLS.new/signal-cli" <<'RUN'
+#!/bin/bash
+here="$(cd "$(dirname "$0")" && pwd)"
+export JAVA_HOME="$here/java/Contents/Home"
+exec "$here/app/bin/signal-cli" "$@"
+RUN
+  chmod 755 "$TOOLS.new/signal-cli"
+  "$TOOLS.new/signal-cli" --version || { echo "signal-cli doesn’t start on this Mac." >&2; return 1; }
+  echo "$cli $java" > "$TOOLS.new/version"
+  rm -rf "$TOOLS"
+  mv "$TOOLS.new" "$TOOLS"
+}
+
 signal_on() {
-  local cli brew
-  find_cli() { local p; for p in /opt/homebrew/bin/signal-cli /usr/local/bin/signal-cli; do [ -x "$p" ] && echo "$p" && return; done; return 1; }
-  if ! cli="$(find_cli)"; then
-    for brew in /opt/homebrew/bin/brew /usr/local/bin/brew ""; do [ -n "$brew" ] && [ -x "$brew" ] && break; done
-    [ -n "$brew" ] || fail "This uses signal-cli, which comes from Homebrew. Install Homebrew from https://brew.sh, then run this again."
-    echo "Installing signal-cli with Homebrew…"
-    "$brew" install signal-cli
-    cli="$(find_cli)" || fail "signal-cli didn’t install."
-  fi
+  local cli="$TOOLS/signal-cli"
   umask 077
+  TMP="$(mktemp -d)"
+  trap 'rm -rf "$TMP" "$TOOLS.new"' EXIT
   # signal-cli only runs once at a time, so stop the helper’s first if this was already on.
   if [ -d "$DIR/signal" ]; then save signal; restart; sleep 3; fi
+  if ! get_signal_cli; then
+    [ -x "$cli" ] || fail "signal-cli didn’t install. Nothing was changed. Try again in a while."
+    echo "Carrying on with the signal-cli already here."
+  fi
   mkdir -p "$DIR/signal"
-  if ! "$cli" --data-dir "$DIR/signal" listAccounts 2>/dev/null | grep -q .; then
+  if ! "$cli" --data-dir "$DIR/signal" listAccounts 2>/dev/null | grep . >/dev/null; then
     echo
     echo "On your phone, open Signal, then Settings, Linked devices, Link new device, and scan this."
     echo "If it offers to transfer your messages, choose not to. This only needs to know who’s typing."
+    echo "If the code doesn’t fit, make the Terminal window bigger and run this again."
     echo
     "$cli" --data-dir "$DIR/signal" link -n "Ligatures typing" </dev/tty || fail "It wasn’t linked. Run this again for a new code."
   fi
@@ -64,13 +122,13 @@ signal_on() {
   echo
   echo "Done. Typing now shows for Signal conversations with one person, both ways."
   echo "It needs Typing indicators on in Signal on your phone, under Settings, Privacy."
-  echo "Signal stops old versions after a few months. If typing stops showing: brew upgrade signal-cli"
+  echo "Signal stops old versions after a few months. If typing stops showing, run this again to update it."
 }
 
 signal_off() {
   save signal
   restart
-  rm -rf "$DIR/signal"
+  rm -rf "$DIR/signal" "$TOOLS"
   echo "Signal typing is off. In Signal on your phone, open Settings, Linked devices, and remove “Ligatures typing”."
 }
 

@@ -806,7 +806,7 @@ function typingRows(m, row) {
       ? `<p>Paste this into Terminal on the Mac.</p>${run}${s === 'imessage' ? `<p>Then turn the Mac’s protections back on:</p>${restore}` : '<p>Then, in Signal on your phone, open Settings, Linked devices, and remove “Ligatures typing”.</p>'}`
       : s === 'signal'
         ? `<p>This links one more device to your Signal account, using <a href="https://github.com/AsamK/signal-cli" target="_blank" rel="noopener noreferrer">signal-cli</a>, a free tool that isn’t made by Signal. It receives your messages, as every linked device does, but the helper keeps only who’s typing. It doesn’t change your Mac’s security.</p>
-           <p>You need <a href="https://brew.sh" target="_blank" rel="noopener noreferrer">Homebrew</a> on the Mac, and your phone to scan a code. Paste this into Terminal on the Mac.</p>${run}`
+           <p>It works on Intel and Apple silicon, and downloads about 180 MB. You need your phone to scan a code. Paste this into Terminal on the Mac. If typing stops showing after a few months, paste it again to update signal-cli.</p>${run}`
         : `${PROTECTIONS}
            <p>To go ahead, follow <a href="https://docs.bluebubbles.app/private-api/installation" target="_blank" rel="noopener noreferrer">BlueBubbles’ steps</a> to turn both off and its Private API on. Skip its options for reaching the server from the internet. Then paste this into Terminal on the Mac.</p>${run}
            <p>To turn both protections back on later:</p>${restore}`
