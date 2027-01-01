@@ -577,6 +577,8 @@ final class LigatureUITests: XCTestCase {
         app.launch()
         let rows = app.descendants(matching: .any).matching(identifier: "inbox-row")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "no conversations in Messages")
+        element("inbox-filter-all").tap() // it remembers the last one
+        sleep(1)
         let box = element("chat-text")
         rows.firstMatch.tap()
         XCTAssertTrue(box.waitForExistence(timeout: 5), "texts didn’t open")
@@ -612,6 +614,7 @@ final class LigatureUITests: XCTestCase {
         button.tap()
         let rows = app.descendants(matching: .any).matching(identifier: "inbox-row")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+        element("inbox-filter-all").tap() // it remembers the last one
         // Signal only, texts only, and email in its own tab.
         sleep(1)
         shot("ui-messages-tabs")
