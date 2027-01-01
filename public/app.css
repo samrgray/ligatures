@@ -1437,6 +1437,22 @@ dialog.export-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100d
 .inbox-row { display: flex; align-items: flex-start; gap: 12px; width: calc(100% + 16px); margin: 0 -8px; padding: 10px 8px; border: 0; border-radius: 10px; background: none; text-align: left; color: var(--text); }
 .inbox-row:hover, .inbox-row.open { background: var(--hover); }
 .inbox-row .mini-av { width: 36px; height: 36px; border-radius: 50%; font-size: 13px; flex: none; }
+/* Tabs for messages and email, and which kind of message. */
+.inbox-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.inbox-filters { display: flex; gap: 6px; }
+.inbox-filters button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--secondary); font-size: 13px; }
+.inbox-filters button:hover { background: var(--hover); }
+.inbox-filters button[aria-pressed='true'] { border-color: var(--text); color: var(--text); font-weight: 500; }
+.inbox-icon, .inbox-via { --signal: #3a76f0; --texts: #2fa84f; display: inline-flex; }
+.inbox-icon svg { width: 14px; height: 14px; }
+.inbox-icon.signal, .inbox-via.signal { color: var(--signal); }
+.inbox-icon.imessage, .inbox-via.imessage { color: var(--texts); }
+/* Someone’s picture, or a group’s, and the way the message came. */
+.inbox-face { position: relative; flex: none; }
+.inbox-row .mini-av.is-group { background: var(--field); color: var(--secondary); }
+.mini-av.is-group svg { width: 22px; height: 22px; }
+.inbox-via { position: absolute; right: -5px; bottom: -4px; padding: 2px; border-radius: 50%; background: var(--card); }
+.inbox-via svg { display: block; width: 15px; height: 15px; }
 .inbox-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .inbox-row .unread { font-weight: 600; }
 .inbox-row .mail-snippet { -webkit-line-clamp: 1; }
@@ -1444,6 +1460,8 @@ dialog.export-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100d
 .inbox-list li { position: relative; }
 .inbox-unread { position: absolute; right: 0; bottom: 10px; font-size: 12px; }
 @media (hover: hover) { .inbox-list li:not(:hover) .inbox-unread:not(:focus-visible) { opacity: 0; } }
+@media (hover: none) { .inbox-row:has(+ .inbox-unread) .mail-snippet:last-of-type { padding-right: 88px; } }
+.inbox-list li:hover .inbox-row:has(+ .inbox-unread) .mail-snippet { padding-right: 88px; }
 .inbox-h { margin: 8px 0 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--secondary); }
 .inbox-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--accent); }
