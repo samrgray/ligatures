@@ -101,13 +101,16 @@ final class LigatureUITests: XCTestCase {
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "no conversations for Work")
         sleep(1)
         shot("ui-list-messages")
-        XCTAssertFalse(rows.containing(NSPredicate(format: "label CONTAINS %@", "Zoe Abernathy")).firstMatch.exists, "a conversation with someone else still shows")
+        // Groups with someone on Work stay, so look for a one-to-one chat with someone who isn’t.
+        let someoneElse = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Yusuf Demir")).firstMatch
+        XCTAssertFalse(someoneElse.exists, "a conversation with someone else still shows")
 
         // Everyone again, from here; the other tabs follow.
         element("list-switcher").firstMatch.tap()
         sleep(1)
         shot("ui-list-switcher")
         tapMenuItem("All Contacts")
+        XCTAssertTrue(someoneElse.waitForExistence(timeout: 5), "the other conversations didn’t come back")
         element("tab-reminders").tap()
         XCTAssertTrue(app.staticTexts["Send the book club pick"].waitForExistence(timeout: 3), "the other reminders didn’t come back")
         element("tab-contacts").tap()
