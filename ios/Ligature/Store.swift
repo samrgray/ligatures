@@ -1020,6 +1020,19 @@ final class Store {
         return out.map { (entry: $0.0, depth: $0.1) }
     }
 
+    /// The top-level list a list belongs to (itself, if it’s one).
+    func space(of r: ListRef) -> ListRef {
+        var id = r.id
+        while let up = parentOf(ListRef(accountId: r.accountId, id: id)) { id = up }
+        return ListRef(accountId: r.accountId, id: id)
+    }
+
+    /// A list’s whole space, as a tree: its top-level list, then the lists inside that one.
+    func spaceTree(of r: ListRef) -> [(entry: ListEntry, depth: Int)] {
+        let top = space(of: r)
+        return tree(orderedLists.filter { $0.ref.accountId == r.accountId && space(of: $0.ref) == top })
+    }
+
     /// Puts a list inside another, or back at the top level with nil.
     func nest(_ r: ListRef, inside parentId: String?) async {
         if let p = parentId, p == r.id || descendants(of: r).contains(p) { return }

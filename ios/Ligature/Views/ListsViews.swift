@@ -109,7 +109,7 @@ struct ManageListsView: View {
                     } header: {
                         Text("Pinned")
                     } footer: {
-                        Text("Pinned lists show as tabs above your contacts; swipe sideways to move between them.")
+                        Text("Pinned lists show as tabs above your contacts. In a list, the tabs are that list and the ones inside it.")
                     }
                 }
                 Section {

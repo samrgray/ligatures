@@ -742,6 +742,10 @@ function renderSidebar() {
     a.groups.map((g) => ({ ...g, accountId: a.id, accountLabel: a.label, count: countFor((c) => c.accountId === a.id && c.groups.includes(g.id)) })),
   );
 
+  // Viewing a list: only its top-level list and the lists inside that one.
+  const space = spaceOf();
+  const newListIn = space ? `New list in ${groups.find((g) => g.accountId === space.accountId && g.id === space.id)?.name}` : 'New list';
+
   el.innerHTML = `
     <div class="brand"><h1 class="logo" role="img" aria-label="Ligatures"></h1></div>
 
@@ -770,10 +774,14 @@ function renderSidebar() {
     </nav>
 
     <nav class="nav" aria-label="Lists">
-      <div class="nav-h-row"><div class="nav-h">Lists</div>${
-        accounts.length ? `<button type="button" class="nav-h-btn" data-action="new-list" aria-label="New list" title="New List">${ICON.plus}</button>` : ''
+      <div class="nav-h-row">${
+        space ? `<button type="button" class="nav-h nav-back" data-action="all-lists">${ICON.back}All Lists</button>` : '<div class="nav-h">Lists</div>'
+      }${
+        accounts.length
+          ? `<button type="button" class="nav-h-btn" data-action="new-list" aria-label="${h(newListIn)}" title="${h(newListIn)}">${ICON.plus}</button>`
+          : ''
       }</div>
-      ${listTree(groups)
+      ${(space ? spaceTree(groups, space) : listTree(groups))
         .map(({ g, depth, kids, collapsed }) => {
           if (LE?.mode === 'rename' && LE.accountId === g.accountId && LE.id === g.id) return listNameForm(LE.value ?? g.name);
           const current = f.type === 'group' && f.id === g.id && f.accountId === g.accountId;
@@ -791,7 +799,7 @@ function renderSidebar() {
           </div>`;
         })
         .join('')}
-      ${LE?.mode === 'create' ? listNameForm(LE.value ?? '') : ''}
+      ${LE?.mode === 'create' ? listNameForm(LE.value ?? '', LE.parentId ? 1 : 0) : ''}
       ${!groups.length && LE?.mode !== 'create' ? '<div class="nav-empty">No lists yet.</div>' : ''}
     </nav>
 
@@ -1958,6 +1966,14 @@ function descendantsOf(accountId, id) {
   return out;
 }
 
+/** The space you’re in: the top-level list of the one you’re viewing. Null when you’re not viewing a list. */
+function spaceOf(f = S.filter) {
+  if (f.type !== 'group' || !accountById(f.accountId)?.groups.some((g) => g.id === f.id)) return null;
+  let id = f.id;
+  for (let up; (up = parentOf(f.accountId, id)); ) id = up;
+  return { accountId: f.accountId, id };
+}
+
 const COLLAPSED_KEY = 'ligature-collapsed-lists';
 const collapsedLists = (() => {
   try {
@@ -1977,21 +1993,29 @@ function toggleCollapsed(accountId, id) {
   renderSidebar();
 }
 
-/** Lists as an indented tree, in your order, skipping the insides of collapsed ones (unless `all`). */
-function listTree(groups, all = false) {
+/** Lists as an indented tree, in your order, skipping the insides of collapsed ones (unless `all`, or it’s `open`). */
+function listTree(groups, all = false, open = null) {
   const ordered = sortPinnedFirst(groups);
   const rows = [];
   const visit = (accountId, parent, depth) => {
     for (const g of ordered) {
       if ((accountId && g.accountId !== accountId) || parentOf(g.accountId, g.id) !== parent) continue;
       const kids = ordered.some((x) => x.accountId === g.accountId && parentOf(x.accountId, x.id) === g.id);
-      const collapsed = !all && collapsedLists.has(`${g.accountId}|${g.id}`);
+      const collapsed = !all && !(open?.accountId === g.accountId && open.id === g.id) && collapsedLists.has(`${g.accountId}|${g.id}`);
       rows.push({ g, depth, kids, collapsed });
       if (kids && !collapsed) visit(g.accountId, g.id, depth + 1);
     }
   };
   visit(null, null, 0);
   return rows;
+}
+
+/** A space’s rows: its top-level list, always open, and the lists inside it. */
+function spaceTree(groups, { accountId, id }) {
+  const top = groups.find((g) => g.accountId === accountId && g.id === id);
+  const inside = new Set(descendantsOf(accountId, id));
+  const rows = listTree(groups, false, { accountId, id }).filter(({ g }) => g.accountId === accountId && inside.has(g.id));
+  return [{ g: top, depth: 0, kids: false, collapsed: false }, ...rows];
 }
 
 async function saveListLayout(set) {
@@ -2006,7 +2030,7 @@ async function saveListLayout(set) {
 }
 
 /** Puts a list inside another (or at the top level, with parentId null), as its last sublist. */
-async function nestList(me, parentId) {
+async function nestList(me, parentId, quiet = false) {
   if (parentId && (parentId === me.id || descendantsOf(me.accountId, me.id).includes(parentId))) return toast('A list can’t go inside itself.');
   const parents = listParents().filter((x) => !(x.accountId === me.accountId && x.id === me.id));
   if (parentId) parents.push({ accountId: me.accountId, id: me.id, parentId });
@@ -2024,6 +2048,7 @@ async function nestList(me, parentId) {
   rest.splice(at, 0, ...moving.filter((m) => all.some((x) => x.accountId === m.accountId && x.id === m.id)));
   if (parentId) collapsedLists.delete(`${me.accountId}|${parentId}`);
   await saveListLayout({ listParents: parents, listOrder: rest });
+  if (quiet) return;
   const name = (id) => accountById(me.accountId)?.groups.find((g) => g.id === id)?.name ?? 'the list';
   toast(parentId ? `Moved ${name(me.id)} inside ${name(parentId)}.` : `Moved ${name(me.id)} to the top level.`, 2500);
 }
@@ -2076,6 +2101,10 @@ document.addEventListener('pointerdown', (e) => {
   const startY = e.clientY;
   const item = row.querySelector('.nav-item');
   const me = { accountId: item.dataset.account, id: item.dataset.id };
+  // In a space, its top-level list stays at the top, and the lists inside it stay below it.
+  const space = spaceOf();
+  const isTop = (d) => Boolean(space && d && d.account === space.accountId && d.id === space.id);
+  if (isTop(item.dataset)) return;
   const inside = descendantsOf(me.accountId, me.id);
   let dragging = false;
   let line = null;
@@ -2115,6 +2144,7 @@ document.addEventListener('pointerdown', (e) => {
       return ev.clientY < b.top + b.height / 2;
     });
     if (i < 0) i = others.length;
+    if (isTop(idOf(others[i] ?? row))) i += 1;
     drop = { index: i, before: others[i] ? idOf(others[i]) : null, after: others[i - 1] ? idOf(others[i - 1]) : null };
     const ref = others[i] ?? others[others.length - 1];
     if (!ref) return;
@@ -2171,34 +2201,31 @@ async function reorderLists(me, drop) {
   if (at < 0) at = rest.length;
   rest.splice(at, 0, ...moving);
 
-  // The new level: the list below’s parent; at the very end, the list above’s.
+  // The new level: the list below’s parent; at the very end, the list above’s (or inside it, when
+  // it’s the top of the space you’re in).
   const anchor = before ?? after;
-  const parentId = anchor && anchor.accountId === me.accountId ? parentOf(anchor.accountId, anchor.id) : null;
+  const space = spaceOf();
+  const parentId =
+    !before && after && space && key(after) === key(space) ? space.id : anchor && anchor.accountId === me.accountId ? parentOf(anchor.accountId, anchor.id) : null;
   const parents = listParents().filter((x) => !same(x));
   if (parentId) parents.push({ accountId: me.accountId, id: me.id, parentId });
 
-  // Pinning works among the top-level lists, as before.
-  const shownRoots = [...document.querySelectorAll('nav[aria-label="Lists"] .nav-row')]
-    .filter((r) => r.dataset.depth === '0')
-    .map((r) => r.querySelector('.nav-item').dataset)
-    .map((d) => ({ accountId: d.account, id: d.id }));
-  const pins = pinnedLists().filter((x) => shownRoots.some((y) => key(y) === key(x)));
+  // Pinned lists come first at each level, so where it lands among its new neighbors pins or unpins it.
+  const pins = pinnedLists();
+  const level = rest.filter((x) => same(x) || (parentOf(x.accountId, x.id) === parentId && (!parentId || x.accountId === me.accountId)));
+  const myIdx = level.findIndex(same);
+  const pinsWithout = pins.filter((x) => !same(x));
+  const lastPin = Math.max(-1, ...pinsWithout.map((p) => level.findIndex((x) => key(x) === key(p))));
+  const firstUnpinned = level.findIndex((x) => !same(x) && !pinsWithout.some((p) => key(p) === key(x)));
   let pinned = pins.some(same);
-  if (!parentId) {
-    const rootsAfter = rest.filter((x) => !parentOf(x.accountId, x.id) || same(x));
-    const myIdx = rootsAfter.findIndex(same);
-    const pinsWithout = pins.filter((x) => !same(x));
-    const lastPin = Math.max(-1, ...pinsWithout.map((p) => rootsAfter.findIndex((x) => key(x) === key(p))));
-    const firstUnpinned = rootsAfter.findIndex((x) => !same(x) && !pinsWithout.some((p) => key(p) === key(x)));
-    if (myIdx < lastPin) pinned = true;
-    else if (firstUnpinned >= 0 && myIdx > firstUnpinned) pinned = false;
-  }
-  const nextPins = rest.filter((x) => (same(x) ? pinned && !parentId : pins.some((p) => key(p) === key(x))));
+  if (myIdx < lastPin) pinned = true;
+  else if (firstUnpinned >= 0 && myIdx > firstUnpinned) pinned = false;
+  const nextPins = rest.filter((x) => (same(x) ? pinned : pinsWithout.some((p) => key(p) === key(x))));
   await saveListLayout({ pinnedLists: nextPins, listOrder: rest, listParents: parents });
 }
 
-function listNameForm(value) {
-  return `<form class="nav-edit" data-list-form>
+function listNameForm(value, depth = 0) {
+  return `<form class="nav-edit" data-list-form data-depth="${depth}">
       <input class="input" id="list-name" value="${h(value)}" maxlength="100" placeholder="List name" aria-label="List name" autocomplete="off">
     </form>`;
 }
@@ -2208,7 +2235,8 @@ function startListName(mode, target) {
   const accountId = target?.accountId ?? (f.type === 'account' ? f.id : f.type === 'group' ? f.accountId : S.session.accounts[0]?.id);
   if (!accountId) return;
   $('#list-menu')?.hidePopover();
-  LE = { mode, accountId, id: target?.id };
+  // A new list goes inside the space you’re in; at the top level it would be out of sight.
+  LE = { mode, accountId, id: target?.id, parentId: mode === 'create' ? spaceOf()?.id : undefined };
   renderSidebar();
   const input = $('#list-name');
   input?.focus();
@@ -2227,6 +2255,7 @@ async function finishListName(save) {
   try {
     const r = await api('/lists', { method: 'POST', body: { action: le.mode, accountId: le.accountId, groupId: le.id, name } });
     applyListResult(le.accountId, r);
+    if (le.parentId) await nestList({ accountId: le.accountId, id: r.group.id }, le.parentId, true);
     if (le.mode === 'create') toast(`Created ${r.group.name}. Tick people and use Lists to add them.`, 4000);
   } catch (e) {
     renderSidebar();
@@ -6199,6 +6228,17 @@ document.addEventListener('click', async (e) => {
       return openListPicker(t, [...S.selected]);
     case 'lists-contact':
       return S.detail && openListPicker(t, [S.detail.id]);
+    case 'all-lists': {
+      // Out of this space, to everyone. On a narrow screen the lists stay open, to pick another.
+      const was = spaceOf();
+      const view = S.view;
+      S.filter = { type: 'all' };
+      showFilter();
+      setView(view);
+      syncUrl(true);
+      if (was) $(`nav[aria-label="Lists"] .nav-item[data-id="${CSS.escape(was.id)}"][data-account="${CSS.escape(was.accountId)}"]`)?.focus();
+      return;
+    }
     case 'new-list':
       return startListName('create');
     case 'list-menu':
@@ -6809,10 +6849,25 @@ function currentList() {
 }
 
 function stepList(step) {
-  const items = [...document.querySelectorAll('.sidebar .nav-item[data-filter]')];
+  // Every list in order, including those outside the space you’re in, so the keys still reach them all.
+  const buttons = [...document.querySelectorAll('.sidebar .nav-item[data-filter]')].filter((b) => b.dataset.filter !== 'group');
+  const items = buttons.map((b) => ({ current: b.getAttribute('aria-current') === 'true', go: () => b.click() }));
+  const lists = listTree(S.session.accounts.flatMap((a) => a.groups.map((g) => ({ ...g, accountId: a.id }))), true).map(({ g }) => {
+    const filter = { type: 'group', id: g.id, accountId: g.accountId };
+    return {
+      current: sameFilter(filter, S.filter),
+      go: () => {
+        S.filter = filter;
+        showFilter();
+        syncUrl(true);
+      },
+    };
+  });
+  const archive = buttons.findIndex((b) => b.dataset.filter === 'archive');
+  items.splice(archive < 0 ? items.length : archive, 0, ...lists);
   if (!items.length) return;
-  const i = items.findIndex((b) => b.getAttribute('aria-current') === 'true');
-  items[(i + step + items.length) % items.length].click();
+  const i = items.findIndex((x) => x.current);
+  items[(i + step + items.length) % items.length].go();
 }
 
 // ---- add people to the list you’re viewing: search everyone, Return adds the best match

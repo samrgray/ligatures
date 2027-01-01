@@ -119,7 +119,7 @@ struct ContactsListView: View {
     @State private var stripViewport: CGFloat = 0
     @State private var stripContent: CGFloat = 0
     @State private var newTabName: String?
-    /// A pinned tab’s menu, from holding it and letting go without dragging.
+    /// A tab’s menu, from holding it and letting go without dragging.
     @State private var tabMenu: ListEntry?
     @State private var renamingTab: ListEntry?
     @State private var renameText = ""
@@ -197,12 +197,21 @@ struct ContactsListView: View {
         }
     }
 
-    /// All, your pinned lists, and the list you’re looking at if it isn’t pinned.
+    /// The list you’re looking at, if it’s one.
+    private var currentRef: ListRef? {
+        guard case let .list(accountId, id) = filter else { return nil }
+        return ListRef(accountId: accountId, id: id)
+    }
+
+    /// All and your pinned lists. In a list, its space instead: its top-level list and the lists inside that one.
     private var tabs: [ListFilter] {
+        if let currentRef {
+            var out: [ListFilter] = [.all] + store.spaceTree(of: currentRef).map { ListFilter.list(accountId: $0.entry.ref.accountId, id: $0.entry.ref.id) }
+            if !out.contains(filter) { out.append(filter) }
+            return out
+        }
         let pinned = tabDrag?.order ?? store.pinnedLists.map { $0.ref }
-        var out: [ListFilter] = [.all] + pinned.map { ListFilter.list(accountId: $0.accountId, id: $0.id) }
-        if !out.contains(filter) { out.append(filter) }
-        return out
+        return [.all] + pinned.map { ListFilter.list(accountId: $0.accountId, id: $0.id) }
     }
 
     private var visible: [ContactRow] { visible(for: filter) }
@@ -483,7 +492,8 @@ struct ContactsListView: View {
                 Button("Rename") { renameText = e.list.name; renamingTab = e }
             }
             Button("Color & Emoji") { stylingTab = e }
-            Button("Unpin") { Task { await store.setPinned(e.list, accountId: e.ref.accountId, false) } }
+            let pinned = store.isPinned(e.list, accountId: e.ref.accountId)
+            Button(pinned ? "Unpin" : "Pin") { Task { await store.setPinned(e.list, accountId: e.ref.accountId, !pinned) } }
             Button("Manage Lists…") { showLists = true }
             if !e.list.system {
                 Button("Delete List", role: .destructive) { deletingTab = e }
@@ -686,7 +696,7 @@ struct ContactsListView: View {
                     ForEach(tabs, id: \.self) { t in
                         tabChip(t).id(t)
                     }
-                    addTabMenu
+                    if currentRef == nil { addTabMenu } else { addSublist }
                 }
                 .coordinateSpace(name: "tabstrip")
                 .onPreferenceChange(TabFrames.self) { chipFrames = $0 }
@@ -742,9 +752,11 @@ struct ContactsListView: View {
             .foregroundStyle(text)
     }
 
-    /// One tab. Tap to show it; press, hold and drag a pinned one to move it.
+    /// One tab. Tap to show it; press, hold and drag a pinned one to move it. In a list, holding
+    /// a tab only opens its menu.
     private func tabChip(_ t: ListFilter) -> some View {
-        let ref = pinnedRef(t)
+        let inSpace = currentRef != nil
+        let ref = inSpace ? nil : pinnedRef(t)
         let held = ref != nil && tabDrag?.ref == ref
         return chipLabel(t)
             // While held, its slot stays open in the row and the floating copy is drawn on top.
@@ -756,12 +768,16 @@ struct ContactsListView: View {
             .onTapGesture { withAnimation(.snappy) { filter = t } }
             // Press and hold a pinned tab, then drag. This is UIKit’s long press, which works
             // with the row’s scrolling: a swipe scrolls, a still hold picks the tab up.
-            .gesture(HoldToDrag(enabled: ref != nil) {
-                if let r = ref { startTabDrag(r) }
+            .gesture(HoldToDrag(enabled: ref != nil || (inSpace && t != .all)) {
+                if let r = ref { startTabDrag(r) } else { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
             } changed: { dx in
                 dragTab(to: dx)
             } ended: {
-                endTabDrag()
+                if inSpace, case let .list(accountId, id) = t {
+                    tabMenu = store.orderedLists.first { $0.ref == ListRef(accountId: accountId, id: id) }
+                } else {
+                    endTabDrag()
+                }
             })
             .accessibilityAddTraits(t == filter ? [.isButton, .isSelected] : .isButton)
     }
@@ -882,16 +898,25 @@ struct ContactsListView: View {
                 Button { newTabName = "" } label: { Label("New List", systemImage: "plus") }
                     .disabled(store.accounts.isEmpty)
             }
-        } label: {
-            Image(systemName: "plus")
-                .font(.app(.subheadline, .semibold))
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(Theme.card))
-                .overlay(Circle().strokeBorder(Theme.line, lineWidth: 0.5))
-                .shadow(color: Theme.shadow.opacity(0.07), radius: 2, y: 1)
-                .foregroundStyle(Color.primary)
-        }
+        } label: { plusChip }
         .accessibilityLabel("Add a Tab")
+    }
+
+    /// In a list, the end of the tabs makes a new list inside its space.
+    private var addSublist: some View {
+        Button { newTabName = "" } label: { plusChip }
+            .buttonStyle(.plain)
+            .accessibilityLabel("New List")
+    }
+
+    private var plusChip: some View {
+        Image(systemName: "plus")
+            .font(.app(.subheadline, .semibold))
+            .frame(width: 32, height: 32)
+            .background(Circle().fill(Theme.card))
+            .overlay(Circle().strokeBorder(Theme.line, lineWidth: 0.5))
+            .shadow(color: Theme.shadow.opacity(0.07), radius: 2, y: 1)
+            .foregroundStyle(Color.primary)
     }
 
     /// Pins the list as the last tab and shows it.
@@ -900,7 +925,15 @@ struct ContactsListView: View {
         withAnimation(.snappy) { filter = .list(accountId: e.ref.accountId, id: e.ref.id) }
     }
 
+    /// A new list: inside the space you’re in, or as a pinned tab when you’re not in one.
     private func createTab(_ name: String) async {
+        if let currentRef {
+            let top = store.space(of: currentRef)
+            guard !name.isEmpty, let list = await store.createList(name, accountId: top.accountId) else { return }
+            await store.nest(ListRef(accountId: top.accountId, id: list.id), inside: top.id)
+            withAnimation(.snappy) { filter = .list(accountId: top.accountId, id: list.id) }
+            return
+        }
         guard !name.isEmpty, let accountId = store.accounts.first?.id,
               let list = await store.createList(name, accountId: accountId) else { return }
         await pinTab(ListEntry(ref: ListRef(accountId: accountId, id: list.id), list: list))
@@ -916,8 +949,9 @@ struct ContactsListView: View {
         Menu {
             Picker("Show", selection: $filter) {
                 Text("All Contacts").tag(ListFilter.all)
-                ForEach(store.accounts) { a in
-                    ForEach(store.tree(store.orderedLists.filter { $0.ref.accountId == a.id }), id: \.entry.ref) { item in
+                // In a list: only its space.
+                ForEach(store.accounts.filter { currentRef == nil || $0.id == currentRef?.accountId }) { a in
+                    ForEach(currentRef.map { store.spaceTree(of: $0) } ?? store.tree(store.orderedLists.filter { $0.ref.accountId == a.id }), id: \.entry.ref) { item in
                         let g = item.entry.list
                         let indent = String(repeating: "\u{2003}", count: item.depth)
                         let style = store.style(item.entry.ref)

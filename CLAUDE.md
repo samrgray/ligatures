@@ -52,6 +52,7 @@ workers/reminders/  cron Worker (every minute) that sends due reminders as APNs 
 - **Sign-ins:** every Google consent goes through `functions/api/auth/google/start.ts` and must finish in the same browser (`lib/browser-check.ts`). Settings › Devices lists sign-ins (`functions/api/sessions/`): a short device name and last use to the hour, never an IP address.
 - **Undo for edits** (`lib/edits.ts`, `contacts/undo.ts`): every edit to a contact’s details, photo or your fields, and each Log Updates pass, is kept for 30 days in `edits` as the changed parts, before and after. Undo puts back Google’s own raw values, never ones rebuilt from the screen, and only where nothing changed them since. A new route that edits a contact should call `recordEdit`. Lists, relationships, reminders and recordings aren’t covered.
 - **Drafts** are contacts kept only in Ligatures until promoted to Google. They mirror all fields.
+- **Each top-level list is its own space:** while viewing a list, the web sidebar (`spaceOf` in `app.js`) and the iOS tabs and Lists menu (`spaceTree` in `Store.swift`) show only its top-level list and the lists inside that one; All Lists (web) or All (iOS) brings back the rest. A list made there goes inside it. Pickers and Manage Lists still show every list.
 - **List-specific fields** only apply to people in that list, and show as columns only while viewing that list.
 
 ## Data safety
