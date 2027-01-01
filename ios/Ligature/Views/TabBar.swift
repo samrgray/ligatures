@@ -19,8 +19,6 @@ enum AppTab: String, CaseIterable, Identifiable {
 final class TabsModel {
     var current: AppTab = .contacts
     var logging = false
-    /// The account of the list you’re viewing in Contacts, which Log Updates starts with.
-    var account: String?
 }
 
 /// The signed-in app: Contacts, Messages and Reminders, with our own bar along the bottom.
@@ -46,7 +44,7 @@ struct MainView: View {
         }
         .environment(tabs)
         .sheet(isPresented: $tabs.logging) {
-            LogUpdatesView(accountId: tabs.current == .contacts ? tabs.account : nil)
+            LogUpdatesView(accountId: store.viewingRef?.accountId)
         }
         .sheet(item: $snoozing) { t in ReminderEditor(contactId: t.contactId, existing: t.existing, snoozing: true) }
         // Snooze… on a notification: choose the new time here.
@@ -132,8 +130,14 @@ private struct AppTabBar: View {
         switch t {
         case .contacts: nil
         case .messages: store.inbox.hasUnread ? "Unread messages" : nil
-        case .reminders: store.reminders.contains { !$0.done && $0.date <= now && store.row($0.contactId) != nil } ? "Some overdue" : nil
+        case .reminders: overdue(now) ? "Some overdue" : nil
         }
+    }
+
+    /// Like Reminders itself, only for the chosen list.
+    private func overdue(_ now: Date) -> Bool {
+        let people = store.inboxPeople
+        return store.reminders.contains { !$0.done && $0.date <= now && (people?.contains($0.contactId) ?? (store.row($0.contactId) != nil)) }
     }
 
     private var mic: some View {
@@ -151,6 +155,57 @@ private struct AppTabBar: View {
         .accessibilityLabel("Log Updates")
         .accessibilityHint("Say who you saw and what’s new")
         .accessibilityIdentifier("log-updates")
+    }
+}
+
+/// The title of Messages and Reminders: names the list they’re showing, and switches it for the whole app.
+struct ListSwitcher: View {
+    let title: String
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        Menu {
+            Picker("Show", selection: Binding(get: { store.viewing }, set: { v in withAnimation(.snappy) { store.viewing = v } })) {
+                Text("All Contacts").tag(ListFilter.all)
+                ForEach(store.accounts) { a in
+                    ForEach(store.nestedLists(for: a.id), id: \.list.id) { item in
+                        let ref = ListRef(accountId: a.id, id: item.list.id)
+                        // Every top-level list, and the lists inside the one you’re in.
+                        if item.depth == 0 || store.viewingRef.map({ store.space(of: $0) == store.space(of: ref) }) == true {
+                            let style = store.style(ref)
+                            let name = Store.indented((style.emoji.map { "\($0) " } ?? "") + item.list.name, depth: item.depth)
+                                + (store.accounts.count > 1 ? " · \(a.label ?? a.providerName)" : "")
+                            Group {
+                                if let c = style.color {
+                                    Label { Text(name) } icon: { Image(uiImage: ListColor.dot(c)).renderingMode(.original) }
+                                } else {
+                                    Text(name)
+                                }
+                            }
+                            .tag(ListFilter.list(accountId: a.id, id: item.list.id))
+                        }
+                    }
+                }
+            }
+        } label: {
+            VStack(spacing: 1) {
+                Text(title).font(.app(.subheadline, .semibold)).foregroundStyle(Color.primary)
+                HStack(spacing: 4) {
+                    Text(current).font(.app(.footnote, .medium)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                }
+                .foregroundStyle(store.viewing == .all ? Color.secondary : Color.accentColor)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(title), \(store.viewingName ?? "All Contacts")")
+        .accessibilityHint("Choose a list")
+        .accessibilityIdentifier("list-switcher")
+    }
+
+    private var current: String {
+        guard let r = store.viewingRef else { return "All Contacts" }
+        return (store.style(r).emoji.map { "\($0) " } ?? "") + (store.viewingName ?? "")
     }
 }
 

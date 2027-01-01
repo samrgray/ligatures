@@ -215,17 +215,26 @@ struct ReminderEditor: View {
             var ok = true
             // One reminder each, so each can be done or snoozed on its own.
             let ids = picking ? people : [contactId ?? existing?.contactId ?? ""]
+            // Started from Reminders, which may be showing a list none of them are on.
+            let hidden = picking && store.inboxPeople.map { $0.isDisjoint(with: ids) } == true
             for id in ids where ok {
                 ok = await store.saveReminder(contactId: id, at: date, note: note, replacing: existing)
                 if ok, picking { people.removeAll { $0 == id } }
             }
             saving = false
-            if ok { dismiss() }
+            if ok {
+                dismiss()
+                if hidden {
+                    // Once the sheet is gone; an alert can’t show while it’s closing.
+                    try? await Task.sleep(for: .milliseconds(600))
+                    store.alert("Reminder Added", "It’s under All Contacts, not \(store.viewingName ?? "this list").")
+                }
+            }
         }
     }
 }
 
-/// Everyone’s open reminders, soonest first: Overdue, Today, Tomorrow, This Week, Later.
+/// Open reminders for everyone, or the chosen list, soonest first: Overdue, Today, Tomorrow, This Week, Later.
 struct RemindersListView: View {
     @Environment(Store.self) private var store
     /// Whose card is open over this.
@@ -247,7 +256,8 @@ struct RemindersListView: View {
         var out = [RemGroup(id: "Overdue", timeOnly: false, items: []), RemGroup(id: "Today", timeOnly: true, items: []),
                    RemGroup(id: "Tomorrow", timeOnly: true, items: []), RemGroup(id: "This Week", timeOnly: false, items: []),
                    RemGroup(id: "Later", timeOnly: false, items: [])]
-        let known = Set(store.contacts.map(\.id))
+        let listed = store.inboxPeople
+        let known = Set(store.contacts.map(\.id)).filter { listed?.contains($0) ?? true }
         for r in store.reminders.filter({ !$0.done && known.contains($0.contactId) }).sorted(by: { $0.at < $1.at }) {
             let d = r.date
             let i = d <= now ? 0 : d < day(1) ? 1 : d < day(2) ? 2 : d < day(7) ? 3 : 4
@@ -274,13 +284,15 @@ struct RemindersListView: View {
                 .background(Theme.paper)
                 .overlay {
                     if sections.isEmpty {
-                        ContentUnavailableView("No Reminders", systemImage: "bell", description: Text("Tap + to add one, or add one from a contact’s card."))
+                        ContentUnavailableView(store.viewingName.map { "No Reminders for \($0)" } ?? "No Reminders", systemImage: "bell",
+                                               description: Text("Tap + to add one, or add one from a contact’s card."))
                     }
                 }
             }
             .navigationTitle("Reminders")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) { ListSwitcher(title: "Reminders") }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { editing = ReminderEditTarget(contactId: nil, existing: nil) } label: { Image(systemName: "plus") }
                         .accessibilityLabel("New Reminder")

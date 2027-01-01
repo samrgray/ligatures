@@ -7,7 +7,6 @@ enum ListFilter: Hashable {
 
 struct ContactsListView: View {
     @Environment(Store.self) private var store
-    @Environment(TabsModel.self) private var appTabs
     @Environment(\.openURL) private var openURL
     @AppStorage("sortByFirst") private var sortByFirst = false
     /// How big photos are in the list and table (and so how tall rows are). Pinch to change it.
@@ -79,7 +78,11 @@ struct ContactsListView: View {
     /// Search is a button in the top row; tapped, its field takes the top bar’s place.
     @State private var searching = false
     @FocusState private var searchFocused: Bool
-    @State private var filter: ListFilter = .all
+    /// The list you’re viewing, which Messages and Reminders follow.
+    private var filter: ListFilter {
+        get { store.viewing }
+        nonmutating set { store.viewing = newValue }
+    }
     @State private var path: [String] = []
     /// The contact cards on top of the list, when open.
     @State private var opened: OpenedCards?
@@ -206,10 +209,7 @@ struct ContactsListView: View {
     }
 
     /// The list you’re looking at, if it’s one.
-    private var currentRef: ListRef? {
-        guard case let .list(accountId, id) = filter else { return nil }
-        return ListRef(accountId: accountId, id: id)
-    }
+    private var currentRef: ListRef? { store.viewingRef }
 
     /// All and your pinned lists. In a list, its space instead: its top-level list and the lists inside that one.
     private var tabs: [ListFilter] {
@@ -563,9 +563,6 @@ struct ContactsListView: View {
                 .presentationDetents([.medium, .large])
         }
         .onAppear(perform: openDemoScreen)
-        .onChange(of: filter, initial: true) { _, f in
-            if case let .list(accountId, _) = f { appTabs.account = accountId } else { appTabs.account = nil }
-        }
         // Tapping a reminder’s notification opens their card.
         .onChange(of: store.openRequest, initial: true) { _, id in
             guard let id else { return }
@@ -952,7 +949,7 @@ struct ContactsListView: View {
 
     private var listsMenu: some View {
         Menu {
-            Picker("Show", selection: $filter) {
+            Picker("Show", selection: Binding(get: { filter }, set: { filter = $0 })) {
                 Text("All Contacts").tag(ListFilter.all)
                 // In a list: only its space.
                 ForEach(store.accounts.filter { currentRef == nil || $0.id == currentRef?.accountId }) { a in
@@ -970,6 +967,19 @@ struct ContactsListView: View {
                         }
                         .tag(ListFilter.list(accountId: a.id, id: g.id))
                     }
+                }
+            }
+            // Straight to another top-level list, without going through All.
+            if let currentRef {
+                let here = store.space(of: currentRef)
+                let others = store.orderedLists.filter { store.parentOf($0.ref) == nil && $0.ref != here }
+                if !others.isEmpty {
+                    Menu {
+                        ForEach(others) { e in
+                            let t = ListFilter.list(accountId: e.ref.accountId, id: e.ref.id)
+                            Button(tabName(t)) { withAnimation(.snappy) { filter = t } }
+                        }
+                    } label: { Label("Switch List", systemImage: "arrow.left.arrow.right") }
                 }
             }
             if hasDrafts(filter) {

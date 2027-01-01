@@ -58,6 +58,8 @@ final class Store {
     /// The table’s setup per view, shared with the web (prefs.views), and the older single setup.
     var viewPrefs: [String: ViewPrefs] = [:]
     var legacyView = ViewPrefs()
+    /// The list chosen for the whole app: Contacts, Messages and Reminders all show just its people.
+    var viewing: ListFilter = .all
     /// Your order for all lists (pinned ones are ordered by `pinned`).
     var listOrder: [ListRef] = []
     var syncing = false
@@ -155,6 +157,7 @@ final class Store {
         viewPrefs = [:]
         legacyView = ViewPrefs()
         lastSynced = nil
+        viewing = .all
         phase = .loading
         await boot()
     }
@@ -1022,6 +1025,22 @@ final class Store {
         }
         visit(nil, 0)
         return out.map { (entry: $0.0, depth: $0.1) }
+    }
+
+    /// The chosen list, if it isn’t everyone.
+    var viewingRef: ListRef? {
+        guard case let .list(accountId, id) = viewing else { return nil }
+        return ListRef(accountId: accountId, id: id)
+    }
+
+    /// The chosen list’s name, or nil for everyone.
+    var viewingName: String? { viewingRef.map { listName($0.id, accountId: $0.accountId) ?? "List" } }
+
+    /// Who Messages and Reminders show: everyone on the chosen list and the lists inside it. Nil means everyone.
+    var inboxPeople: Set<String>? {
+        guard let r = viewingRef else { return nil }
+        let ids = Set([r.id] + descendants(of: r))
+        return Set((contacts + archived).filter { $0.accountId == r.accountId && !ids.isDisjoint(with: $0.groups) }.map(\.id))
     }
 
     /// The top-level list a list belongs to (itself, if it’s one).
