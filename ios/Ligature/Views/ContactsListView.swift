@@ -128,6 +128,8 @@ struct ContactsListView: View {
     /// A tab’s menu, from holding it and letting go without dragging.
     @State private var tabMenu: ListEntry?
     @State private var renamingTab: ListEntry?
+    /// The list to turn syncing on or off for, once confirmed.
+    @State private var switchingTab: ListEntry?
     @State private var renameText = ""
     @State private var stylingTab: ListEntry?
     @State private var deletingTab: ListEntry?
@@ -487,6 +489,9 @@ struct ContactsListView: View {
             Button("Color & Emoji") { stylingTab = e }
             let pinned = store.isPinned(e.list, accountId: e.ref.accountId)
             Button(pinned ? "Unpin" : "Pin") { Task { await store.setPinned(e.list, accountId: e.ref.accountId, !pinned) } }
+            if !e.list.system {
+                Button(e.list.syncs ? "Stop Syncing to Google…" : "Sync to Google…") { switchingTab = e }
+            }
             Button("Manage Lists…") { showLists = true }
             if !e.list.system {
                 Button("Delete List", role: .destructive) { deletingTab = e }
@@ -511,9 +516,11 @@ struct ContactsListView: View {
                 if filter == .list(accountId: e.ref.accountId, id: e.ref.id) { filter = .all }
                 Task { await store.deleteList(e.list, accountId: e.ref.accountId) }
             }
-        } message: { _ in
-            Text("The people in it stay; they’re just no longer in this list. The label is deleted in Google Contacts too.")
+        } message: { e in
+            Text(deleteListNote(e.list))
         }
+        .modifier(ListSyncDialog(target: $switchingTab))
+        .onChange(of: store.listMoved) { _, m in if let m { follow(m) } }
         .sheet(item: $stylingTab) { e in ListStyleView(list: e.list, accountId: e.ref.accountId) }
         .alert("New List", isPresented: Binding(get: { newTabName != nil }, set: { if !$0 { newTabName = nil } })) {
             TextField("Name", text: Binding(get: { newTabName ?? "" }, set: { newTabName = $0 }))
@@ -521,7 +528,11 @@ struct ContactsListView: View {
             Button("Create") {
                 // Read it now: closing the alert clears it before the task runs.
                 let name = (newTabName ?? "").trimmingCharacters(in: .whitespaces)
-                Task { await createTab(name) }
+                Task { await createTab(name, sync: newListsSync) }
+            }
+            Button(newListsSync ? "Create Without Syncing" : "Create and Sync to Google") {
+                let name = (newTabName ?? "").trimmingCharacters(in: .whitespaces)
+                Task { await createTab(name, sync: !newListsSync) }
             }
         }
         .sheet(isPresented: $showArchive) { ArchivedView() }
@@ -903,17 +914,33 @@ struct ContactsListView: View {
         withAnimation(.snappy) { filter = .list(accountId: e.ref.accountId, id: e.ref.id) }
     }
 
+    /// A new list syncs to Google if the space it goes inside does.
+    private var newListsSync: Bool {
+        guard let currentRef else { return true }
+        let top = store.space(of: currentRef)
+        return store.accounts.first { $0.id == top.accountId }?.groups.first { $0.id == top.id }?.syncs ?? true
+    }
+
+    /// Keep showing a list whose ID changed, and its choices here.
+    private func follow(_ m: ListMove) {
+        let (was, now) = ("\(m.from.accountId)|\(m.from.id)", "\(m.to.accountId)|\(m.to.id)")
+        let swap = { (keys: String) -> String in keys.split(separator: "\n").map { $0 == was ? now : String($0) }.joined(separator: "\n") }
+        withSublists = swap(withSublists)
+        hiddenDrafts = swap(hiddenDrafts)
+        if filter == .list(accountId: m.from.accountId, id: m.from.id) { filter = .list(accountId: m.to.accountId, id: m.to.id) }
+    }
+
     /// A new list: inside the space you’re in, or as a pinned tab when you’re not in one.
-    private func createTab(_ name: String) async {
+    private func createTab(_ name: String, sync: Bool) async {
         if let currentRef {
             let top = store.space(of: currentRef)
-            guard !name.isEmpty, let list = await store.createList(name, accountId: top.accountId) else { return }
+            guard !name.isEmpty, let list = await store.createList(name, accountId: top.accountId, sync: sync) else { return }
             await store.nest(ListRef(accountId: top.accountId, id: list.id), inside: top.id)
             withAnimation(.snappy) { filter = .list(accountId: top.accountId, id: list.id) }
             return
         }
         guard !name.isEmpty, let accountId = store.accounts.first?.id,
-              let list = await store.createList(name, accountId: accountId) else { return }
+              let list = await store.createList(name, accountId: accountId, sync: sync) else { return }
         await pinTab(ListEntry(ref: ListRef(accountId: accountId, id: list.id), list: list))
     }
 

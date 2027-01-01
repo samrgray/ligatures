@@ -46,7 +46,7 @@ struct ListPickerView: View {
                             .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil)
                     }
                 } footer: {
-                    Text("Lists are Google Contacts labels.")
+                    Text("Lists are Google Contacts labels, unless you turn off syncing for one.")
                 }
             }
             .navigationTitle(people.count == 1 ? (people.first?.displayName ?? "Lists") : "\(people.count) People")
@@ -84,6 +84,8 @@ struct ManageListsView: View {
     @State private var name = ""
     @State private var deleting: (list: ContactList, accountId: String)?
     @State private var styling: Styling?
+    /// The list to turn syncing on or off for, once confirmed.
+    @State private var switching: ListEntry?
 
     private struct Styling: Identifiable {
         let accountId: String
@@ -121,7 +123,7 @@ struct ManageListsView: View {
                 } header: {
                     Text(store.pinnedLists.isEmpty ? "" : "Lists")
                 } footer: {
-                    Text("Press and hold a list to drag it, put it inside another list, or give it a color and emoji (nesting, colors and emoji are only in Ligatures). Favorites, Family, Friends and Coworkers are built into Google: you can add people to them, but not rename or delete them.")
+                    Text("Press and hold a list to drag it, put it inside another list, or give it a color and emoji (nesting, colors and emoji are only in Ligatures). You can also choose there whether it syncs to Google. Favorites, Family, Friends and Coworkers are built into Google: you can add people to them, but not rename or delete them.")
                 }
             }
             .navigationTitle("Lists")
@@ -143,6 +145,12 @@ struct ManageListsView: View {
                     let typed = name
                     Task { await finishNaming(n, typed) }
                 }
+                if let n = naming, n.list == nil {
+                    Button("Create Without Syncing") {
+                        let typed = name
+                        Task { await finishNaming(n, typed, sync: false) }
+                    }
+                }
             }
             .confirmationDialog(
                 "Delete “\(deleting?.list.name ?? "")”?",
@@ -153,8 +161,9 @@ struct ManageListsView: View {
                     if let d = deleting { Task { await store.deleteList(d.list, accountId: d.accountId) } }
                 }
             } message: {
-                Text("The people in it stay; they’re just no longer in this list. The label is deleted in Google Contacts too.")
+                Text(deleteListNote(deleting?.list))
             }
+            .modifier(ListSyncDialog(target: $switching))
             .sheet(item: $styling) { s in ListStyleView(list: s.list, accountId: s.accountId) }
         }
         .storeAlert()
@@ -168,6 +177,11 @@ struct ManageListsView: View {
             ListBadge(name: g.name, style: store.style(ListRef(accountId: accountId, id: g.id)), large: true)
             if store.accounts.count > 1, let a = store.accounts.first(where: { $0.id == accountId }) {
                 Text(a.label ?? a.providerName).font(.app(.footnote)).foregroundStyle(.secondary)
+            }
+            if store.listSyncing == ListRef(accountId: accountId, id: g.id) {
+                ProgressView()
+            } else if !g.syncs {
+                Text("Not synced").font(.app(.footnote)).foregroundStyle(.secondary)
             }
             Spacer()
             Text("\(count)").foregroundStyle(.secondary).monospacedDigit()
@@ -192,6 +206,10 @@ struct ManageListsView: View {
         .contextMenu {
             let ref = ListRef(accountId: accountId, id: g.id)
             Button { styling = Styling(accountId: accountId, list: g) } label: { Label("Color & Icon", systemImage: "paintpalette") }
+            if !g.system {
+                Toggle("Sync to Google", isOn: Binding(get: { g.syncs }, set: { _ in switching = ListEntry(ref: ref, list: g) }))
+                    .disabled(store.listSyncing != nil)
+            }
             let inside = store.descendants(of: ref)
             let parent = store.parentOf(ref)
             Menu("Move Inside") {
@@ -216,14 +234,51 @@ struct ManageListsView: View {
         }
     }
 
-    private func finishNaming(_ naming: Naming?, _ typed: String) async {
+    private func finishNaming(_ naming: Naming?, _ typed: String, sync: Bool = true) async {
         guard let n = naming else { return }
         let trimmed = typed.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
         if let list = n.list {
             if trimmed != list.name { await store.renameList(list, to: trimmed, accountId: n.accountId) }
         } else {
-            await store.createList(trimmed, accountId: n.accountId)
+            await store.createList(trimmed, accountId: n.accountId, sync: sync)
         }
+    }
+}
+
+/// What deleting a list does.
+func deleteListNote(_ list: ContactList?) -> String {
+    let stay = "The people in it stay; they’re just no longer in this list."
+    return list?.syncs == false && list?.label != true ? stay : stay + " The label is deleted in Google Contacts too."
+}
+
+/// Asks before turning a list’s syncing on or off, then does it.
+struct ListSyncDialog: ViewModifier {
+    @Binding var target: ListEntry?
+    @Environment(Store.self) private var store
+
+    private var title: String {
+        guard let l = target?.list else { return "" }
+        return l.syncs ? "Stop Syncing “\(l.name)”?" : "Sync “\(l.name)” to Google?"
+    }
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(title, isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }),
+                                   titleVisibility: .visible, presenting: target) { e in
+            if e.list.syncs {
+                Button("Keep Label in Google") { Task { await store.setListSync(e.ref, on: false) } }
+                Button("Delete Label in Google", role: .destructive) { Task { await store.setListSync(e.ref, on: false, deleteLabel: true) } }
+            } else {
+                Button("Sync") { Task { await store.setListSync(e.ref, on: true) } }
+            }
+        } message: { e in
+            Text(note(e.list))
+        }
+    }
+
+    private func note(_ l: ContactList) -> String {
+        if l.syncs { return "The list stays here with everyone on it, and changes to it no longer reach Google. The people still sync. In Google Contacts, the label can stay as it is now or be deleted." }
+        if l.label == true { return "It goes back to its label in Google Contacts. Everyone who’s on the list here or there will be on it in both." }
+        return "It becomes a label in Google Contacts, with everyone on it except drafts."
     }
 }

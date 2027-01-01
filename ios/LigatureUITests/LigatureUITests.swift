@@ -112,6 +112,32 @@ final class LigatureUITests: XCTestCase {
         shot("ui-compare-one")
     }
 
+    /// A list’s syncing can be turned off and on from its tab’s menu.
+    func testListStopsSyncing() {
+        // The tabs read as buttons.
+        let book = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "Book Club")).firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 5), "no Book Club tab")
+        book.tap()
+        sleep(1)
+        book.press(forDuration: 0.8)
+        let stop = app.buttons["Stop Syncing to Google…"].firstMatch
+        XCTAssertTrue(stop.waitForExistence(timeout: 3), "no way to stop syncing")
+        stop.tap()
+        let keep = app.buttons["Keep Label in Google"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 3), "didn’t ask about the label")
+        shot("ui-list-sync-off")
+        keep.tap()
+        sleep(1)
+        book.press(forDuration: 0.8)
+        let on = app.buttons["Sync to Google…"].firstMatch
+        XCTAssertTrue(on.waitForExistence(timeout: 3), "syncing didn’t turn off")
+        on.tap()
+        let sync = app.buttons["Sync"].firstMatch
+        XCTAssertTrue(sync.waitForExistence(timeout: 3), "didn’t ask before syncing again")
+        shot("ui-list-sync-on")
+        sync.tap()
+    }
+
     func testTapOpensContactWithoutTabs() {
         app.terminate()
         app.launchArguments = ["-demo", "-nopins"]

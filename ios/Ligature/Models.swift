@@ -107,6 +107,18 @@ struct ContactList: Codable, Identifiable, Hashable {
     let id: String
     var name: String
     let system: Bool
+    /// Syncing to Google is off: the list is only in Ligatures.
+    var local: Bool? = nil
+    /// Syncing is off, but the label it was is still in Google.
+    var label: Bool? = nil
+
+    var syncs: Bool { local != true }
+}
+
+/// A list’s ID changed, as it does when its syncing is turned on or off.
+struct ListMove: Equatable {
+    let from: ListRef
+    let to: ListRef
 }
 
 struct FieldDef: Codable, Identifiable, Hashable {

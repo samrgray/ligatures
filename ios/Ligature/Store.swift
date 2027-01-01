@@ -50,6 +50,10 @@ final class Store {
     /// Lists shown as tabs above the contacts, in order.
     var pinned: [ListRef] = []
     var listParents: [ListParent] = []
+    /// The list whose syncing is being turned on or off right now.
+    private(set) var listSyncing: ListRef?
+    /// The last list to get a new ID, so views showing it can follow.
+    private(set) var listMoved: ListMove?
     var listStyles: [ListStyle] = []
     /// The table’s setup per view, shared with the web (prefs.views), and the older single setup.
     var viewPrefs: [String: ViewPrefs] = [:]
@@ -1209,14 +1213,14 @@ final class Store {
     }
 
     @discardableResult
-    func createList(_ name: String, accountId: String) async -> ContactList? {
+    func createList(_ name: String, accountId: String, sync: Bool = true) async -> ContactList? {
         if demo {
-            let g = ContactList(id: "contactGroups/demo\(Int.random(in: 1000...9999))", name: name, system: false)
+            let g = ContactList(id: "contactGroups/demo\(Int.random(in: 1000...9999))", name: name, system: false, local: sync ? nil : true)
             if let i = accounts.firstIndex(where: { $0.id == accountId }) { accounts[i].groups.append(g) }
             return g
         }
         do {
-            let r: ListResult = try await api.post("/lists", ["action": "create", "accountId": accountId, "name": name])
+            let r: ListResult = try await api.post("/lists", ["action": "create", "accountId": accountId, "name": name, "sync": sync])
             applyLists(r, accountId: accountId)
             return r.group
         } catch {
@@ -1230,6 +1234,47 @@ final class Store {
         do {
             let r: ListResult = try await api.post("/lists", ["action": "rename", "accountId": accountId, "groupId": list.id, "name": name])
             applyLists(r, accountId: accountId)
+        } catch {
+            handle(error)
+        }
+    }
+
+    /// Turn a list’s syncing to Google on or off. It gets a new ID, which `listMoved` passes on.
+    func setListSync(_ ref: ListRef, on: Bool, deleteLabel: Bool = false) async {
+        guard listSyncing == nil, let i = accounts.firstIndex(where: { $0.id == ref.accountId }) else { return }
+        if demo {
+            if let j = accounts[i].groups.firstIndex(where: { $0.id == ref.id }) {
+                accounts[i].groups[j].local = on ? nil : true
+                accounts[i].groups[j].label = on || deleteLabel ? nil : true
+            }
+            return
+        }
+        listSyncing = ref
+        defer { listSyncing = nil }
+        syncSoonTask?.cancel()
+        do {
+            let r: ListResult = try await api.post("/lists", ["action": "sync", "accountId": ref.accountId, "groupId": ref.id, "on": on, "deleteLabel": deleteLabel])
+            guard let g = r.group else { return }
+            let to = ListRef(accountId: ref.accountId, id: g.id)
+            if to != ref {
+                let swap = { (r: ListRef) -> ListRef in r == ref ? to : r }
+                pinned = pinned.map(swap)
+                listOrder = listOrder.map(swap)
+                listParents = listParents.map { p in
+                    guard p.accountId == ref.accountId else { return p }
+                    return ListParent(accountId: p.accountId, id: p.id == ref.id ? g.id : p.id, parentId: p.parentId == ref.id ? g.id : p.parentId)
+                }
+                listStyles = listStyles.map { $0.accountId == ref.accountId && $0.id == ref.id ? ListStyle(accountId: $0.accountId, id: g.id, color: $0.color, emoji: $0.emoji) : $0 }
+                for c in contacts.indices { contacts[c].groups = contacts[c].groups.map { $0 == ref.id ? g.id : $0 } }
+                for id in details.keys { details[id]?.card.groups = (details[id]?.card.groups ?? []).map { $0 == ref.id ? g.id : $0 } }
+            }
+            if let i = accounts.firstIndex(where: { $0.id == ref.accountId }) { accounts[i].groups = r.groups }
+            if to != ref { listMoved = ListMove(from: ref, to: to) }
+            if deleteLabel, g.label == true {
+                alert("Label not deleted", "\(g.name) no longer syncs, but its label couldn’t be deleted in Google.")
+            }
+            // Its fields and columns, which the server moved over.
+            await refresh(sync: false)
         } catch {
             handle(error)
         }
