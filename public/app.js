@@ -10,7 +10,7 @@ import { devicesSettings, initDevices, loadDevices } from './devices.js';
 import { deletedNotice, openDeleteAccount } from './account.js';
 import { initMove, moveSettings, openMove, openRestore, undoMoved } from './move.js';
 import { chatsSection, chatsShown, initChats, macSettings, macShown, openChat, startWriting } from './chats.js';
-import { clearInbox, drawInbox, initInbox, refreshInbox } from './inbox.js';
+import { clearInbox, drawInbox, initInbox, listChanged, refreshInbox } from './inbox.js';
 import { initNewChat } from './new-chat.js';
 import { initMentions, mentionHtml, mentionLinks } from './mentions.js';
 import { MAX_SECONDS, playSay, startRecording, stopPlaying } from './pronounce.js';
@@ -327,7 +327,7 @@ function renderShell() {
       <main class="main">
         <div class="main-bar">
           <button type="button" class="icon-btn sidebar-btn" id="sidebar-btn" data-action="toggle-sidebar" aria-controls="sidebar">${ICON.sidebar}</button>
-          <div class="title-block"><h1 id="view-title" class="sr">All Contacts</h1><span class="count" id="list-count" hidden></span>
+          <div class="title-block"><h1 id="view-title" class="sr">All Contacts</h1><button type="button" class="list-switch" id="list-switch" data-action="switch-list" aria-haspopup="menu"></button><span class="count" id="list-count" hidden></span>
             <label class="sub-toggle" id="drafts-toggle" hidden title="Drafts are only in Ligatures, not in Google Contacts"><span class="sr">Drafts</span><select data-drafts-toggle>
               <option value="show">Show drafts</option><option value="hide">Hide drafts</option><option value="only">Only drafts</option></select></label>
             <label class="sub-toggle" id="sub-toggle" hidden title="Also show people in this list’s sublists"><input type="checkbox" data-sub-toggle> Include sublists</label></div>
@@ -753,22 +753,27 @@ function renderSidebar() {
     a.groups.map((g) => ({ ...g, accountId: a.id, accountLabel: a.label, count: countFor((c) => c.accountId === a.id && c.groups.includes(g.id)) })),
   );
 
-  // Viewing a list: only its top-level list and the lists inside that one.
+  // A list is chosen for the whole app: Contacts, Messages and Reminders all show just its people.
+  // The sidebar then has only its top-level list and the lists inside that one.
   const space = spaceOf();
+  const chosen = chosenList();
+  const contacts = `<button class="nav-item" data-filter="all" aria-current="${f.type === 'all' || f.type === 'group' || (f.type === 'account' && !multi)}"><span>${chosen ? 'Contacts' : 'All Contacts'}</span><span class="count">${
+    chosen ? groups.find((g) => g.accountId === chosen.accountId && g.id === chosen.id).count : S.contacts.length
+  }</span></button>`;
   const newListIn = space ? `New list in ${groups.find((g) => g.accountId === space.accountId && g.id === space.id)?.name}` : 'New list';
 
   el.innerHTML = `
     <div class="brand"><h1 class="logo" role="img" aria-label="Ligatures"></h1></div>
 
     ${
-      // With one account, it and All Contacts are the same people: just All Contacts.
-      accounts.length === 1
+      // With one account, it and All Contacts are the same people: just All Contacts. A list is in one account.
+      accounts.length === 1 || chosen
         ? `<nav class="nav" aria-label="Contacts">
-      <button class="nav-item" data-filter="all" aria-current="${f.type === 'all' || f.type === 'account'}"><span>All Contacts</span><span class="count">${S.contacts.length}</span></button>
+      ${contacts}
     </nav>`
         : `<nav class="nav" aria-label="Accounts">
       <div class="nav-h">Accounts</div>
-      <button class="nav-item" data-filter="all" aria-current="${f.type === 'all'}"><span>All Contacts</span><span class="count">${S.contacts.length}</span></button>
+      ${contacts}
       ${accounts
         .map(
           (a) => `<button class="nav-item" data-filter="account" data-id="${h(a.id)}" aria-current="${f.type === 'account' && f.id === a.id}" title="${h(a.label && a.label !== a.providerName ? `${a.providerName} · ${a.label}` : a.providerName)}">
@@ -795,7 +800,7 @@ function renderSidebar() {
       ${(space ? spaceTree(groups, space) : listTree(groups))
         .map(({ g, depth, kids, collapsed }) => {
           if (LE?.mode === 'rename' && LE.accountId === g.accountId && LE.id === g.id) return listNameForm(LE.value ?? g.name);
-          const current = f.type === 'group' && f.id === g.id && f.accountId === g.accountId;
+          const current = chosen?.id === g.id && chosen.accountId === g.accountId;
           return `<div class="nav-row${current ? ' current' : ''}" data-depth="${Math.min(depth, 8)}">
             ${
               kids
@@ -1278,6 +1283,8 @@ function sortContacts(list) {
 
 function viewTitle() {
   const f = S.filter;
+  const page = inReminders() ? 'Reminders' : inInbox() ? 'Messages' : '';
+  if (page) return chosenName() ? `${page} – ${chosenName()}` : page;
   if (f.type === 'group') return S.session.accounts.flatMap((a) => a.groups).find((g) => g.id === f.id)?.name ?? 'List';
   if (f.type === 'account') return S.session.accounts.find((a) => a.id === f.id)?.label ?? 'Account';
   return 'All Contacts';
@@ -1417,6 +1424,14 @@ document.addEventListener('pointerdown', (e) => {
 
 function renderGrid() {
   const app = $('.app');
+  const sw = $('#list-switch');
+  if (sw) {
+    // Names the list in use while the sidebar is out of sight.
+    const on = chosenList();
+    sw.innerHTML = `<span>${on ? listMark(on.accountId, on.id) + h(chosenName()) : 'All Contacts'}</span>${ICON.down}`;
+    sw.setAttribute('aria-label', `List: ${chosenName() ?? 'All Contacts'}`);
+    sw.hidden = inArchive() || S.filter.type === 'account';
+  }
   app?.classList.toggle('rem-mode', inReminders());
   app?.classList.toggle('inbox-mode', inInbox());
   const iv = $('#inbox-view');
@@ -1425,7 +1440,7 @@ function renderGrid() {
   if (rv) rv.hidden = !inReminders();
   if (inReminders()) return renderRemView();
   if (inInbox()) {
-    $('#view-title').textContent = 'Messages';
+    $('#view-title').textContent = viewTitle();
     return drawInbox();
   }
   syncViewPrefs();
@@ -1612,6 +1627,7 @@ function markOpen() {
 // yourself, and Back and Forward step through where you’ve been:
 //   /                          All Contacts        /archive          Archived
 //   /account/<account>         one account         /list/<account>/<list>
+//   /messages, /reminders      for everyone, or followed by /list/<account>/<list>
 // followed by /contact/<id> while someone’s card is open.
 
 const RETURN_KEY = 'ligature-return';
@@ -1624,9 +1640,9 @@ function urlFor(filter = S.filter, contactId = S.drawer && S.mode !== 'new' ? S.
   else if (filter.type === 'reminders') path = '/reminders';
   else if (filter.type === 'messages') path = '/messages';
   else if (filter.type === 'account') path = `/account/${urlPart(filter.id)}`;
-  else if (filter.type === 'group') {
+  if (filter.accountId && filter.id) {
     const list = filter.id.startsWith(LIST_PREFIX) ? filter.id.slice(LIST_PREFIX.length) : filter.id;
-    path = `/list/${urlPart(filter.accountId)}/${urlPart(list)}`;
+    path += `/list/${urlPart(filter.accountId)}/${urlPart(list)}`;
   }
   if (contactId) path += `/contact/${urlPart(contactId)}`;
   return path || '/';
@@ -1656,11 +1672,12 @@ function readUrl() {
   } else if (parts[0] === 'account' && parts[1]) {
     filter = { type: 'account', id: parts[1] };
     i = 2;
-  } else if (parts[0] === 'list' && parts[1] && parts[2]) {
-    const groups = accountById(parts[1])?.groups ?? [];
-    const g = groups.find((x) => x.id === parts[2]) ?? groups.find((x) => x.id === LIST_PREFIX + parts[2]);
-    filter = g ? { type: 'group', accountId: parts[1], id: g.id } : { type: 'all' };
-    i = 3;
+  }
+  if (['all', 'reminders', 'messages'].includes(filter.type) && parts[i] === 'list' && parts[i + 1] && parts[i + 2]) {
+    const groups = accountById(parts[i + 1])?.groups ?? [];
+    const g = groups.find((x) => x.id === parts[i + 2]) ?? groups.find((x) => x.id === LIST_PREFIX + parts[i + 2]);
+    if (g) filter = pageFilter(filter.type, { accountId: parts[i + 1], id: g.id });
+    i += 3;
   }
   if (filter.type === 'account' && !accountById(filter.id)) filter = { type: 'all' };
   if (parts[i] === 'contact' && parts[i + 1]) contact = parts[i + 1];
@@ -1674,7 +1691,7 @@ function syncUrl(push) {
   const url = urlFor();
   const c = S.drawer && S.mode !== 'new' ? (S.detail?.id === S.selectedId ? S.detail.card : contactById(S.selectedId)) : null;
   const name = c?.displayName || (c ? [c.givenName, c.familyName].filter(Boolean).join(' ') : '');
-  document.title = [name, S.filter.type === 'archive' ? 'Archived' : inReminders() ? 'Reminders' : inInbox() ? 'Messages' : viewTitle(), 'Ligatures'].filter(Boolean).join(' – ');
+  document.title = [name, inArchive() ? 'Archived' : viewTitle(), 'Ligatures'].filter(Boolean).join(' – ');
   if (url === location.pathname) return;
   if (push) history.pushState(null, '', url);
   else history.replaceState(null, '', url);
@@ -1685,6 +1702,7 @@ function showFilter() {
   clearSelection();
   renderSidebar();
   renderGrid();
+  if (inInbox()) listChanged();
   setView('main');
   const wrap = $('#grid-wrap');
   if (wrap) wrap.scrollTop = 0;
@@ -1974,12 +1992,75 @@ function descendantsOf(accountId, id) {
   return out;
 }
 
-/** The space you’re in: the top-level list of the one you’re viewing. Null when you’re not viewing a list. */
+/** The list chosen for the whole app, as { accountId, id }: Contacts, Messages and Reminders show its people. */
+function chosenList(f = S.filter) {
+  return f.accountId && accountById(f.accountId)?.groups.some((g) => g.id === f.id) ? { accountId: f.accountId, id: f.id } : null;
+}
+
+function chosenName() {
+  const on = chosenList();
+  return on ? accountById(on.accountId).groups.find((g) => g.id === on.id).name : null;
+}
+
+/** One page (`all` is Contacts, or `messages` or `reminders`) for one list, or for everyone. */
+function pageFilter(page, list) {
+  const type = ['messages', 'reminders'].includes(page) ? page : list ? 'group' : 'all';
+  return list ? { type, accountId: list.accountId, id: list.id } : { type };
+}
+
+/** Switch list (null: everyone), staying on the page you’re on. */
+function chooseList(list) {
+  S.filter = pageFilter(S.filter.type, list);
+  shownNow = null;
+  showFilter();
+  syncUrl(true);
+}
+
+/** Whether Messages and Reminders show someone: they’re on the chosen list, or a list inside it. */
+let shownNow = null; // worked out once for everything drawn together
+function peopleShown() {
+  if (shownNow) return shownNow;
+  const on = chosenList();
+  const ids = on && new Set([on.id, ...descendantsOf(on.accountId, on.id)]);
+  shownNow = (c) => !on || (c.accountId === on.accountId && c.groups.some((g) => ids.has(g)));
+  queueMicrotask(() => (shownNow = null));
+  return shownNow;
+}
+
+/** Every list, to switch to: the toolbar’s menu while the sidebar is out of sight. */
+function openListSwitch(btn) {
+  let m = $('#switch-menu');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'switch-menu';
+    m.className = 'menu';
+    m.popover = 'auto';
+    m.setAttribute('role', 'menu');
+    m.setAttribute('aria-label', 'Show');
+    document.body.append(m);
+  }
+  const on = chosenList();
+  const item = (name, current, data, depth = 0) =>
+    `<button type="button" role="menuitemradio" aria-checked="${current}" data-action="choose-list" ${data} data-depth="${Math.min(depth, 8)}"><span class="menu-check">${current ? ICON.check : ''}</span>${name}</button>`;
+  m.innerHTML = [
+    item('All Contacts', !on, ''),
+    ...S.session.accounts.flatMap((a) =>
+      nestedLists(a.id).map(({ g, depth }) =>
+        item(`${listMark(a.id, g.id)}${h(g.name)}${S.session.accounts.length > 1 ? ` · ${h(a.label)}` : ''}`, on?.id === g.id && on.accountId === a.id, `data-account="${h(a.id)}" data-id="${h(g.id)}"`, depth),
+      ),
+    ),
+  ].join('');
+  m.showPopover();
+  placePopover(m, btn);
+  m.querySelector('[aria-checked="true"]')?.focus();
+}
+
+/** The space you’re in: the top-level list of the chosen one. Null when none is. */
 function spaceOf(f = S.filter) {
-  if (f.type !== 'group' || !accountById(f.accountId)?.groups.some((g) => g.id === f.id)) return null;
-  let id = f.id;
-  for (let up; (up = parentOf(f.accountId, id)); ) id = up;
-  return { accountId: f.accountId, id };
+  const on = chosenList(f);
+  if (!on) return null;
+  for (let up; (up = parentOf(on.accountId, on.id)); ) on.id = up;
+  return on;
 }
 
 const COLLAPSED_KEY = 'ligature-collapsed-lists';
@@ -2242,7 +2323,7 @@ function listNameForm(value, depth = 0, creating = false) {
 
 function startListName(mode, target) {
   const f = S.filter;
-  const accountId = target?.accountId ?? (f.type === 'account' ? f.id : f.type === 'group' ? f.accountId : S.session.accounts[0]?.id);
+  const accountId = target?.accountId ?? (f.type === 'account' ? f.id : (chosenList()?.accountId ?? S.session.accounts[0]?.id));
   if (!accountId) return;
   $('#list-menu')?.hidePopover();
   // A new list goes inside the space you’re in; at the top level it would be out of sight.
@@ -2515,7 +2596,7 @@ async function openBulk() {
   let accountId = S.filter.accountId || S.filter.id || S.session.accounts[0].id;
   if (!accountById(accountId)) accountId = S.session.accounts[0].id;
   const groups = accountById(accountId)?.groups ?? [];
-  const viewing = S.filter.type === 'group' && S.filter.accountId === accountId ? groups.find((g) => g.id === S.filter.id) : null;
+  const viewing = S.filter.accountId === accountId ? groups.find((g) => g.id === S.filter.id) : null;
   const { openBulkAdd } = await import('./bulk.js');
   openBulkAdd({
     api,
@@ -2620,7 +2701,7 @@ async function setListSync(target) {
     }
     clearTimeout(prefsTimer);
     S.session = await api('/session');
-    if (S.filter.type === 'group' && S.filter.accountId === accountId && S.filter.id === g.id) {
+    if (S.filter.accountId === accountId && S.filter.id === g.id) {
       S.filter = { ...S.filter, id: r.group.id };
       syncUrl(false);
     }
@@ -2677,8 +2758,8 @@ async function deleteList(target) {
       .flatMap((x) => (x.accountId === target.accountId && x.parentId === g.id ? (up ? [{ ...x, parentId: up }] : []) : [x]));
     const styles = listStyles().filter((x) => !(x.accountId === target.accountId && x.id === g.id));
     S.session.user.prefs = { ...(S.session.user.prefs || {}), listParents: parents, listStyles: styles };
-    if (S.filter.type === 'group' && S.filter.id === g.id && S.filter.accountId === target.accountId) {
-      S.filter = { type: 'all' };
+    if (S.filter.id === g.id && S.filter.accountId === target.accountId) {
+      S.filter = pageFilter(S.filter.type, up ? { accountId: target.accountId, id: up } : null);
       syncUrl(false);
     }
     applyListResult(target.accountId, r);
@@ -3517,6 +3598,8 @@ initInbox({
   handleError,
   session: () => S.session,
   contact: (id) => contactById(id),
+  shows: (c) => peopleShown()(c),
+  listName: () => chosenName(),
   face: (c) => (c.photoUrl ? `<img src="${h(thumb(c.photoUrl))}" alt="" referrerpolicy="no-referrer">` : h(initials(c))),
   whenText: (at) => whenText(at),
   query: () => S.query,
@@ -3859,7 +3942,8 @@ function remindersSection(id) {
 
 /** The sidebar’s count: open reminders, in red when some are overdue. */
 function remCount() {
-  const open = S.reminders.filter((r) => !r.done && contactById(r.contactId));
+  const shown = peopleShown();
+  const open = S.reminders.filter((r) => !r.done && contactById(r.contactId) && shown(contactById(r.contactId)));
   if (!open.length) return '';
   const due = open.some((r) => r.at <= Date.now());
   return `<span class="count${due ? ' rem-due-count' : ''}">${open.length}</span>`;
@@ -3881,22 +3965,23 @@ function reminderSections(list, now = new Date()) {
   return sections.filter((x) => x.items.length);
 }
 
-/** The Reminders page: everyone’s open reminders, soonest first. */
+/** The Reminders page: open reminders for everyone, or the chosen list, soonest first. */
 function renderRemView() {
   const el = $('#rem-view');
   if (!el) return;
-  $('#view-title').textContent = 'Reminders';
+  $('#view-title').textContent = viewTitle();
   const q = S.query.trim().toLowerCase();
   const words = q ? q.split(/\s+/) : [];
+  const shown = peopleShown();
   const open = S.reminders.filter((r) => {
     if (r.done) return false;
     const c = contactById(r.contactId);
-    if (!c) return false;
+    if (!c || !shown(c)) return false;
     return words.every((w) => c.search.includes(w) || r.note.toLowerCase().includes(w));
   });
   if (!open.length) {
     el.innerHTML = `<div class="rem-empty">${
-      q ? 'No matches.' : '<p>No reminders.</p><p class="muted">Add one with New Reminder, or from a contact’s card.</p>'
+      q ? 'No matches.' : `<p>${chosenName() ? `No reminders for anyone in ${h(chosenName())}.` : 'No reminders.'}</p><p class="muted">Add one with New Reminder, or from a contact’s card.</p>`
     }</div>`;
     return;
   }
@@ -4105,11 +4190,14 @@ async function saveReminder() {
       S.reminders = S.reminders.filter((r) => r.id !== reminder.id).concat(reminder);
     } else {
       // One reminder for each person, so each can be done or snoozed on its own.
-      for (const contactId of RM.pick ? [...RM.contactIds] : [RM.contactId]) {
+      const people = RM.pick ? [...RM.contactIds] : [RM.contactId];
+      for (const contactId of people) {
         const { reminder } = await api('/reminders', { method: 'POST', body: { ...body, contactId } });
         S.reminders.push(reminder);
         if (RM.pick) RM.contactIds = RM.contactIds.filter((id) => id !== contactId);
       }
+      const shown = peopleShown();
+      if (inReminders() && !people.some((id) => contactById(id) && shown(contactById(id)))) toast(`Reminder added. It’s under All Contacts, not ${chosenName()}.`, 4000);
     }
     $('#rem-dlg').close();
     remindersChanged();
@@ -4385,7 +4473,7 @@ function startEdit(isNew) {
   draft = {
     accountId: isNew ? (S.filter.accountId || S.filter.id || S.session.accounts[0].id) : S.detail.account.id,
     // A new contact joins the list you’re viewing.
-    groups: isNew && S.filter.type === 'group' ? [S.filter.id] : [],
+    groups: isNew && chosenList() ? [S.filter.id] : [],
     givenName: c?.givenName ?? '',
     familyName: c?.familyName ?? '',
     organization: c?.organization ?? '',
@@ -6181,7 +6269,9 @@ document.addEventListener('click', async (e) => {
 
   if (t.dataset.filter) {
     const type = t.dataset.filter;
-    S.filter = type === 'all' || type === 'archive' || type === 'reminders' || type === 'messages' ? { type } : type === 'account' ? { type, id: t.dataset.id } : { type, id: t.dataset.id, accountId: t.dataset.account };
+    if (type === 'group') return chooseList({ accountId: t.dataset.account, id: t.dataset.id });
+    // Contacts, Messages and Reminders keep the list you’ve chosen.
+    S.filter = type === 'archive' ? { type } : type === 'account' ? { type, id: t.dataset.id } : pageFilter(type, chosenList());
     showFilter();
     syncUrl(true);
     return;
@@ -6336,13 +6426,17 @@ document.addEventListener('click', async (e) => {
       // Out of this space, to everyone. On a narrow screen the lists stay open, to pick another.
       const was = spaceOf();
       const view = S.view;
-      S.filter = { type: 'all' };
-      showFilter();
+      chooseList(null);
       setView(view);
-      syncUrl(true);
       if (was) $(`nav[aria-label="Lists"] .nav-item[data-id="${CSS.escape(was.id)}"][data-account="${CSS.escape(was.accountId)}"]`)?.focus();
       return;
     }
+    case 'switch-list':
+      return openListSwitch(t);
+    case 'choose-list':
+      $('#switch-menu').hidePopover();
+      chooseList(t.dataset.id ? { accountId: t.dataset.account, id: t.dataset.id } : null);
+      return $('#list-switch')?.focus();
     case 'new-list':
       return startListName('create');
     case 'list-menu':
@@ -6778,6 +6872,9 @@ const KEY_COMMANDS = [
   { id: 'add', key: 'a', group: 'Anywhere', label: 'Add people to the list you’re viewing' },
   { id: 'log', key: 'u', group: 'Anywhere', label: 'Log updates by talking or typing' },
   { id: 'layout', key: 'm', group: 'Anywhere', label: 'Switch between table and map' },
+  { id: 'goContacts', key: '1', group: 'Anywhere', label: 'Contacts' },
+  { id: 'goMessages', key: '2', group: 'Anywhere', label: 'Messages' },
+  { id: 'goReminders', key: '3', group: 'Anywhere', label: 'Reminders' },
   { id: 'prevList', key: '[', group: 'Anywhere', label: 'Previous list' },
   { id: 'nextList', key: ']', group: 'Anywhere', label: 'Next list' },
   { id: 'compose', key: 'c', group: 'Anywhere', label: 'Message the people shown, or the ones ticked' },
@@ -6962,26 +7059,12 @@ function currentList() {
   return g ? { accountId: f.accountId, group: g } : null;
 }
 
+/** Everyone, then every list in order, including those outside the space you’re in. Stays on this page. */
 function stepList(step) {
-  // Every list in order, including those outside the space you’re in, so the keys still reach them all.
-  const buttons = [...document.querySelectorAll('.sidebar .nav-item[data-filter]')].filter((b) => b.dataset.filter !== 'group');
-  const items = buttons.map((b) => ({ current: b.getAttribute('aria-current') === 'true', go: () => b.click() }));
-  const lists = listTree(S.session.accounts.flatMap((a) => a.groups.map((g) => ({ ...g, accountId: a.id }))), true).map(({ g }) => {
-    const filter = { type: 'group', id: g.id, accountId: g.accountId };
-    return {
-      current: sameFilter(filter, S.filter),
-      go: () => {
-        S.filter = filter;
-        showFilter();
-        syncUrl(true);
-      },
-    };
-  });
-  const archive = buttons.findIndex((b) => b.dataset.filter === 'archive');
-  items.splice(archive < 0 ? items.length : archive, 0, ...lists);
-  if (!items.length) return;
-  const i = items.findIndex((x) => x.current);
-  items[(i + step + items.length) % items.length].go();
+  const lists = [null, ...listTree(S.session.accounts.flatMap((a) => a.groups.map((g) => ({ ...g, accountId: a.id }))), true).map(({ g }) => g)];
+  const on = chosenList();
+  const i = lists.findIndex((g) => (on ? g?.id === on.id && g.accountId === on.accountId : !g));
+  chooseList(lists[(i + step + lists.length) % lists.length]);
 }
 
 // ---- add people to the list you’re viewing: search everyone, Return adds the best match
@@ -7141,6 +7224,14 @@ function handleShortcut(e) {
     case 'layout':
       setLayout(S.layout === 'map' ? 'table' : 'map');
       return true;
+    case 'goContacts':
+    case 'goMessages':
+    case 'goReminders': {
+      const page = { goContacts: 'all', goMessages: 'messages', goReminders: 'reminders' }[commandFor(k)];
+      const b = $(`.sidebar .nav-item[data-filter="${page}"]`);
+      b?.click();
+      return Boolean(b);
+    }
     case 'prevList':
       stepList(-1);
       return true;

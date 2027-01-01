@@ -245,6 +245,13 @@ body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; 
 .title-block { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .title-block h1 { margin: 0; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title-block .count { font-size: 12px; white-space: nowrap; }
+/* The list in use, and a way to change it, while the sidebar is out of sight */
+.list-switch { display: none; align-items: center; gap: 6px; min-width: 0; max-width: 220px; height: 32px; padding: 0 8px; border: 0; border-radius: 9px; background: none; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; }
+.list-switch:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.list-switch > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-switch svg { flex: none; color: var(--secondary); }
+.app.sidebar-collapsed .list-switch:not([hidden]) { display: inline-flex; }
+@media (max-width: 820px) { .list-switch:not([hidden]) { display: inline-flex; } }
 .search { height: 32px; width: 240px; border-radius: 8px; background: var(--field); display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--secondary); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--text); }
 .search input::-webkit-search-cancel-button { cursor: pointer; }
