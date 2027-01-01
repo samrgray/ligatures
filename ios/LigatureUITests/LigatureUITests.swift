@@ -56,26 +56,27 @@ final class LigatureUITests: XCTestCase {
 
     /// In a list, the other top-level lists are out of sight, and a new list goes inside it.
     func testAListIsItsOwnSpace() {
-        let book = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "📚 Book Club")).firstMatch
+        // The tabs read as buttons.
+        let book = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "Book Club")).firstMatch
         XCTAssertTrue(book.waitForExistence(timeout: 5), "no Book Club tab")
-        XCTAssertTrue(app.staticTexts["Work"].exists, "no Work tab on All")
+        XCTAssertTrue(app.buttons["Work"].exists, "no Work tab on All")
         book.tap()
         sleep(1)
         shot("ui-space")
-        XCTAssertFalse(app.staticTexts["Work"].exists, "another top-level list still shows in Book Club")
+        XCTAssertFalse(app.buttons["Work"].exists, "another top-level list still shows in Book Club")
         app.buttons["New List"].firstMatch.tap()
         let field = app.alerts.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3), "no name box")
         field.typeText("Hosts")
         app.alerts.buttons["Create"].tap()
-        XCTAssertTrue(app.staticTexts["Hosts"].waitForExistence(timeout: 3), "the new list isn’t in the space")
+        XCTAssertTrue(app.buttons["Hosts"].waitForExistence(timeout: 3), "the new list isn’t in the space")
         sleep(1)
         shot("ui-space-sublist")
         XCTAssertTrue(book.exists, "the top-level list went away in its sublist")
-        XCTAssertFalse(app.staticTexts["Work"].exists, "another top-level list shows in the sublist")
-        app.staticTexts["All"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Work"].waitForExistence(timeout: 3), "the lists didn’t come back")
-        XCTAssertFalse(app.staticTexts["Hosts"].exists, "a sublist shows among the top-level tabs")
+        XCTAssertFalse(app.buttons["Work"].exists, "another top-level list shows in the sublist")
+        app.buttons["All"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Work"].waitForExistence(timeout: 3), "the lists didn’t come back")
+        XCTAssertFalse(app.buttons["Hosts"].exists, "a sublist shows among the top-level tabs")
     }
 
     /// Two lists side by side: add everyone only on one to the other, undo it, and change one person.
