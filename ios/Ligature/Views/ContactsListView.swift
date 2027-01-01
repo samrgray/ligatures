@@ -1091,7 +1091,8 @@ struct ContactsListView: View {
                 .padding(.vertical, 6)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
                 .padding(.leading, 12)
-                .padding(.bottom, 8)
+                // Above the map’s own logo.
+                .padding(.bottom, selecting ? 8 : 36)
         }
         .overlay(alignment: .topTrailing) {
             Button { addingPin = true } label: {
