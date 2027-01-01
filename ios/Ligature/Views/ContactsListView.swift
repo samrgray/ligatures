@@ -47,14 +47,21 @@ struct ContactsListView: View {
         hiddenDrafts = keys.joined(separator: "\n")
     }
 
-    /// Whether this view has drafts at all (shown or hidden).
-    private func hasDrafts(_ f: ListFilter) -> Bool {
-        store.contacts.contains { c in
-            guard c.isDraft else { return false }
-            if case let .list(accountId, id) = f { return c.accountId == accountId && c.groups.contains(id) }
-            return true
-        }
+    /// The view showing only its drafts, if one is. Not saved: it ends when you go to another view.
+    @State private var onlyDraftsIn: ListFilter?
+
+    /// Once the last draft here is gone, everyone comes back.
+    private func onlyDrafts(_ f: ListFilter) -> Bool { onlyDraftsIn == f && hasDrafts(f) }
+
+    /// Everyone in a view, before search and the drafts choice.
+    private func people(in f: ListFilter) -> [ContactRow] {
+        guard case let .list(accountId, id) = f else { return store.contacts }
+        let ids = [id] + (includesSublists(f) ? store.descendants(of: ListRef(accountId: accountId, id: id)) : [])
+        return store.contacts.filter { c in c.accountId == accountId && ids.contains { c.groups.contains($0) } }
     }
+
+    /// Whether this view has drafts at all (shown or hidden).
+    private func hasDrafts(_ f: ListFilter) -> Bool { people(in: f).contains { $0.isDraft } }
 
     private func includesSublists(_ f: ListFilter) -> Bool {
         guard case let .list(accountId, id) = f else { return false }
@@ -217,12 +224,12 @@ struct ContactsListView: View {
     private var visible: [ContactRow] { visible(for: filter) }
 
     private func visible(for filter: ListFilter) -> [ContactRow] {
-        var items = store.contacts
-        if case let .list(accountId, id) = filter {
-            let ids = [id] + (includesSublists(filter) ? store.descendants(of: ListRef(accountId: accountId, id: id)) : [])
-            items = items.filter { c in c.accountId == accountId && ids.contains { c.groups.contains($0) } }
+        var items = people(in: filter)
+        if onlyDrafts(filter) {
+            items = items.filter(\.isDraft)
+        } else if hidesDrafts(filter) {
+            items = items.filter { !$0.isDraft }
         }
-        if hidesDrafts(filter) { items = items.filter { !$0.isDraft } }
         let terms = query.lowercased().split(separator: " ").map(String.init)
         if !terms.isEmpty {
             items = items.filter { c in terms.allSatisfy { c.search.contains($0) } }
@@ -278,6 +285,23 @@ struct ContactsListView: View {
         .background(.bar)
     }
 
+    /// Says why most people are missing, with the way back.
+    private var onlyDraftsBar: some View {
+        HStack {
+            Text("Only drafts").foregroundStyle(.secondary)
+            Spacer()
+            Button("Show Everyone") {
+                withAnimation(.snappy) {
+                    onlyDraftsIn = nil
+                    setHidesDrafts(filter, false)
+                }
+            }
+        }
+        .font(.app(.subheadline))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
     private func startSearching() {
         withAnimation(.snappy(duration: 0.25)) { searching = true }
         searchFocused = true
@@ -295,11 +319,13 @@ struct ContactsListView: View {
                 if showMap {
                     VStack(spacing: 0) {
                         if tabs.count > 1 { tabStrip }
+                        if onlyDrafts(filter) { onlyDraftsBar }
                         mapPage
                     }
                 } else {
                     VStack(spacing: 0) {
                         if tabs.count > 1 { tabStrip }
+                        if onlyDrafts(filter) { onlyDraftsBar }
                         if showTable {
                             ContactsTable(items: visible, filter: filter, selecting: selecting, selection: $selection,
                                           current: opened == nil ? nil : shownId,
@@ -320,6 +346,7 @@ struct ContactsListView: View {
             .background(PaperBackground())
             .environment(\.photoSize, CGFloat(showTable ? tablePhotoSize : photoSize))
             .environment(\.editMode, $editMode)
+            .onChange(of: filter) { onlyDraftsIn = nil }
             .navigationTitle(selecting ? (selection.isEmpty ? "Select People" : "\(selectedIDs.count) Selected") : title)
             .navigationBarTitleDisplayMode(.inline)
             // While selecting, the bar stays for Done (search sits below it).
@@ -968,7 +995,17 @@ struct ContactsListView: View {
                 }
             }
             if hasDrafts(filter) {
-                Toggle("Show Drafts", isOn: Binding(get: { !hidesDrafts(filter) }, set: { setHidesDrafts(filter, !$0) }))
+                Toggle("Show Drafts", isOn: Binding(
+                    get: { onlyDrafts(filter) || !hidesDrafts(filter) },
+                    set: { on in
+                        onlyDraftsIn = nil
+                        setHidesDrafts(filter, !on)
+                    }
+                ))
+                Toggle("Only Drafts", isOn: Binding(
+                    get: { onlyDrafts(filter) },
+                    set: { on in withAnimation(.snappy) { onlyDraftsIn = on ? filter : nil } }
+                ))
             }
             if case let .list(accountId, id) = filter, !store.descendants(of: ListRef(accountId: accountId, id: id)).isEmpty {
                 Toggle("Include Sublists", isOn: Binding(

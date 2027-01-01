@@ -327,7 +327,8 @@ function renderShell() {
         <div class="main-bar">
           <button type="button" class="icon-btn sidebar-btn" id="sidebar-btn" data-action="toggle-sidebar" aria-controls="sidebar">${ICON.sidebar}</button>
           <div class="title-block"><h1 id="view-title" class="sr">All Contacts</h1><span class="count" id="list-count" hidden></span>
-            <label class="sub-toggle" id="drafts-toggle" hidden title="Show drafts (only in Ligatures, not in Google Contacts)"><input type="checkbox" data-drafts-toggle> Drafts</label>
+            <label class="sub-toggle" id="drafts-toggle" hidden title="Drafts are only in Ligatures, not in Google Contacts"><span class="sr">Drafts</span><select data-drafts-toggle>
+              <option value="show">Show drafts</option><option value="hide">Hide drafts</option><option value="only">Only drafts</option></select></label>
             <label class="sub-toggle" id="sub-toggle" hidden title="Also show people in this list’s sublists"><input type="checkbox" data-sub-toggle> Include sublists</label></div>
           <button type="button" class="icon-btn zoom-btn" id="zoom-btn" popovertarget="zoom-pop" title="Photo size" aria-label="Photo size" aria-haspopup="dialog" aria-expanded="false">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 9 15"/><path d="M12 3H3v18h18v-9"/><path d="M16 3h5v5"/><path d="M14 15H9v-5"/></svg>
@@ -710,17 +711,26 @@ const inInbox = () => S.filter.type === 'messages';
 /** There’s a way to have messages here: Gmail, or a relay for a Mac. */
 const hasInbox = () => has('gmail') || (S.session?.messages ?? 'off') !== 'off';
 
-function matchingContacts() {
-  const q = S.query.trim().toLowerCase();
+/** Everyone in the current view, before search and the drafts choice. */
+function contactsInView() {
   const f = S.filter;
   syncViewPrefs();
   // A list, plus everyone in its sublists when you’ve chosen to include them.
   const viewGroups = f.type === 'group' ? [f.id, ...(S.withSub ? descendantsOf(f.accountId, f.id) : [])] : [];
+  return (inArchive() ? S.archived : S.contacts).filter((c) => {
+    if (f.type === 'account' && c.accountId !== f.id) return false;
+    return !(f.type === 'group' && (c.accountId !== f.accountId || !viewGroups.some((g) => c.groups.includes(g))));
+  });
+}
+
+function matchingContacts() {
+  const q = S.query.trim().toLowerCase();
+  const inView = contactsInView();
+  // Once the last draft here is gone, everyone comes back.
+  if (S.onlyDrafts && !inView.some((c) => c.draft)) S.onlyDrafts = false;
   return sortContacts(
-    (inArchive() ? S.archived : S.contacts).filter((c) => {
-      if (f.type === 'account' && c.accountId !== f.id) return false;
-      if (f.type === 'group' && (c.accountId !== f.accountId || !viewGroups.some((g) => c.groups.includes(g)))) return false;
-      if (c.draft && S.hideDrafts) return false;
+    inView.filter((c) => {
+      if (S.onlyDrafts ? !c.draft : c.draft && S.hideDrafts) return false;
       if (q && !q.split(/\s+/).every((w) => c.search.includes(w))) return false;
       return true;
     }),
@@ -1210,6 +1220,7 @@ function loadPrefs() {
   S.nameSort = v.nameSort === 'first' ? 'first' : 'last';
   S.withSub = views[key]?.withSub === true; // off unless you’ve turned it on for this list
   S.hideDrafts = views[key]?.hideDrafts === true; // drafts show unless you hide them here
+  if (S.prefsView !== key) S.onlyDrafts = false; // never saved: it ends when you go to another view
   S.prefsView = key;
 }
 
@@ -1427,12 +1438,8 @@ function renderGrid() {
   const dt = $('#drafts-toggle');
   if (dt) {
     // Shown wherever this view has drafts (hidden or not).
-    const was = S.hideDrafts;
-    S.hideDrafts = false;
-    const any = matchingContacts().some((c) => c.draft);
-    S.hideDrafts = was;
-    dt.hidden = !any;
-    dt.querySelector('input').checked = !S.hideDrafts;
+    dt.hidden = !contactsInView().some((c) => c.draft);
+    dt.querySelector('select').value = S.onlyDrafts ? 'only' : S.hideDrafts ? 'hide' : 'show';
   }
   const sub = $('#sub-toggle');
   const hasSubs = S.filter.type === 'group' && descendantsOf(S.filter.accountId, S.filter.id).length > 0;
@@ -6611,8 +6618,11 @@ document.addEventListener('change', async (e) => {
     }
   }
   if (t.matches?.('[data-drafts-toggle]')) {
-    S.hideDrafts = !t.checked;
-    savePrefs();
+    S.onlyDrafts = t.value === 'only';
+    if (!S.onlyDrafts) {
+      S.hideDrafts = t.value === 'hide';
+      savePrefs();
+    }
     clearSelection();
     renderGrid();
     return;
