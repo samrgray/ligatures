@@ -1185,6 +1185,8 @@ nav[aria-label="Lists"] .nav-row { padding-left: calc(var(--depth, 0) * 14px); }
 .menu-sep { height: 1px; margin: 4px 0; background: var(--border); }
 .sub-toggle { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; font-size: 12px; color: var(--secondary); white-space: nowrap; cursor: pointer; }
 .sub-toggle[hidden] { display: none; }
+.sub-toggle select { border: 0; background: none; padding: 2px 0; margin: 0; font: inherit; color: inherit; cursor: pointer; field-sizing: content; }
+.sub-toggle select option { color: var(--text); background: var(--bg); }
 
 /* Dragging people onto a list */
 .drag-chip {
