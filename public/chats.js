@@ -37,8 +37,16 @@ function stateFor(d) {
   return st;
 }
 
-/** What you’re writing: to them (`one`), or in one of the groups. */
-const draftFor = (st, key) => (st.drafts[key] ??= { text: '', reply: null, photo: null, edit: null, kept: '', busy: false, request: null });
+/** What you’re writing: to them (`one`), or in one of the groups. A conversation on its own keeps its own. */
+const draftFor = (st, key) => (st.drafts[(key === 'one' && only()?.id) || key] ??= { text: '', reply: null, photo: null, edit: null, kept: '', busy: false, request: null });
+/** The conversation showing on its own, from the Messages page, or null on a card. Without an `id` it’s everything with that person. */
+const only = () => app.thread?.() ?? null;
+const inChat = (id) => (m) => m.id.startsWith(`${id} `);
+/** Where a message to them goes: always the conversation on show, if there’s one on its own. */
+const sendsTo = (st) => {
+  const t = only();
+  return t?.id && !t.group ? t.target : (st.target ?? st.targets[0]?.id);
+};
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const said = (m) => [m.text, ...m.attachments.map(cap)].filter(Boolean).join(' · ');
 
@@ -207,9 +215,81 @@ function inner(d) {
     ${groups(st)}`;
 }
 
+/** One conversation filling the panel: the latest at the bottom, above where you write. */
+function alone(d, st, t) {
+  const from = t.group ? st.threads[t.id] : st;
+  const list = t.group ? from?.messages ?? [] : t.id ? st.messages.filter(inChat(t.id)) : visible(st).slice(0, st.shown);
+  const error = t.group ? from?.error : st.status === 'error' ? st.error : '';
+  const loading = t.group ? !from : st.status === 'idle' || st.status === 'loading';
+  const earlier = t.group ? from?.next : t.id ? pageHas(st.next, t.id) : visible(st).length > st.shown || st.next;
+  const to = t.group ? st.groups.find((g) => g.id === t.id) ?? t : st.targets.find((x) => x.id === sendsTo(st)) ?? (t.id ? null : st.targets[0]);
+  const typists = t.group ? [] : st.typists.filter((s) => !t.service || s === t.service);
+  const off = draftFor(st, 'one').busy ? ' disabled' : '';
+  const via = t.group
+    ? '<span class="mail-note chat-via">Goes to everyone in the group</span>'
+    : !t.id && st.targets.length > 1
+      ? `<select data-chat-input="target" aria-label="Send with"${off}>${st.targets.map((x) => `<option value="${esc(x.id)}"${x === to ? ' selected' : ''}>${esc(targetLabel(x, st.targets))}</option>`).join('')}</select>`
+      : to ? `<span class="mail-note chat-via">${esc(NAMES[to.service])}</span>` : '';
+  const form = to && (!t.group || to.target) ? composer(st, t.group ? t.id : 'one', 'Message', via) + expiry(to) : '';
+  const note = error
+    ? `<p class="mail-note error">${esc(error)} <button type="button" class="link" data-chat="retry">Try again</button></p>`
+    : loading ? '<p class="mail-note">Loading…</p>'
+      : !form ? `<p class="mail-note">${t.id ? 'You can’t write in this conversation from here.' : 'No way to message them from your Mac. They need a phone number, and Signal or Messages connected in Beeper.'}</p>`
+        : !list.length ? '<p class="mail-note">No recent messages.</p>' : '';
+  const busy = t.group ? from?.more : st.more;
+  return `<div class="thread-scroll" tabindex="-1">
+      ${earlier && !loading ? `<div class="thread-more"><button type="button" class="link" data-chat="${t.group ? 'group-more' : 'more'}"${busy ? ' disabled' : ''}>${busy ? 'Loading…' : 'Show earlier'}</button></div>` : ''}
+      ${list.length ? `<ul class="chat-list">${bubbles(st, [...list].reverse(), !!t.group)}</ul>` : ''}
+      ${typists.length ? `<p class="mail-note chat-typing">Typing on ${esc(typists.map((s) => (s === 'signal' ? 'Signal' : 'iMessage')).join(' and '))}…</p>` : ''}
+      ${note}
+    </div>${form ? `<div class="thread-foot">${form}</div>` : ''}`;
+}
+
+/** Whether there’s more of one conversation in the next page, which covers all of theirs. */
+function pageHas(next, id) {
+  try {
+    return !!next && id in JSON.parse(next);
+  } catch {
+    return !!next;
+  }
+}
+
+/** Just a conversation, for the Messages page. */
+export function chatAlone(d) {
+  atEnd = true;
+  return `<section class="mail chats alone" id="chats" aria-label="Messages">${alone(d, stateFor(d), only())}</section>`;
+}
+
+/** What’s drawn isn’t what’s showing now: it’s sliding out of view, or about to be replaced. */
+const stale = (el) => el.classList.contains('alone') !== !!only();
+
+let atEnd = true; // whether the latest message is in view, and should stay there
+
+const toEnd = () => {
+  const el = document.querySelector('#chats > .thread-scroll');
+  if (el && atEnd) el.scrollTop = el.scrollHeight;
+};
+
+/** Where you are in a conversation, to go back to once it’s redrawn: a message, and how far down it is. */
+function placeIn(el) {
+  const box = el.querySelector(':scope > .thread-scroll');
+  if (!box || atEnd) return toEnd;
+  const top = box.getBoundingClientRect().top;
+  const first = [...box.querySelectorAll('[data-mid]')].find((x) => x.getBoundingClientRect().bottom > top);
+  const was = first ? first.getBoundingClientRect().top - top : box.scrollTop;
+  return () => {
+    const again = el.querySelector(':scope > .thread-scroll');
+    const same = first && again?.querySelector(`[data-mid="${CSS.escape(first.dataset.mid)}"]`);
+    if (same) again.scrollTop += same.getBoundingClientRect().top - again.getBoundingClientRect().top - was;
+    else if (again) again.scrollTop = was;
+  };
+}
+
 /** The Messages section of a contact’s card. Only there once a Mac is connected. */
 export function chatsSection(d) {
   if (!on() || !addresses(d).length) return '';
+  const st = stateFor(d);
+  if (st.alone) Object.assign(st, { alone: false, group: null, found: null }); // back from its own view
   return `<section class="own mail chats" id="chats" aria-labelledby="chats-h">${inner(d)}</section>`;
 }
 
@@ -217,9 +297,10 @@ export function chatsSection(d) {
 function redraw(id) {
   const d = app.contact();
   const el = document.getElementById('chats');
-  if (!el || d?.id !== id) return;
-  const html = inner(d);
+  if (!el || d?.id !== id || stale(el)) return;
+  const html = only() ? alone(d, stateFor(d), only()) : inner(d);
   if (el.dataset.drawn === html) return; // nothing new: leave selections and menus alone
+  const back = placeIn(el);
   const a = document.activeElement;
   // The same box again: which one, and whose.
   const again = el.contains(a) && (a.dataset.chatInput ? `[data-chat-key="${CSS.escape(a.closest('[data-chat-key]').dataset.chatKey)}"] [data-chat-input="${a.dataset.chatInput}"]` : a.dataset.chatEmoji ? `[data-chat-emoji="${CSS.escape(a.dataset.chatEmoji)}"]` : a.dataset.chat && a.dataset.id ? `[data-chat="${a.dataset.chat}"][data-id="${CSS.escape(a.dataset.id)}"]` : null);
@@ -231,6 +312,7 @@ function redraw(id) {
   el.dataset.drawn = html;
   for (const x of playing) el.querySelector(`[data-media="${CSS.escape(x.dataset.media)}"]`)?.replaceWith(x);
   size(el);
+  back();
   fetchPhotos(id);
   if (again) {
     const b = el.querySelector(again);
@@ -262,7 +344,7 @@ async function typing(d, st, target, on) {
 /** As you write to them. Not in groups, which the extras can’t match up. */
 function wrote(d, st, key, text) {
   if (key !== 'one' || draftFor(st, key).edit) return;
-  const target = st.target ?? st.targets[0]?.id;
+  const target = sendsTo(st);
   if (st.typed && (st.typed.target !== target || !text.trim())) typing(d, st, st.typed.target, false);
   if (!text.trim() || !shows(st, target)) return;
   if (!st.typed || Date.now() - st.typed.at > TYPING_AGAIN) typing(d, st, target, true);
@@ -317,6 +399,7 @@ export function chatsShown(d) {
   const el = document.getElementById('chats');
   if (!el || !d) return;
   size(el);
+  toEnd();
   fetchPhotos(d.id);
   const st = stateFor(d);
   if (st.status !== 'loading' && Date.now() - st.at > 5000) load(d.id, st);
@@ -392,9 +475,10 @@ async function goTo(d, st, id) {
   const loaded = () => (st.group ? st.threads[st.group]?.messages : st.messages)?.some((m) => m.id === id);
   for (let i = 0; i < 25 && !loaded() && app.contact()?.id === d.id; i++) {
     if (st.group ? !st.threads[st.group]?.next : !st.next) break;
-    await (st.group ? olderInGroup(d.id, st) : more(d.id, st));
+    await (st.group ? olderInGroup(d.id, st) : only()?.id ? page(d.id, st) : more(d.id, st));
   }
   if (!st.group) st.shown = Math.max(st.shown, visible(st).findIndex((m) => m.id === id) + 3);
+  atEnd = false;
   redraw(d.id);
   const el = app.contact()?.id === d.id && document.querySelector(`#chats [data-mid="${CSS.escape(id)}"]`);
   if (el) el.scrollIntoView({ block: 'center' });
@@ -406,36 +490,38 @@ export async function startWriting(d) {
   await stateFor(d).loading;
   if (app.contact()?.id !== d.id) return;
   const el = document.querySelector('#chats .chat-form');
+  if (only()) return document.activeElement?.matches('input, textarea, select') || el?.querySelector('textarea')?.focus();
   (el ?? document.getElementById('mail'))?.scrollIntoView({ block: el ? 'end' : 'start' });
   el?.querySelector('textarea')?.focus({ preventScroll: true });
 }
 
-/** Shows a conversation on the card, from the Messages page: a group opened, or their own ready to answer. */
+/** Loads the conversation that’s now showing on its own, and reads it: ready to answer, or at the message a search found. */
 export async function openChat(d, g) {
   const st = stateFor(d);
-  const show = (what) => app.contact()?.id === d.id && document.querySelector(`#chats ${what}`)?.scrollIntoView({ block: what === '.chat-form' ? 'end' : 'start' });
-  st.found = null;
+  Object.assign(st, { found: null, menu: null, alone: true, group: g.group ? g.id : null });
+  atEnd = !g.find;
   if (g.unread && !g.find) app.api('/chats/read', { method: 'POST', body: { contactId: d.id, chat: g.id } }).catch(() => {});
   if (!g.group) {
-    st.target = g.target;
-    if (g.find) st.group = null;
     redraw(d.id);
-    show('.chat-form');
     await st.loading;
-    return g.find ? goTo(d, st, g.find) : show('.chat-form');
+    return g.find && goTo(d, st, g.find);
   }
   st.extra = g; // cards only list the latest few
   if (!st.groups.some((x) => x.id === g.id)) st.groups = [...st.groups, g];
-  st.group = g.id;
   redraw(d.id);
   await Promise.all([st.loading, loadGroup(d.id, st)]);
   if (g.find) return goTo(d, st, g.find);
-  show('[aria-expanded="true"]');
 }
 
 async function more(id, st) {
   st.shown += 15;
-  if (st.next && visible(st).length < st.shown) {
+  if (visible(st).length < st.shown) await page(id, st);
+  redraw(id);
+}
+
+/** What came before, in all their conversations. */
+async function page(id, st) {
+  if (st.next && !st.more) {
     st.more = true;
     redraw(id);
     try {
@@ -616,7 +702,7 @@ async function send(d, st, key) {
     if (done) stopEditing(f);
     return redraw(d.id);
   }
-  const target = key === 'one' ? (st.target ?? st.targets[0]?.id) : st.groups.find((g) => g.id === key)?.target;
+  const target = key === 'one' ? sendsTo(st) : st.groups.find((g) => g.id === key)?.target;
   if (!target) return;
   // A reply belongs to one conversation, so it goes there whichever is picked.
   const replyTo = f.reply?.id;
@@ -861,15 +947,22 @@ export function initChats(deps) {
     const d = app.contact();
     if (!t || t.disabled || !d) return;
     const st = stateFor(d);
-    if (t.dataset.chat === 'more') more(d.id, st);
+    if (t.dataset.chat === 'more') (only()?.id ? page : more)(d.id, st);
     else if (t.dataset.chat === 'group-more') olderInGroup(d.id, st);
     else if (t.dataset.chat === 'group') {
       st.group = st.group === t.dataset.id ? null : t.dataset.id;
       redraw(d.id);
       if (st.group) loadGroup(d.id, st);
-    } else if (t.dataset.chat === 'retry') load(d.id, st);
+    } else if (t.dataset.chat === 'retry') load(d.id, st).then(() => st.group && loadGroup(d.id, st));
     else act(d, st, t);
   });
+  // In a conversation on its own, the latest stays in view as messages and photos arrive, until you scroll up.
+  document.addEventListener('scroll', (e) => {
+    const t = e.target;
+    if (t.classList?.contains('thread-scroll') && t.closest('#chats')) atEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 40;
+  }, true);
+  document.addEventListener('load', (e) => e.target.closest?.('#chats > .thread-scroll') && toEnd(), true);
+  addEventListener('resize', toEnd);
   const keyOf = (el) => el.closest('[data-chat-key]').dataset.chatKey;
   document.addEventListener('input', (e) => {
     const t = e.target;
@@ -917,7 +1010,8 @@ export function initChats(deps) {
   // New messages turn up while the card is open and you’re looking at it.
   setInterval(() => {
     const d = app.contact();
-    if (!d || document.hidden || !document.getElementById('chats')) return;
+    const el = document.getElementById('chats');
+    if (!d || document.hidden || !el || stale(el)) return;
     const st = stateFor(d);
     typingTick();
     if (!Object.values(st.drafts).some((f) => f.busy) && !st.more && Date.now() - st.at > (st.status === 'error' ? POLL_OFF : POLL)) load(d.id, st);

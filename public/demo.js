@@ -587,17 +587,18 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
     case 'GET chats': {
       if (id === 'inbox') {
         const people = live().filter((c) => c.card.phones.length).slice(0, 10);
-        const rows = people.map((c, i) => {
-          const m = demoChats(c)[0];
-          return { id: `chat-${c.id}`, service: m.service, group: false, name: '', count: 2, contacts: [c.id], unread: i === 1 ? 1 : 0, message: { ...m, at: m.at - i * 7 * 3600_000 } };
-        });
-        if (people.length > 2) rows.push({ id: 'dinner', service: 'signal', group: true, name: 'Dinner Crew', count: 6, contacts: people.slice(0, 3).map((c) => c.id), unread: 0, message: demoGroup(people[0])[0] });
+        const rows = people.flatMap((c, i) => ['imessage', 'signal'].slice(0, i < 2 ? 2 : 1).flatMap((service) => {
+          const m = demoChats(c).find((x) => x.service === service);
+          const chat = `${c.id}-${service}`;
+          return m ? [{ id: chat, service, group: false, name: '', count: 2, contacts: [c.id], target: `chat ${chat}`, unread: i === 1 && service === 'imessage' ? 1 : 0, message: { ...m, at: m.at - i * 7 * 3600_000 } }] : [];
+        }));
+        if (people.length > 2) rows.push({ id: 'dinner', service: 'signal', group: true, name: 'Dinner Crew', count: 6, contacts: people.slice(0, 3).map((c) => c.id), unread: 0, target: 'chat dinner', timer: { expires: 604_800, allowed: null }, message: demoGroup(people[0])[0] });
         rows.push(...(D.started ?? []));
         return copy({ connected: true, chats: rows, next: null, from: 0, services: [] });
       }
       if (id === 'search') {
         const words = q.get('q').toLowerCase().split(/\s+/);
-        return { connected: true, chats: copy(live().filter((c) => c.card.phones.length).slice(0, 10).flatMap((c) => demoChats(c).filter((m) => words.every((w) => m.text.toLowerCase().includes(w))).map((m) => ({ id: `chat-${c.id}`, service: m.service, group: false, name: '', count: 2, contacts: [c.id], unread: 0, target: m.service, message: m })))) };
+        return { connected: true, chats: copy(live().filter((c) => c.card.phones.length).slice(0, 10).flatMap((c) => demoChats(c).filter((m) => words.every((w) => m.text.toLowerCase().includes(w))).map((m) => ({ id: `${c.id}-${m.service}`, service: m.service, group: false, name: '', count: 2, contacts: [c.id], unread: 0, target: `chat ${c.id}-${m.service}`, message: m })))) };
       }
       const c = find(q.get('contact'));
       const own = D.started?.find((g) => g.id === q.get('group'));
@@ -627,7 +628,7 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
       const list = all[group ? 1 : 0];
       const to = list.find((m) => m.id === b.replyTo);
       const now = Date.now();
-      list.unshift({ id: uid(), service: t.service, address: t.address, sender: '', direction: 'out', text: b.text, attachments: b.photo ? ['photo'] : [], at: now, status: 'sent', reactions: [], can: { reply: true, react: true, editUntil: now + 900_000, unsendUntil: now + 120_000 }, ...(to ? { reply: { sender: to.sender ?? '', mine: to.direction === 'out', text: to.text } } : {}) });
+      list.unshift({ id: group ? uid() : `${b.target.slice(5)} ${uid()}`, service: t.service, address: t.address, sender: '', direction: 'out', text: b.text, attachments: b.photo ? ['photo'] : [], at: now, status: 'sent', reactions: [], can: { reply: true, react: true, editUntil: now + 900_000, unsendUntil: now + 120_000 }, ...(to ? { reply: { sender: to.sender ?? '', mine: to.direction === 'out', text: to.text } } : {}) });
       return { status: 'sent' };
     }
     case 'POST messages':
@@ -653,7 +654,7 @@ export async function demoApi(path, { method = 'GET', body } = {}) {
 
 const demoTargets = (c) => {
   const phone = c.card.phones[0]?.value;
-  return phone ? ['imessage', 'signal'].map((service) => ({ id: service, service, address: phone, existing: true, timer: service === 'signal' ? { expires: 0, allowed: null } : null })) : [];
+  return phone ? ['imessage', 'signal'].map((service) => ({ id: `chat ${c.id}-${service}`, service, address: phone, existing: true, timer: service === 'signal' ? { expires: 0, allowed: null } : null })) : [];
 };
 
 /** A made-up group chat, newest first. */
@@ -671,7 +672,7 @@ function demoChats(c) {
   D.chats ??= {};
   if (D.chats[c.id] || !c.card.phones.length) return D.chats[c.id] ?? [];
   const m = (n, service, out, hours, text, attachments = []) => ({
-    id: `${c.id}-c${n}`, service, address: c.card.phones[0].value, direction: out ? 'out' : 'in', text, attachments, at: Date.now() - hours * 3600_000, status: out ? 'sent' : null, ...DEMO_CAN(),
+    id: `${c.id}-${service} c${n}`, service, address: c.card.phones[0].value, direction: out ? 'out' : 'in', text, attachments, at: Date.now() - hours * 3600_000, status: out ? 'sent' : null, ...DEMO_CAN(),
   });
   D.chats[c.id] = [
     m(5, 'imessage', false, 2, 'Running ten minutes late, sorry!'),

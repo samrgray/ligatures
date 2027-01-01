@@ -1,4 +1,4 @@
-// “New message” on the Messages page. One person opens their card, ready to write; several start a
+// “New message” on the Messages page. One person opens what you’ve said so far, ready to write; several start a
 // Signal or iMessage/text group through your Mac.
 
 const esc = (s) =>
@@ -55,7 +55,7 @@ function render() {
       </div>
       ${
         !group()
-          ? '<p class="mail-note">Choose one person to open their card, or several to start a group.</p>'
+          ? '<p class="mail-note">Choose one person to write to, or several to start a group.</p>'
           : !app.chats()
             ? '<p class="mail-note">Groups go through your Mac. Connect one in Settings, under Accounts.</p>'
             : `<div class="seg nc-service" role="group" aria-label="Send with"><button type="button" data-nc-service="imessage" ${on('imessage')}>iMessage or text</button><button type="button" data-nc-service="signal" ${on('signal')}>Signal</button></div>

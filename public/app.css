@@ -1509,6 +1509,23 @@ dialog.export-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100d
 .rem-chip button:hover { background: var(--hover); color: var(--text); }
 .rem-chip button svg { width: 12px; height: 12px; }
 
+/* A conversation on its own, opened from the Messages page: it fills the panel, with writing at the bottom. */
+.drawer.thread { width: min(560px, 100%); }
+.thread-bar { flex-wrap: nowrap; }
+.thread-bar > .btn { flex: none; }
+.thread-who { flex: 1; min-width: 0; }
+.thread-who h2 { margin: 0; font-size: 15px; line-height: 19px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-who p { margin: 0; color: var(--secondary); font-size: 12px; line-height: 16px; }
+@media (max-width: 820px) { .thread-back span { display: none; } }
+.thread-people { min-width: 200px; max-width: min(320px, calc(100vw - 16px)); max-height: 60vh; overflow-y: auto; }
+.thread-people > button { gap: 8px; }
+.alone { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.thread-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; outline: none; }
+.thread-scroll > * { flex: none; }
+.chats > .thread-scroll > :first-child { margin-top: auto; }
+.thread-more { text-align: center; }
+.thread-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 20px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+.thread-subject { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
 /* ---------------------------------------------------------------- compare lists */
 .nav-h-btns { display: inline-flex; gap: 2px; }
 dialog.compare-dlg { width: min(900px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; }

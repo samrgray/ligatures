@@ -1,6 +1,6 @@
 // The Messages page: every recent conversation with anyone in Ligatures, the latest first, with a tab
 // for messages and one for email. Signal, iMessage and texts come live from your Mac and email from Gmail. Nothing is
-// saved on the server, and here only until the tab closes. Opening one opens the person’s card there.
+// saved on the server, and here only until the tab closes. Opening one shows just the conversation.
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -22,7 +22,8 @@ const PAGES = 6; // at most this many pages in a row
 
 let app = null; // { api, session, contact(id), face(contact), whenText, query, el, open, showing, handleError }
 // Optional: shows(contact), whether conversations with them belong here now, and listName(), the list that’s down to.
-let open = null; // the conversation you opened last
+// opened(): the key of the conversation showing now, and close().
+const kept = new Map(); // conversations you’ve opened, for Back and Forward
 
 /* The tab and filter you chose, remembered in this browser. */
 const KEPT = 'ligature-inbox';
@@ -75,6 +76,8 @@ async function load(kind, older = false) {
   try {
     const r = await ask[kind](older ? s.next : null);
     if (!older) for (const [k, row] of s.rows) if (row.at >= r.from) s.rows.delete(k); // gone, or about to be put back
+    // What arrives in the conversation you’re looking at is read.
+    for (const row of r.rows) if (row.unread && row.message && row.key === app.opened() && !document.hidden) read(row);
     for (const row of r.rows) if (!(s.rows.get(row.key)?.at >= row.at)) s.rows.set(row.key, row); // the latest in each email thread
     // A check for new ones leaves your place further back alone, unless there could be a gap.
     if (older || !s.at || s.error || Date.now() - s.at > 10 * 60_000) {
@@ -89,6 +92,26 @@ async function load(kind, older = false) {
   s.at = Date.now();
   s.busy = false;
   draw();
+}
+
+function read(r) {
+  r.unread = false;
+  app.api('/chats/read', { method: 'POST', body: { contactId: r.contacts[0], chat: r.id } }).catch(() => {});
+}
+
+/** Marks the row of the conversation on show. */
+export function markInbox() {
+  for (const b of app.el()?.querySelectorAll('.inbox-row') ?? []) b.classList.toggle('open', b.dataset.key === app.opened());
+}
+
+/** A conversation by its key, for Back, Forward and reloading the page: null if it isn’t among the recent ones. */
+export async function findInbox(key) {
+  for (const k of live()) {
+    for (let i = 0; i < 100 && !src[k].at; i++) await new Promise((r) => setTimeout(r, 100));
+  }
+  const r = live().map((k) => src[k].rows.get(key)).find(Boolean) ?? kept.get(key);
+  const row = r && withPeople(r);
+  return row?.people.length ? row : null;
 }
 
 /** In the filter you chose. Email has none. */
@@ -171,7 +194,7 @@ function row(r) {
   const title = r.group ? r.name || 'Group' : names(r.people);
   const several = r.group || r.people.length > 1;
   const face = `<span class="inbox-face" aria-hidden="true"><span class="mini-av${several ? ' is-group' : ''}">${several ? ICONS.group : app.face(r.people[0])}</span>${mail ? '' : `<span class="inbox-via ${r.service}" title="${NAMES[r.service]}">${ICONS[r.service]}</span>`}</span>`;
-  return `<li><button type="button" class="inbox-row${open === r.key ? ' open' : ''}" data-inbox="open" data-key="${esc(r.key)}">
+  return `<li><button type="button" class="inbox-row${app.opened() === r.key ? ' open' : ''}" data-inbox="open" data-key="${esc(r.key)}">
       ${face}
       <span class="inbox-text">
         <span class="mail-top"><span class="mail-who${r.unread ? ' unread' : ''}">${esc(title)}</span><span class="mail-when">${r.unread ? '<span class="inbox-dot" title="Unread"></span><span class="sr-only">Unread. </span>' : ''}${esc(app.whenText(r.at))}</span></span>
@@ -260,15 +283,16 @@ export function initInbox(deps) {
     const r = [...list, ...hits(list)].find((x) => x.key === t.dataset.key);
     if (!r) return;
     if (t.dataset.inbox === 'unread') {
+      if (app.opened() === r.key) app.close();
       src.chats.rows.get(r.key).unread = true;
       draw();
       return app.api('/chats/read', { method: 'POST', body: { contactId: r.people[0].id, chat: r.id, unread: true } }).catch(app.handleError);
     }
-    open = r.key;
+    kept.set(r.key, r);
     // Opening one reads it, on your phone and Mac too. Email stays as it is in Gmail.
     if (r.message && !r.find) src.chats.rows.get(r.key).unread = false;
     draw();
-    app.open(r.people[0].id, r);
+    app.open(r);
   });
   setInterval(() => {
     if (!app.showing() || document.hidden) return;

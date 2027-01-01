@@ -5,12 +5,12 @@ import {
 } from './messaging.js';
 import { ROLES, otherId, relationshipBody, roleLabel, roleOf, togetherGroups, togetherName } from './relations.js';
 import { demoApi, demoOn, setDemo } from './demo.js';
-import { initMail, linked, mailSection, mailShown, openMail } from './email.js';
+import { initMail, linked, mailAlone, mailSection, mailShown, openMail } from './email.js';
 import { devicesSettings, initDevices, loadDevices } from './devices.js';
 import { deletedNotice, openDeleteAccount } from './account.js';
 import { initMove, moveSettings, openMove, openRestore, undoMoved } from './move.js';
-import { chatsSection, chatsShown, initChats, macSettings, macShown, openChat, startWriting } from './chats.js';
-import { clearInbox, drawInbox, initInbox, listChanged, refreshInbox } from './inbox.js';
+import { chatAlone, chatsSection, chatsShown, initChats, macSettings, macShown, openChat, startWriting } from './chats.js';
+import { clearInbox, drawInbox, findInbox, initInbox, listChanged, markInbox, refreshInbox } from './inbox.js';
 import { initNewChat } from './new-chat.js';
 import { initMentions, mentionHtml, mentionLinks } from './mentions.js';
 import { MAX_SECONDS, playSay, startRecording, stopPlaying } from './pronounce.js';
@@ -1610,6 +1610,7 @@ function syncChecks() {
 }
 
 function markOpen() {
+  if (inInbox()) markInbox();
   for (const b of document.querySelectorAll('#rem-view [data-open-rem]')) {
     b.closest('.rem-row').classList.toggle('open', !!S.drawer && b.dataset.openRem === S.selectedId);
   }
@@ -1628,13 +1629,14 @@ function markOpen() {
 //   /                          All Contacts        /archive          Archived
 //   /account/<account>         one account         /list/<account>/<list>
 //   /messages, /reminders      for everyone, or followed by /list/<account>/<list>
-// followed by /contact/<id> while someone’s card is open.
+// followed by /contact/<id> while someone’s card is open. A conversation open on its own has no
+// address, since those would hold people’s numbers; the browser’s history remembers it instead.
 
 const RETURN_KEY = 'ligature-return';
 const LIST_PREFIX = 'contactGroups/'; // left out of addresses, for shorter ones
 const urlPart = encodeURIComponent;
 
-function urlFor(filter = S.filter, contactId = S.drawer && S.mode !== 'new' ? S.selectedId : null) {
+function urlFor(filter = S.filter, contactId = S.drawer && S.mode !== 'new' && !S.thread ? S.selectedId : null) {
   let path = '';
   if (filter.type === 'archive') path = '/archive';
   else if (filter.type === 'reminders') path = '/reminders';
@@ -1689,16 +1691,22 @@ const sameFilter = (a, b) => a.type === b.type && a.id === b.id && a.accountId =
 /** Put the address and page title in step with what’s showing. */
 function syncUrl(push) {
   const url = urlFor();
-  const c = S.drawer && S.mode !== 'new' ? (S.detail?.id === S.selectedId ? S.detail.card : contactById(S.selectedId)) : null;
-  const name = c?.displayName || (c ? [c.givenName, c.familyName].filter(Boolean).join(' ') : '');
+  const thread = openThreadKey();
+  const c = S.drawer && S.mode !== 'new' && !thread ? (S.detail?.id === S.selectedId ? S.detail.card : contactById(S.selectedId)) : null;
+  const name = thread ? threadTitle(S.thread) : c?.displayName || (c ? [c.givenName, c.familyName].filter(Boolean).join(' ') : '');
   document.title = [name, inArchive() ? 'Archived' : viewTitle(), 'Ligatures'].filter(Boolean).join(' – ');
-  if (url === location.pathname) return;
-  if (push) history.pushState(null, '', url);
-  else history.replaceState(null, '', url);
+  if (url === location.pathname && (history.state?.thread ?? null) === thread) return;
+  const state = thread && { thread };
+  if (push) history.pushState(state, '', url);
+  else history.replaceState(state, '', url);
 }
 
 /** Show the list you’ve switched to (from the sidebar, an address, or Back and Forward). */
 function showFilter() {
+  if (S.thread && !inInbox()) {
+    S.drawer = false; // it belongs to the Messages page
+    showDrawer();
+  }
   clearSelection();
   renderSidebar();
   renderGrid();
@@ -1711,12 +1719,19 @@ function showFilter() {
 /** Go to what the address says: on opening the page, and on Back and Forward. */
 async function applyUrl() {
   const { filter, contact } = readUrl();
+  const thread = history.state?.thread;
   if (!sameFilter(filter, S.filter)) {
     S.filter = filter;
     showFilter();
   }
-  if (contact) {
-    if (!(S.drawer && S.selectedId === contact)) {
+  if (thread && inInbox()) {
+    if (openThreadKey() !== thread) {
+      if (S.drawer && !(await closeDrawer(false))) return syncUrl(true);
+      // On a fresh page the conversations are still loading, so don’t wait for them here.
+      findInbox(thread).then((row) => row && inInbox() && !S.drawer && openThread(row, false));
+    }
+  } else if (contact) {
+    if (!(S.drawer && !S.thread && S.selectedId === contact)) {
       // Unsaved edits you chose to keep: stay put, and put the address back.
       if (!(await select(contact, false))) return syncUrl(true);
     }
@@ -1734,20 +1749,30 @@ window.addEventListener('popstate', () => {
 
 function setDrawer(open, push = false) {
   S.drawer = open;
+  if (!open) S.thread = null;
   syncUrl(push);
+  showDrawer();
+}
+
+function showDrawer() {
   const d = $('#detail');
+  if (!S.drawer) S.thread = null;
   if (!d) return;
-  d.classList.toggle('open', open);
-  d.inert = !open;
+  if (!S.drawer) delete d.dataset.thread;
+  d.classList.toggle('open', S.drawer);
+  d.inert = !S.drawer;
   markOpen();
 }
 
-/** Open someone’s card. `push`: a new step in the browser’s history (Back returns here). */
-async function select(id, push = true) {
+/** Open someone’s card. `push`: a new step in the browser’s history (Back returns here).
+ *  With `thread`, just that conversation with them. `from`: the conversation their card was opened from. */
+async function select(id, push = true, { thread = null, from = null } = {}) {
   if (S.mode !== 'view' && !(await confirmDiscard())) return false;
   draft = null;
   S.mode = 'view';
   S.selectedId = id;
+  S.thread = thread;
+  S.threadFrom = from;
   setDrawer(true, push);
   // Show them at once if they’ve been loaded before (refreshed below). Otherwise the card already
   // open stays put until theirs arrives, so switching doesn’t flash an empty panel; “Loading…”
@@ -1758,7 +1783,7 @@ async function select(id, push = true) {
   if (known) {
     S.detail = known;
     renderDetail();
-  } else if (S.detail && panel?.querySelector('.hero')) {
+  } else if (!thread && S.detail && panel?.querySelector('.hero')) {
     panel.inert = true;
     loadingSoon = setTimeout(() => S.selectedId === id && S.detail?.id !== id && renderDetail(), 600);
   } else renderDetail();
@@ -1788,8 +1813,10 @@ async function closeDrawer(push = true) {
   S.mode = 'view';
   sayCancel();
   stopPlaying();
+  const row = openThreadKey();
   setDrawer(false, push);
-  if (S.selectedId) $(`[data-open="${CSS.escape(S.selectedId)}"]`)?.focus({ preventScroll: true });
+  if (row) $(`.inbox-row[data-key="${CSS.escape(row)}"]`)?.focus({ preventScroll: true });
+  else if (S.selectedId) $(`[data-open="${CSS.escape(S.selectedId)}"]`)?.focus({ preventScroll: true });
   return true;
 }
 
@@ -3414,6 +3441,56 @@ function ownFieldInput(f, value) {
   return `<input ${common} type="${type}" value="${h(value)}" placeholder="${f.type === 'url' ? 'https://' : f.key === 'signal_username' ? 'Username or link' : f.key === 'pronunciation' ? 'How to say it' : 'Add'}"${f.key === 'signal_username' || f.key === 'pronunciation' ? ' autocapitalize="off" spellcheck="false"' : ''}>`;
 }
 
+/** The conversation on show, if it’s one on its own. */
+const openThreadKey = () => (S.drawer && S.mode !== 'new' && S.thread?.key) || null;
+const isMail = (row) => row.service === 'email';
+const threadPeople = (row) => row.contacts.map(contactById).filter(Boolean);
+const threadTitle = (row) => (row.group ? row.name || 'Group' : threadPeople(row).map((c) => c.displayName || 'No name').join(', ')) || 'Conversation';
+
+/** Opens a conversation from the Messages page, by itself. */
+async function openThread(row, push = true) {
+  const person = threadPeople(row)[0];
+  if (person) await select(person.id, push, { thread: row });
+}
+
+const faceOf = (c) => `<span class="mini-av" aria-hidden="true">${c.photoUrl ? `<img src="${h(thumb(c.photoUrl))}" alt="" referrerpolicy="no-referrer">` : h(initials(c))}</span>`;
+
+/** One conversation instead of a card, with a way to the card of each person in it. */
+function renderThread(el) {
+  const row = S.thread;
+  const d = S.detail;
+  const ready = d && d.id === S.selectedId;
+  const people = threadPeople(row);
+  const several = row.group || people.length > 1;
+  const about = [isMail(row) ? 'Email' : row.service === 'signal' ? 'Signal' : row.service ? 'iMessage or text' : '', row.group && row.count ? `${row.count} people` : ''].filter(Boolean).join(' · ');
+  const bar = `<button type="button" class="btn btn-icon" data-action="close-detail" aria-label="Close conversation" title="Close (Esc)">${ICON.x}</button>
+      <div class="thread-who"><h2>${h(threadTitle(row))}</h2>${about ? `<p>${h(about)}</p>` : ''}</div>
+      ${
+        several
+          ? `<button type="button" class="btn" id="thread-people-btn" popovertarget="thread-people" aria-haspopup="true" aria-expanded="false">Contacts ${ICON.down}</button>
+             <div class="menu thread-people" id="thread-people" popover data-anchor="thread-people-btn" aria-label="Contacts in this conversation">${people.map((c) => `<button type="button" data-action="thread-card" data-id="${h(c.id)}">${faceOf(c)}<span class="cell-name">${h(c.displayName || 'No name')}</span></button>`).join('')}</div>`
+          : `<button type="button" class="btn" data-action="thread-card" data-id="${h(people[0]?.id ?? S.selectedId)}">Open Contact</button>`
+      }`;
+  // Already showing: only its heading can have changed. The rest keeps itself up to date.
+  const key = `${d?.id} ${row.key}`;
+  const same = ready && el.dataset.thread === key && el.querySelector(':scope > .alone');
+  if (same && el.dataset.bar === bar) return;
+  const toolbar = `<div class="toolbar drawer-bar thread-bar">${bar}</div>`;
+  if (same) el.querySelector(':scope > .toolbar').outerHTML = toolbar;
+  else el.innerHTML = `${toolbar}${ready ? (isMail(row) ? mailAlone(d) : chatAlone(d)) : '<div class="empty-detail">Loading…</div>'}`;
+  Object.assign(el.dataset, { thread: key, bar });
+  for (const m of el.querySelectorAll('.menu[popover]')) anchorMenu(m);
+  if (same || !ready) return;
+  if (isMail(row)) {
+    mailShown(d);
+    return openMail(d, row);
+  }
+  chatsShown(d);
+  openChat(d, row);
+  // Ready to write, where that doesn’t bring up a keyboard over the conversation.
+  if (!row.find && matchMedia('(hover: hover)').matches) startWriting(d);
+}
+
 function renderDetail() {
   const el = $('#detail');
   if (!el) return;
@@ -3422,6 +3499,12 @@ function renderDetail() {
   el.inert = false;
   clearTimeout(loadingSoon);
   if (S.detail?.id && S.detail.id === S.selectedId) seen.set(S.detail.id, S.detail);
+  el.classList.toggle('thread', !!S.thread && S.mode === 'view');
+  if (S.thread && S.mode === 'view') {
+    el.classList.remove('map-top');
+    return renderThread(el);
+  }
+  delete el.dataset.thread;
   if (recording && (S.mode !== 'view' || recording.id !== S.selectedId)) sayCancel();
   if (S.mode === 'edit' || S.mode === 'new') {
     el.classList.remove('map-top');
@@ -3433,6 +3516,7 @@ function renderDetail() {
   const ready = d && d.id === S.selectedId;
   const toolbar = `<div class="toolbar drawer-bar">
       <button type="button" class="btn btn-icon" data-action="close-detail" aria-label="Close details" title="Close (Esc)">${ICON.x}</button>
+      ${S.threadFrom ? `<button type="button" class="btn thread-back" data-action="thread-back" aria-label="Back to the conversation" title="Back to the conversation">${ICON.back}<span>Conversation</span></button>` : ''}
       ${ready && !d.archived ? togetherSwitcher(d.id) : ''}
       <span class="grow"></span>
       ${
@@ -3588,6 +3672,7 @@ initChats({
   confirm: confirmDialog,
   session: () => S.session,
   contact: () => (S.mode === 'view' ? S.detail : null),
+  thread: () => (S.thread && !isMail(S.thread) ? S.thread : null),
   whenText: (at) => whenText(at),
   whenParts: (at) => [whenText(at).replace(` at ${timeText(at)}`, ''), timeText(at)],
   autosize: (ta) => autosize(ta),
@@ -3605,12 +3690,9 @@ initInbox({
   query: () => S.query,
   el: () => $('#inbox-view'),
   showing: () => Boolean(S.session?.user) && inInbox(),
-  async open(id, row) {
-    if (!(await select(id)) || S.detail?.id !== id) return;
-    if (row.service === 'email') openMail(S.detail, row);
-    else return openChat(S.detail, row);
-    document.getElementById('mail')?.scrollIntoView({ block: 'start' });
-  },
+  open: (row) => openThread(row),
+  opened: openThreadKey,
+  close: () => closeDrawer(),
 });
 
 initNewChat({
@@ -3621,6 +3703,8 @@ initNewChat({
   face: (c) => (c.photoUrl ? `<img src="${h(thumb(c.photoUrl))}" alt="" referrerpolicy="no-referrer">` : h(initials(c))),
   chats: () => S.session?.messages === 'on',
   async openOne(id) {
+    // Everything you’ve said to each other, whichever way it went, unless email is all there is.
+    if (S.session?.messages === 'on' && contactById(id)?.phone) return openThread({ key: `with ${id}`, id: null, group: false, service: null, contacts: [id] });
     if (!(await select(id)) || S.detail?.id !== id) return;
     await startWriting(S.detail);
   },
@@ -3636,6 +3720,7 @@ initMail({
   contact: () => (S.mode === 'view' ? S.detail : null),
   whenText: (at) => whenText(at),
   autosize: (ta) => autosize(ta),
+  thread: () => (S.thread && isMail(S.thread) ? S.thread : null),
   icons: ICON,
   /** Contacts matching what’s typed in an address line, as { name, email }. */
   people: (typed) => {
@@ -4894,6 +4979,7 @@ async function saveEditor() {
       S.mode = 'view';
       S.detail = d;
       S.selectedId = d.id;
+      S.thread = S.threadFrom = null;
       await loadContacts();
       markOpen();
       const what = asDraft ? 'Draft saved. It’s only in Ligatures' : 'Contact created in Google';
@@ -6314,6 +6400,11 @@ document.addEventListener('click', async (e) => {
       return clearSelection();
     case 'close-detail':
       return closeDrawer();
+    case 'thread-card':
+      $('#thread-people')?.hidePopover();
+      return select(t.dataset.id, true, { from: S.thread });
+    case 'thread-back':
+      return S.threadFrom && openThread(S.threadFrom);
     case 'close-place':
       return $('#place-dlg')?.close();
     case 'demo-on':
@@ -7200,7 +7291,7 @@ document.addEventListener('click', (e) => {
 function handleShortcut(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return false;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  const open = S.drawer && S.detail && S.mode === 'view';
+  const open = S.drawer && S.detail && S.mode === 'view' && !S.thread;
   switch (commandFor(k)) {
     case 'help':
       openSettings('shortcuts');
@@ -7247,11 +7338,11 @@ function handleShortcut(e) {
       return true;
     case 'next':
     case 'prev':
-      if (S.mode !== 'view') return false;
+      if (S.mode !== 'view' || S.thread) return false;
       moveSelection(commandFor(k) === 'next' ? 1 : -1);
       return true;
     case 'tick':
-      if (!S.selectedId) return false;
+      if (!S.selectedId || S.thread) return false;
       toggleChecked(S.selectedId);
       syncChecks();
       return true;

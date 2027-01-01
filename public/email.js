@@ -112,6 +112,18 @@ function compose(d, st, mode, m) {
   document.querySelector(mode === 'forward' ? '#mail-to' : `#mail [data-mail-input="${mode === 'new' ? 'subject' : 'body'}"]`)?.focus();
 }
 
+function mailRow(d, st, m, subject = true) {
+  const open = st.open === m.id;
+  return `<li class="mail-row${open ? ' open' : ''}">
+    <button type="button" class="mail-head" data-mail="open" data-id="${esc(m.id)}" aria-expanded="${open}">
+      <span class="mail-top"><span class="mail-who">${m.direction === 'out' ? 'You' : esc(personName(m.from))}</span><span class="mail-when">${esc(app.whenText(m.at))}</span></span>
+      ${subject ? `<span class="mail-subject${m.unread ? ' unread' : ''}">${esc(m.subject || 'No subject')}</span>` : ''}
+      ${open ? '' : `<span class="mail-snippet">${esc(m.snippet)}</span>`}
+    </button>
+    ${open ? openMessage(d, st, m) : ''}
+  </li>`;
+}
+
 function inner(d) {
   const st = stateFor(d);
   const head = '<div class="own-h"><h2 id="mail-h">Email</h2><p>Live from Gmail. Ligatures doesn’t keep a copy.</p></div>';
@@ -121,17 +133,7 @@ function inner(d) {
   }
   const shown = st.messages.slice(0, st.shown);
   const rows = shown
-    .map((m) => {
-      const open = st.open === m.id;
-      return `<li class="mail-row${open ? ' open' : ''}">
-        <button type="button" class="mail-head" data-mail="open" data-id="${esc(m.id)}" aria-expanded="${open}">
-          <span class="mail-top"><span class="mail-who">${m.direction === 'out' ? 'You' : esc(personName(m.from))}</span><span class="mail-when">${esc(app.whenText(m.at))}</span></span>
-          <span class="mail-subject${m.unread ? ' unread' : ''}">${esc(m.subject || 'No subject')}</span>
-          ${open ? '' : `<span class="mail-snippet">${esc(m.snippet)}</span>`}
-        </button>
-        ${open ? openMessage(d, st, m) : ''}
-      </li>`;
-    })
+    .map((m) => mailRow(d, st, m))
     .join('');
   const loading = st.status === 'idle' || st.status === 'loading';
   let status = '';
@@ -154,6 +156,28 @@ function inner(d) {
     </div>`;
 }
 
+/** One email thread on its own, for the Messages page: the emails with them in it, the latest first. */
+function alone(d, st, t) {
+  const list = inThread(st, t);
+  return `<div class="thread-scroll" tabindex="-1">
+      <h2 class="thread-subject">${esc(t.subject || 'No subject')}</h2>
+      ${st.errors.map((e) => `<p class="mail-note error">${esc(e)}</p>`).join('')}
+      <ul class="mail-list">${list.map((m) => mailRow(d, st, m, false)).join('')}</ul>
+    </div>`;
+}
+
+const inThread = (st, t) => {
+  const list = st.messages.filter((m) => m.threadId === t.threadId && m.accountId === t.accountId);
+  return (list.some((m) => m.id === t.id) ? list : [...list, t]).sort((a, b) => b.at - a.at);
+};
+const only = () => app.thread?.() ?? null;
+/** An email on show. One opened from the Messages page may be older than what’s loaded for them. */
+const messageById = (st, id) => st.messages.find((x) => x.id === id) ?? (only()?.id === id ? only() : undefined);
+
+export function mailAlone(d) {
+  return `<section class="mail alone" id="mail" aria-label="Email">${alone(d, stateFor(d), only())}</section>`;
+}
+
 /** The Email section of a contact’s card. Empty if they have no email address. */
 export function mailSection(d) {
   if (app.session()?.off?.includes('gmail') || !googleAccounts().length || !emailsOf(d).length) return '';
@@ -164,11 +188,13 @@ export function mailSection(d) {
 function redraw(id) {
   const d = app.contact();
   const el = document.getElementById('mail');
-  if (!el || d?.id !== id) return;
+  if (!el || d?.id !== id || el.classList.contains('alone') !== !!only()) return;
   const a = document.activeElement;
   const field = el.contains(a) ? a.dataset.mailInput : null;
   const place = field ? [a.selectionStart, a.selectionEnd] : null;
-  el.innerHTML = inner(d);
+  const at = el.querySelector(':scope > .thread-scroll')?.scrollTop;
+  el.innerHTML = only() ? alone(d, stateFor(d), only()) : inner(d);
+  if (at) el.firstElementChild.scrollTop = at;
   size(el);
   watchFrame(d, el);
   if (field) {
@@ -250,11 +276,9 @@ async function open(id, st, m) {
   redraw(id);
 }
 
-/** Opens one email on the card, from the Messages page. */
+/** Opens the email you chose on the Messages page, in its thread. */
 export function openMail(d, m) {
   const st = stateFor(d);
-  if (!st.messages.some((x) => x.id === m.id)) st.messages = [...st.messages, m].sort((a, b) => b.at - a.at);
-  st.shown = Math.max(st.shown, st.messages.findIndex((x) => x.id === m.id) + 1);
   if (st.open !== m.id) open(d.id, st, m);
   else redraw(d.id);
 }
@@ -287,7 +311,7 @@ async function click(t) {
   const d = app.contact();
   if (!d) return;
   const st = stateFor(d);
-  const m = st.messages.find((x) => x.id === t.dataset.id);
+  const m = messageById(st, t.dataset.id);
   switch (t.dataset.mail) {
     case 'connect':
       return app.connect((googleAccounts().find((a) => a.id === d.account.id) ?? googleAccounts()[0]).id);
@@ -350,7 +374,7 @@ function sendCompose(d, st) {
     if (!from) return app.connect(googleAccounts()[0].id);
     return send(d.id, st, '/messages/email', { accountId: from.id, ...people, subject: f.subject, body: f.body }, f.files, done);
   }
-  const m = st.messages.find((x) => x.id === f.id);
+  const m = messageById(st, f.id);
   return send(d.id, st, '/messages/thread', { contactId: d.id, accountId: m.accountId, messageId: m.id, ...people, body: f.body, forward: f.mode === 'forward' }, f.files, done);
 }
 
